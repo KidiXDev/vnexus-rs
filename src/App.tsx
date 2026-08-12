@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { MigrationDialog } from '@/components/MigrationDialog';
@@ -8,12 +9,20 @@ import { ErrorState } from '@/components/Page';
 import { api, errorMessage, onGameSession } from '@/lib/api';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
+import GameDetailPage from '@/pages/detail/GameDetailPage';
+import GameEditorPage from '@/pages/editor/GameEditorPage';
 import LibraryPage from '@/pages/library/LibraryPage';
+import SettingsPage from '@/pages/settings/SettingsPage';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-const GameEditorPage = lazy(() => import('@/pages/editor/GameEditorPage'));
-const GameDetailPage = lazy(() => import('@/pages/detail/GameDetailPage'));
-const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
+function StartupLoading() {
+  return (
+    <output className="flex h-full flex-col items-center justify-center gap-4 bg-background text-sm text-muted-foreground">
+      <Loader2 className="size-7 animate-spin text-primary motion-reduce:animate-none" />
+      <span>Starting VNexus…</span>
+    </output>
+  );
+}
 
 function RoutedApp() {
   const bootstrap = useQuery({
@@ -63,7 +72,7 @@ function RoutedApp() {
     };
   }, [notify, removeRunningGame, setRunningGames]);
 
-  if (bootstrap.isPending) return <div className="h-screen bg-background" />;
+  if (bootstrap.isPending) return <StartupLoading />;
   if (bootstrap.isError)
     return (
       <div className="h-screen bg-background">
@@ -79,38 +88,10 @@ function RoutedApp() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<LibraryPage />} />
-          <Route
-            path="add"
-            element={
-              <Suspense fallback={null}>
-                <GameEditorPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="game/:id"
-            element={
-              <Suspense fallback={null}>
-                <GameDetailPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="game/:id/edit"
-            element={
-              <Suspense fallback={null}>
-                <GameEditorPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="settings"
-            element={
-              <Suspense fallback={null}>
-                <SettingsPage />
-              </Suspense>
-            }
-          />
+          <Route path="add" element={<GameEditorPage />} />
+          <Route path="game/:id" element={<GameDetailPage />} />
+          <Route path="game/:id/edit" element={<GameEditorPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Heart,
   Languages,
+  Loader2,
   MoreVertical,
   Play,
   Settings,
@@ -43,6 +44,7 @@ import { OverviewTab } from './components/OverviewTab';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
 
 type DetailTab = 'overview' | 'screenshots' | 'characters';
+const MIN_LAUNCHING_MS = 800;
 
 function editableInput(
   game: GameDetail,
@@ -115,7 +117,15 @@ export default function GameDetailPage() {
     onError: (error) => notify('error', errorMessage(error))
   });
   const launch = useMutation({
-    mutationFn: () => api.launchGame(id),
+    mutationFn: async () => {
+      const [started] = await Promise.all([
+        api.launchGame(id),
+        new Promise((resolve) => {
+          window.setTimeout(resolve, MIN_LAUNCHING_MS);
+        })
+      ]);
+      return started;
+    },
     onSuccess: (started) => {
       const others = Object.values(useUiStore.getState().running).filter(
         (item) => item.gameId !== id
@@ -163,7 +173,7 @@ export default function GameDetailPage() {
     );
 
   const data = game.data;
-  const isRunning = Boolean(running[id]) || data.running;
+  const isRunning = Boolean(running[id]);
   const hero = coverSources(data.cover320, data.cover640).large;
   const tags = [...data.customTags, ...data.remoteTags];
   const navStyle = scrolled
@@ -337,7 +347,11 @@ export default function GameDetailPage() {
                 )}
               </div>
               <div className="flex flex-wrap gap-3">
-                {isRunning ? (
+                {launch.isPending ? (
+                  <Button size="lg" disabled className="shadow-lg">
+                    <Loader2 className="animate-spin" /> Launching…
+                  </Button>
+                ) : isRunning ? (
                   <>
                     <Button
                       size="lg"
@@ -362,10 +376,9 @@ export default function GameDetailPage() {
                     <Button
                       size="lg"
                       className="rounded-r-none border-r border-primary-foreground/20 shadow-none"
-                      disabled={launch.isPending}
                       onClick={() => launch.mutate()}
                     >
-                      <Play /> {launch.isPending ? 'Launching…' : 'Play Game'}
+                      <Play /> Play Game
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger
@@ -373,7 +386,6 @@ export default function GameDetailPage() {
                           <Button
                             size="lg"
                             className="rounded-l-none px-2 shadow-none"
-                            disabled={launch.isPending}
                             aria-label="Launch options"
                           />
                         }

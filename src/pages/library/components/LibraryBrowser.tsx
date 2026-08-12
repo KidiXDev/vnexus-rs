@@ -272,7 +272,7 @@ export function LibraryBrowser({
         .flatMap((page) => page.items)
         .map((game) => ({
           ...game,
-          running: Boolean(running[game.id]) || game.running
+          running: Boolean(running[game.id])
         })) ?? [],
     [query.data, running]
   );

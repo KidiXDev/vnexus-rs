@@ -21,13 +21,10 @@ export const queryKeys = {
 };
 
 export async function prepareGamePage(id: string) {
-  const [game] = await Promise.all([
-    queryClient.ensureQueryData({
-      queryKey: queryKeys.game(id),
-      queryFn: () => api.getGame(id)
-    }),
-    import('@/pages/detail/GameDetailPage')
-  ]);
+  const game = await queryClient.ensureQueryData({
+    queryKey: queryKeys.game(id),
+    queryFn: () => api.getGame(id)
+  });
   const sources = coverSources(game.cover320, game.cover640);
   await Promise.all(
     [

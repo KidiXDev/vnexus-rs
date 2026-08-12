@@ -29,6 +29,7 @@ use tauri::{
     WebviewWindow, WindowEvent,
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::PageLoadEvent,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use vndb::VndbClient;
@@ -81,6 +82,13 @@ pub fn run() {
             commands::export_library_package,
             shell::open_external_url,
         ])
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Finished && webview.window().label() == "main" {
+                let window = webview.window();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        })
         .setup(setup)
         .on_window_event(handle_window_event)
         .run(tauri::generate_context!())
@@ -125,7 +133,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.listen("game-session", move |_| {
         tauri::async_runtime::spawn(commands::sync_discord(handle.clone()));
     });
-    show_main(app.handle());
     Ok(())
 }
 

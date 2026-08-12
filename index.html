@@ -8,7 +8,47 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <style>
+        #startup {
+          position: fixed;
+          inset: 0;
+          display: grid;
+          place-content: center;
+          gap: 16px;
+          color: #e2e8f0;
+          background: #000309;
+          font:
+            500 14px Inter,
+            'Segoe UI',
+            sans-serif;
+          text-align: center;
+        }
+        #startup-spinner {
+          width: 28px;
+          height: 28px;
+          margin: auto;
+          border: 3px solid rgb(59 130 246 / 25%);
+          border-top-color: #3b82f6;
+          border-radius: 50%;
+          animation: startup-spin 0.8s linear infinite;
+        }
+        @keyframes startup-spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          #startup-spinner {
+            animation: none;
+          }
+        }
+      </style>
+      <div id="startup" role="status" aria-label="Starting VNexus">
+        <div id="startup-spinner"></div>
+        <span>Starting VNexus…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
