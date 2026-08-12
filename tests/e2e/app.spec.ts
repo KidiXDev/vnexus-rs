@@ -9,6 +9,24 @@ test.beforeEach(async ({ page }) => {
 test('library shell, paging controls, search, and shortcuts', async ({
   page
 }) => {
+  const transition = page.getByTestId('page-transition');
+  await expect(page.locator('#root')).toHaveCSS('overflow', 'hidden');
+  await expect(page.getByLabel('Frames per second')).toHaveText(/^\d+ FPS$/u);
+  await expect(page.locator('#root')).toHaveCSS('border-radius', '12px');
+  await expect(page.locator('#root')).toHaveCSS('border-top-width', '1px');
+  await page.locator('#root').evaluate((root) =>
+    root.classList.add('window-flush')
+  );
+  await expect(page.locator('#root')).toHaveCSS('border-top-width', '0px');
+  await expect(page.locator('#root')).toHaveCSS('border-radius', '0px');
+  await page.locator('#root').evaluate((root) =>
+    root.classList.remove('window-flush')
+  );
+  await expect(transition).toHaveCSS('position', 'absolute');
+  await expect(transition).toHaveCSS('z-index', '9999');
+  expect(await transition.boundingBox()).toEqual(
+    await page.locator('main').boundingBox()
+  );
   await expect(
     page.getByRole('heading', { name: 'Your Visual Novel Library' })
   ).toBeVisible();
@@ -85,9 +103,43 @@ test('adds a VNDB-linked metadata-only game and opens details', async ({
     page.getByRole('button', { name: 'Locate executable' })
   ).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Screenshots' })).toBeVisible();
+  const indicator = page.getByTestId('tab-indicator');
+  expect(
+    await indicator.evaluate((element) =>
+      getComputedStyle(element).transitionProperty.split(', ')
+    )
+  ).toContain('transform');
+  const initialTranslate = await indicator.evaluate(
+    (element) => getComputedStyle(element).translate
+  );
+  await page.getByRole('tab', { name: 'Screenshots' }).click();
+  await expect(indicator).not.toHaveCSS('translate', initialTranslate);
+});
+
+test('keeps first-time lazy routes covered until ready', async ({ page }) => {
+  let release: (() => void) | undefined;
+  await page.route('**/src/pages/settings/SettingsPage.tsx*', async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect.poll(() => Boolean(release)).toBe(true);
+  const transition = page.getByTestId('page-transition');
+  await expect(transition).toHaveCSS('opacity', '1');
+  await page.waitForTimeout(400);
+  await expect(transition).toHaveCSS('opacity', '1');
+  release?.();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(transition).toHaveCSS('opacity', '0');
 });
 
 test('retained routes match the visual contract', async ({ page }) => {
+  await page
+    .getByLabel('Frames per second')
+    .evaluate((counter) => counter.setAttribute('hidden', ''));
   await expect(page).toHaveScreenshot('library-grid.png', {
     animations: 'disabled',
     maxDiffPixels: 10
@@ -111,6 +163,7 @@ test('retained routes match the visual contract', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await page.mouse.move(500, 100);
   await expect(page).toHaveScreenshot('settings.png', {
     animations: 'disabled'
   });

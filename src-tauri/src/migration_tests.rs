@@ -20,3 +20,10 @@ fn decrypts_the_current_electron_format() {
     let store = decode_store(&file, hex::encode(key).as_bytes(), "library").unwrap();
     assert_eq!(store.get("games"), Some(&Value::Array(vec![])));
 }
+
+#[test]
+fn normalizes_electron_rating_scale() {
+    assert_eq!(legacy_rating(84.7), Some(8.47));
+    assert_eq!(legacy_rating(8.2), Some(8.2));
+    assert_eq!(legacy_rating(101.0), None);
+}

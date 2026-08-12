@@ -415,6 +415,17 @@ export default function GameDetailPage() {
       <div className="container mx-auto mt-8 px-6">
         <Tabs value={tab} onValueChange={(value) => setTab(value as DetailTab)}>
           <TabsList className="glassmorphism relative grid w-full grid-cols-3 overflow-hidden border-border/30 p-1 group-data-horizontal/tabs:h-12">
+            <span
+              data-testid="tab-indicator"
+              className={`pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-md border border-border/40 bg-background/90 shadow-xs transition-transform duration-300 ease-out motion-reduce:transition-none dark:border-white/10 dark:bg-secondary/60 ${
+                tab === 'overview'
+                  ? 'translate-x-0'
+                  : tab === 'screenshots'
+                    ? 'translate-x-full'
+                    : 'translate-x-[200%]'
+              }`}
+              aria-hidden="true"
+            />
             {(['overview', 'screenshots', 'characters'] as const).map(
               (value) => (
                 <TabsTrigger
@@ -423,9 +434,6 @@ export default function GameDetailPage() {
                   className="relative z-10 transition-colors duration-300 data-active:bg-transparent data-active:border-transparent data-active:shadow-none dark:data-active:bg-transparent dark:data-active:border-transparent"
                 >
                   <span className="relative z-20 capitalize">{value}</span>
-                  {tab === value && (
-                    <span className="absolute inset-0 z-10 rounded-md border border-border/40 bg-background/90 shadow-xs transition-colors duration-200 dark:border-white/10 dark:bg-secondary/60" />
-                  )}
                 </TabsTrigger>
               )
             )}

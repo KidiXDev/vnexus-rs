@@ -516,7 +516,7 @@ pub(crate) fn map_legacy_value_bytes(
         platforms: strings(object.get("platforms")),
         rating: number(object.get("rating"))
             .or_else(|| number(object.get("average")))
-            .map(|v| v as f32),
+            .and_then(legacy_rating),
         cover_source,
         cover_provenance: cover_provenance.into(),
         cover_original: None,
@@ -565,6 +565,14 @@ pub(crate) fn map_legacy_value_bytes(
         characters: (!characters.is_empty()).then_some(characters),
         warnings,
     })
+}
+
+fn legacy_rating(value: f64) -> Option<f32> {
+    value
+        .is_finite()
+        .then_some(if value > 10.0 { value / 10.0 } else { value })
+        .filter(|value| (0.0..=10.0).contains(value))
+        .map(|value| value as f32)
 }
 
 pub(crate) fn legacy_cover_name(value: &Value) -> Option<String> {

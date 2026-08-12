@@ -15,10 +15,15 @@ import {
 import { useUiStore } from '@/stores/ui-store';
 import LibraryPage from '@/pages/library/LibraryPage';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  loadGameDetailPage,
+  loadGameEditorPage,
+  loadSettingsPage
+} from '@/lib/routes';
 
-const GameDetailPage = lazy(() => import('@/pages/detail/GameDetailPage'));
-const GameEditorPage = lazy(() => import('@/pages/editor/GameEditorPage'));
-const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
+const GameDetailPage = lazy(loadGameDetailPage);
+const GameEditorPage = lazy(loadGameEditorPage);
+const SettingsPage = lazy(loadSettingsPage);
 
 function StartupLoading() {
   return (

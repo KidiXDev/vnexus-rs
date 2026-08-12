@@ -120,16 +120,23 @@
     margin: 0;
     overflow: hidden;
   }
-  html {
-    background: #000309;
-  }
+  html,
   body {
+    background: transparent;
+  }
+  #root {
     @apply bg-background text-foreground;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
     background: linear-gradient(
       135deg,
       var(--background) 0%,
       rgb(59 130 246 / 8%) 100%
     );
+  }
+  #root.window-flush {
+    border: 0;
+    border-radius: 0;
   }
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']) {

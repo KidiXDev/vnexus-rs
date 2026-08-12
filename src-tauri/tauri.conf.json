@@ -21,7 +21,8 @@
         "decorations": false,
         "center": true,
         "resizable": true,
-        "shadow": true,
+        "shadow": false,
+        "transparent": true,
         "visible": false
       }
     ],

@@ -9,7 +9,7 @@ export function Notices() {
   const dismiss = useUiStore((state) => state.dismissNotice);
   return (
     <aside
-      className="pointer-events-none fixed right-4 bottom-4 z-200 flex w-[360px] flex-col gap-2"
+      className="pointer-events-none fixed right-4 bottom-12 z-200 flex w-[360px] flex-col gap-2"
       aria-live="polite"
     >
       {notices.map((notice) => {

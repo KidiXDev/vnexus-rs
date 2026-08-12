@@ -7,21 +7,24 @@ import {
   useState
 } from 'react';
 import { useLocation, useOutlet } from 'react-router';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Notices } from '@/components/Notices';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
+import { preloadRoute } from '@/lib/routes';
 
 const PageTransitionContext = createContext<() => Promise<void>>(() =>
   Promise.resolve()
 );
+const appWindow = getCurrentWindow();
 
 export function usePageTransition() {
   return useContext(PageTransitionContext);
 }
 
 function useReducedMotion() {
-  const [reduced, setReduced] = useState(() =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [reduced, setReduced] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -32,11 +35,73 @@ function useReducedMotion() {
   return reduced;
 }
 
+function useWindowFrame() {
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const update = async () => {
+      const [maximized, fullscreen] = await Promise.all([
+        appWindow.isMaximized(),
+        appWindow.isFullscreen()
+      ]);
+      if (!disposed)
+        document
+          .querySelector('#root')
+          ?.classList.toggle('window-flush', maximized || fullscreen);
+    };
+    void update();
+    void appWindow
+      .onResized(() => void update())
+      .then((value) => {
+        if (disposed) value();
+        else unlisten = value;
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+      document.querySelector('#root')?.classList.remove('window-flush');
+    };
+  }, []);
+}
+
+function FpsCounter() {
+  const [fps, setFps] = useState(0);
+
+  useEffect(() => {
+    let frames = 0;
+    let started = performance.now();
+    let animationFrame = 0;
+    const measure = (now: number) => {
+      frames += 1;
+      const elapsed = now - started;
+      if (elapsed >= 1_000) {
+        setFps(Math.round((frames * 1_000) / elapsed));
+        frames = 0;
+        started = now;
+      }
+      animationFrame = requestAnimationFrame(measure);
+    };
+    animationFrame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(animationFrame);
+  }, []);
+
+  return (
+    <output
+      className="pointer-events-none fixed right-3 bottom-3 z-300 rounded-md border border-border/40 bg-background/85 px-2 py-1 font-mono text-[11px] text-muted-foreground tabular-nums shadow-sm backdrop-blur-sm"
+      aria-label="Frames per second"
+    >
+      {fps} FPS
+    </output>
+  );
+}
+
 export function AppShell() {
+  useWindowFrame();
   const location = useLocation();
   const outlet = useOutlet();
   const pendingOutlet = useRef(outlet);
   const previousPath = useRef(location.pathname);
+  const pendingRoute = useRef<Promise<unknown>>(Promise.resolve());
   const [displayedOutlet, setDisplayedOutlet] = useState(outlet);
   const [covered, setCovered] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -45,6 +110,14 @@ export function AppShell() {
   const viewport = useRef<HTMLElement>(null);
   const reducedMotion = useReducedMotion();
   pendingOutlet.current = outlet;
+
+  const revealPending = useCallback(async () => {
+    await pendingRoute.current.catch(() => null);
+    setDisplayedOutlet(pendingOutlet.current);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => setCovered(false))
+    );
+  }, []);
 
   const coverPage = useCallback(() => {
     if (reducedMotion || coveredRef.current) return Promise.resolve();
@@ -59,20 +132,19 @@ export function AppShell() {
   useEffect(() => {
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
-    if (reducedMotion) setDisplayedOutlet(pendingOutlet.current);
+    pendingRoute.current = preloadRoute(location.pathname);
+    if (reducedMotion)
+      void pendingRoute.current
+        .catch(() => null)
+        .then(() => setDisplayedOutlet(pendingOutlet.current));
     else if (coveredRef.current) {
-      setDisplayedOutlet(pendingOutlet.current);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          setCovered(false);
-        })
-      );
+      void revealPending();
     } else {
       coveredRef.current = true;
       setBlocking(true);
       setCovered(true);
     }
-  }, [location.pathname, reducedMotion]);
+  }, [location.pathname, reducedMotion, revealPending]);
 
   useEffect(
     () => viewport.current?.focus({ preventScroll: true }),
@@ -81,9 +153,9 @@ export function AppShell() {
 
   return (
     <PageTransitionContext.Provider value={coverPage}>
-      <div className="flex h-screen flex-col bg-background text-foreground select-none">
+      <div className="flex h-full flex-col bg-background text-foreground select-none">
         <TitleBar />
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <Sidebar />
           <main
             ref={viewport}
@@ -91,32 +163,30 @@ export function AppShell() {
             tabIndex={-1}
           >
             <div className="h-full">{displayedOutlet}</div>
-            <div
-              className={`absolute inset-0 z-100 bg-black transition-opacity duration-300 ease-in-out ${blocking ? 'pointer-events-auto' : 'pointer-events-none'} ${covered ? 'opacity-100' : 'opacity-0'}`}
-              style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
-              aria-hidden="true"
-              onTransitionEnd={(event) => {
-                if (event.propertyName !== 'opacity') return;
-                if (!covered) {
-                  coveredRef.current = false;
-                  setBlocking(false);
-                  return;
-                }
-                if (coverWaiter.current) {
-                  const resolve = coverWaiter.current;
-                  coverWaiter.current = null;
-                  resolve();
-                  return;
-                }
-                setDisplayedOutlet(pendingOutlet.current);
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => setCovered(false))
-                );
-              }}
-            />
           </main>
+          <div
+            data-testid="page-transition"
+            className={`absolute inset-y-0 right-0 left-20 z-9999 bg-black transition-opacity duration-300 ease-in-out ${blocking ? 'pointer-events-auto' : 'pointer-events-none'} ${covered ? 'opacity-100' : 'opacity-0'}`}
+            aria-hidden="true"
+            onTransitionEnd={(event) => {
+              if (event.propertyName !== 'opacity') return;
+              if (!covered) {
+                coveredRef.current = false;
+                setBlocking(false);
+                return;
+              }
+              if (coverWaiter.current) {
+                const resolve = coverWaiter.current;
+                coverWaiter.current = null;
+                resolve();
+                return;
+              }
+              void revealPending();
+            }}
+          />
         </div>
         <Notices />
+        <FpsCounter />
       </div>
     </PageTransitionContext.Provider>
   );
