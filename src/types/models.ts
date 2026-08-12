@@ -1,0 +1,274 @@
+export type LibraryFilter = 'all' | 'recent' | 'favorite' | 'highPlaytime';
+export type GameSort =
+  'lastPlayed' | 'title' | 'playtime' | 'dateAdded' | 'releaseDate';
+export type SortDirection = 'asc' | 'desc';
+export type ViewMode = 'grid' | 'list';
+export type ExplicitLevel = 'safe' | 'suggestive' | 'explicit';
+export type ViolenceLevel = 'safe' | 'mild' | 'graphic';
+export type FilteredContent = 'hide' | 'show';
+export type SpoilerLevel = 'none' | 'minor' | 'major';
+
+export interface VndbContentConfig {
+  explicit: ExplicitLevel;
+  violence: ViolenceLevel;
+  filtered: FilteredContent;
+  spoiler: SpoilerLevel;
+}
+
+export interface LibraryViewConfig {
+  mode: ViewMode;
+  gridSize: number;
+  sort: GameSort;
+  direction: SortDirection;
+  filter: LibraryFilter;
+}
+
+export interface WindowConfig {
+  x: number | null;
+  y: number | null;
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
+export interface AppConfig {
+  schemaVersion: number;
+  discordRpc: boolean;
+  vndbContent: VndbContentConfig;
+  libraryView: LibraryViewConfig;
+  window: WindowConfig;
+  legacyPromptDismissed: string | null;
+}
+
+export interface GameInput {
+  title: string;
+  alternateTitle: string | null;
+  developer: string;
+  description: string;
+  releaseDate: string | null;
+  executablePath: string | null;
+  launchArguments: string[];
+  launchInJapanese: boolean;
+  customTags: string[];
+  coverSource: string | null;
+  vndbId: string | null;
+  discordDisabled: boolean;
+  discordHideCover: boolean;
+}
+
+export interface GameListQuery {
+  cursor?: string;
+  limit: 60;
+  search: string;
+  filter: LibraryFilter;
+  sort: GameSort;
+  direction: SortDirection;
+}
+
+export interface GameListItem {
+  id: string;
+  vndbId: string | null;
+  title: string;
+  alternateTitle: string | null;
+  developer: string;
+  tags: string[];
+  cover320: string | null;
+  cover640: string | null;
+  playtimeSeconds: number;
+  lastPlayedAt: number | null;
+  favorite: boolean;
+  executableConfigured: boolean;
+  running: boolean;
+}
+
+export interface GamePage {
+  items: GameListItem[];
+  nextCursor: string | null;
+  filteredCount: number;
+}
+
+export interface GameDetail {
+  id: string;
+  vndbId: string | null;
+  title: string;
+  alternateTitle: string | null;
+  developer: string;
+  description: string;
+  releaseDate: string | null;
+  executablePath: string | null;
+  launchArguments: string[];
+  launchInJapanese: boolean;
+  customTags: string[];
+  remoteTags: string[];
+  platforms: string[];
+  rating: number | null;
+  coverSource: string | null;
+  coverProvenance: 'none' | 'custom' | 'vndb';
+  coverOriginal: string | null;
+  cover320: string | null;
+  cover640: string | null;
+  favorite: boolean;
+  discordDisabled: boolean;
+  discordHideCover: boolean;
+  playtimeSeconds: number;
+  lastPlayedAt: number | null;
+  dateAddedAt: number;
+  updatedAt: number;
+  installSizeBytes: number | null;
+  running: boolean;
+}
+
+export interface LibraryStats {
+  gameCount: number;
+  totalPlaytimeSeconds: number;
+}
+
+export interface VndbImage {
+  url: string;
+  thumbnailUrl: string | null;
+  width: number | null;
+  height: number | null;
+  sexual: number;
+  violence: number;
+}
+
+export interface VndbSearchItem {
+  vndbId: string;
+  title: string;
+  alternateTitle: string | null;
+  released: string | null;
+  rating: number | null;
+  developers: string[];
+  image: VndbImage | null;
+}
+
+export interface VndbExternalLink {
+  label: string;
+  url: string;
+}
+
+export interface VndbOverview {
+  vndbId: string;
+  title: string;
+  alternateTitle: string | null;
+  description: string;
+  released: string | null;
+  rating: number | null;
+  developers: string[];
+  platforms: string[];
+  tags: string[];
+  image: VndbImage | null;
+  externalLinks: VndbExternalLink[];
+}
+
+export interface VndbScreenshot {
+  image: VndbImage;
+}
+
+export interface VndbVoiceActor {
+  staffId: string;
+  name: string;
+  note: string | null;
+}
+
+export interface VndbTrait {
+  id: string;
+  name: string;
+  groupName: string | null;
+  spoiler: number;
+}
+
+export interface VndbCharacter {
+  vndbId: string;
+  name: string;
+  originalName: string | null;
+  description: string;
+  image: VndbImage | null;
+  role: string;
+  spoiler: number;
+  sex: string | null;
+  gender: string | null;
+  age: number | null;
+  birthday: number[] | null;
+  height: number | null;
+  weight: number | null;
+  bloodType: string | null;
+  measurements: number[] | null;
+  traits: VndbTrait[];
+  voiceActors: VndbVoiceActor[];
+}
+
+export interface RunningGame {
+  gameId: string;
+  title: string;
+  pid: number;
+  startedAt: number;
+  totalPlaytimeSeconds: number;
+}
+
+export type GameSessionEvent =
+  | { type: 'started'; running: RunningGame }
+  | {
+      type: 'checkpoint';
+      gameId: string;
+      sessionSeconds: number;
+      totalPlaytimeSeconds: number;
+      lastPlayedAt: number;
+    }
+  | {
+      type: 'stopped';
+      gameId: string;
+      sessionSeconds: number;
+      totalPlaytimeSeconds: number;
+      lastPlayedAt: number;
+      reason: string;
+    }
+  | { type: 'error'; gameId: string | null; code: string; message: string };
+
+export interface LegacyMigrationPreview {
+  detected: boolean;
+  source: string | null;
+  gameCount: number | null;
+  completed: boolean;
+  dismissed: boolean;
+  error: string | null;
+}
+
+export interface TransferWarning {
+  category: string;
+  message: string;
+}
+export interface TransferReport {
+  imported: number;
+  replaced: number;
+  skipped: number;
+  warnings: TransferWarning[];
+}
+export type ConflictPolicy = 'keepExisting' | 'replace' | 'importAsCopy';
+export interface PackagePreview {
+  version: number;
+  gameCount: number;
+  conflictCount: number;
+  warnings: TransferWarning[];
+}
+export interface TransferProgress {
+  phase: string;
+  completed: number;
+  total: number;
+}
+
+export interface BootstrapData {
+  appVersion: string;
+  config: AppConfig;
+  stats: LibraryStats;
+  runningGames: RunningGame[];
+  legacyMigration: LegacyMigrationPreview;
+  configWarning: string | null;
+}
+
+export interface AppError {
+  code: string;
+  message: string;
+  field?: string;
+  retryAfterMs?: number;
+}

@@ -1,0 +1,206 @@
+import { useQuery } from '@tanstack/react-query';
+import { motion } from 'framer-motion';
+import { Image as ImageIcon } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { ErrorState } from '@/components/Page';
+import { RemoteImage } from '@/components/RemoteImage';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { api, errorMessage } from '@/lib/api';
+import { remoteImage } from '@/lib/covers';
+import { queryKeys } from '@/lib/query';
+import { useModal } from '@/hooks/use-modal';
+import type { VndbContentConfig, VndbImage } from '@/types/models';
+
+const explicitLimit = { safe: 0, suggestive: 1, explicit: 2 } as const;
+const violenceLimit = { safe: 0, mild: 1, graphic: 2 } as const;
+
+export function imageAllowed(
+  image: VndbImage,
+  config: VndbContentConfig
+): boolean {
+  return (
+    config.filtered === 'show' ||
+    (image.sexual <= explicitLimit[config.explicit] &&
+      image.violence <= violenceLimit[config.violence])
+  );
+}
+
+function imageBlur(image: VndbImage, config: VndbContentConfig): string {
+  if (image.sexual > explicitLimit[config.explicit] && image.sexual > 1)
+    return 'blur-md';
+  if (
+    image.sexual > explicitLimit[config.explicit] ||
+    image.violence > violenceLimit[config.violence]
+  )
+    return 'blur-sm';
+  return '';
+}
+
+function ScreenshotSkeleton() {
+  return (
+    <div
+      className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
+      aria-label="Loading VNDB screenshots"
+    >
+      {Array.from({ length: 8 }, (_, index) => (
+        <Skeleton key={index} className="aspect-video w-full rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
+export function ScreenshotsTab({
+  vndbId,
+  config
+}: {
+  vndbId: string | null;
+  config: VndbContentConfig;
+}) {
+  const viewer = useModal<number>();
+  const showViewer = viewer.show;
+  const selectedIndex = viewer.data;
+  const screenshots = useQuery({
+    queryKey: queryKeys.vndbScreenshots(vndbId ?? 'unlinked'),
+    queryFn: () => api.getVndbScreenshots(vndbId as string),
+    enabled: Boolean(vndbId),
+    staleTime: 24 * 60 * 60_000
+  });
+  const visible = useMemo(
+    () =>
+      screenshots.data?.filter(({ image }) => imageAllowed(image, config)) ??
+      [],
+    [config, screenshots.data]
+  );
+  const selected =
+    selectedIndex === null ? null : (visible[selectedIndex]?.image ?? null);
+  const selectedAspect =
+    selected?.width && selected.height
+      ? selected.width / selected.height
+      : null;
+
+  useEffect(() => {
+    if (selectedIndex === null) return;
+    const move = (offset: number) =>
+      showViewer((selectedIndex + offset + visible.length) % visible.length);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        move(1);
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        move(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedIndex, showViewer, visible.length]);
+
+  if (!vndbId) {
+    return (
+      <EmptyScreenshots label="Link this game to VNDB to view screenshots." />
+    );
+  }
+  if (screenshots.isPending) return <ScreenshotSkeleton />;
+  if (screenshots.isError)
+    return (
+      <ErrorState
+        message={errorMessage(screenshots.error)}
+        retry={() => void screenshots.refetch()}
+      />
+    );
+  if (visible.length === 0)
+    return (
+      <EmptyScreenshots label="No screenshots match your content settings." />
+    );
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {visible.map(({ image }, index) => {
+          const blur = imageBlur(image, config);
+          return (
+            <motion.button
+              type="button"
+              key={image.url}
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: Math.min(index * 0.05, 0.35) }}
+              className="group cursor-pointer text-left"
+              aria-label={`Open screenshot ${index + 1}`}
+              onClick={() => viewer.show(index)}
+            >
+              <span className="glassmorphism relative block aspect-video overflow-hidden rounded-lg border border-border/20 transition-colors group-hover:border-primary/30">
+                <RemoteImage
+                  src={remoteImage(image)}
+                  alt={`Screenshot ${index + 1}`}
+                  loading="lazy"
+                  decoding="async"
+                  width={image.width ?? 640}
+                  height={image.height ?? 360}
+                  className="h-full w-full"
+                  imageClassName={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${blur}`}
+                />
+                {image.sexual > 0 && (
+                  <Badge className="absolute right-3 top-3 z-10 bg-red-500 text-white shadow-lg hover:bg-red-600">
+                    {image.sexual > 1 ? 'NSFW' : 'Suggestive'}
+                  </Badge>
+                )}
+                {image.violence > 0 && (
+                  <Badge className="absolute left-3 top-3 z-10 bg-orange-500 text-white shadow-lg hover:bg-orange-600">
+                    Violence
+                  </Badge>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/20">
+                  <ImageIcon className="size-6 text-white opacity-0 transition-opacity group-hover:opacity-100" />
+                </span>
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+
+      <Dialog {...viewer.dialogProps}>
+        <DialogContent
+          showCloseButton={false}
+          overlayClassName="bg-black/80 backdrop-blur-sm duration-200"
+          className="w-auto border-0 bg-transparent p-0 shadow-none ring-0 duration-200 sm:max-w-none"
+          style={
+            selectedAspect
+              ? {
+                  width: `min(85vw, calc(85vh * ${selectedAspect}))`,
+                  minWidth: `min(85vw, calc(85vh * ${selectedAspect}))`,
+                  aspectRatio: selectedAspect
+                }
+              : undefined
+          }
+        >
+          <DialogTitle className="sr-only">
+            Screenshot {selectedIndex === null ? '' : selectedIndex + 1}
+          </DialogTitle>
+          {selected && (
+            <RemoteImage
+              src={remoteImage(selected, true)}
+              alt={`Screenshot ${(selectedIndex ?? 0) + 1}`}
+              width={selected.width ?? undefined}
+              height={selected.height ?? undefined}
+              className="size-full rounded-lg shadow-2xl"
+              imageClassName="size-full object-contain"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function EmptyScreenshots({ label }: { label: string }) {
+  return (
+    <div className="flex h-100 flex-col items-center justify-center py-12 text-muted-foreground">
+      <ImageIcon className="mb-4 size-12" />
+      <span className="text-lg">{label}</span>
+    </div>
+  );
+}

@@ -1,0 +1,300 @@
+use super::*;
+use crate::models::{GameSort, LibraryFilter};
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+fn database() -> Database {
+    Database::open(std::env::temp_dir().join(format!("vnexus-db-{}.sqlite3", Uuid::new_v4())))
+        .unwrap()
+}
+
+fn game(index: u128, title: impl Into<String>) -> GameDetail {
+    let timestamp = i64::try_from(index).unwrap();
+    GameDetail {
+        id: Uuid::from_u128(index).to_string(),
+        vndb_id: None,
+        title: title.into(),
+        alternate_title: None,
+        developer: String::new(),
+        description: String::new(),
+        release_date: None,
+        executable_path: None,
+        launch_arguments: vec![],
+        launch_in_japanese: false,
+        custom_tags: vec![],
+        remote_tags: vec![],
+        platforms: vec![],
+        rating: None,
+        cover_source: None,
+        cover_provenance: "none".into(),
+        cover_original: None,
+        cover_320: None,
+        cover_640: None,
+        favorite: false,
+        discord_disabled: false,
+        discord_hide_cover: false,
+        playtime_seconds: 0,
+        last_played_at: None,
+        date_added_at: timestamp,
+        updated_at: timestamp,
+        install_size_bytes: None,
+        running: false,
+    }
+}
+
+fn insert_games(db: &Database, games: impl IntoIterator<Item = GameDetail>) {
+    let mut connection = db.connect().unwrap();
+    let transaction = connection.transaction().unwrap();
+    for game in games {
+        db.insert_detail(&transaction, &game).unwrap();
+    }
+    transaction.commit().unwrap();
+}
+
+#[test]
+fn repeated_migration_repairs_only_a_missing_cover() {
+    let db = database();
+    let current = game(1, "Current title");
+    insert_games(&db, [current.clone()]);
+    let mut legacy = game(1, "Legacy title");
+    legacy.cover_source = Some("legacy.png".into());
+    legacy.cover_provenance = "custom".into();
+    legacy.cover_original = Some("original.png".into());
+    legacy.cover_320 = Some("320.webp".into());
+    legacy.cover_640 = Some("640.webp".into());
+
+    let result = db
+        .commit_migration(&[legacy], &[], "fingerprint", Path::new("legacy"))
+        .unwrap();
+    let repaired = db.get_game(&current.id).unwrap();
+
+    assert_eq!(result, [ImportResult::Replaced]);
+    assert_eq!(repaired.title, "Current title");
+    assert_eq!(repaired.cover_320.as_deref(), Some("320.webp"));
+}
+
+fn query(sort: GameSort, direction: SortDirection) -> GameListQuery {
+    GameListQuery {
+        cursor: None,
+        limit: 100,
+        search: String::new(),
+        filter: LibraryFilter::All,
+        sort,
+        direction,
+    }
+}
+
+fn titles(db: &Database, query: &GameListQuery) -> Vec<String> {
+    db.list_games(query)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|game| game.title)
+        .collect()
+}
+
+fn paged_ids(db: &Database, mut query: GameListQuery) -> Vec<String> {
+    let mut ids = Vec::new();
+    for _ in 0..100 {
+        let page = db.list_games(&query).unwrap();
+        ids.extend(page.items.into_iter().map(|game| game.id));
+        let Some(cursor) = page.next_cursor else {
+            return ids;
+        };
+        query.cursor = Some(cursor);
+    }
+    panic!("keyset pagination did not terminate")
+}
+
+#[test]
+fn every_library_filter_has_the_expected_membership() {
+    let db = database();
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    let mut recent_favorite_high = game(1, "Recent favorite high");
+    recent_favorite_high.last_played_at = Some(now);
+    recent_favorite_high.favorite = true;
+    recent_favorite_high.playtime_seconds = 60_001;
+    let mut recent = game(2, "Recent");
+    recent.last_played_at = Some(now - 60);
+    let mut old_favorite = game(3, "Old favorite");
+    old_favorite.last_played_at = Some(now - 8 * 86_400);
+    old_favorite.favorite = true;
+    insert_games(
+        &db,
+        [recent_favorite_high, recent, old_favorite, game(4, "Plain")],
+    );
+
+    let cases = [
+        (
+            LibraryFilter::All,
+            4,
+            vec!["Old favorite", "Plain", "Recent", "Recent favorite high"],
+        ),
+        (
+            LibraryFilter::Recent,
+            2,
+            vec!["Recent", "Recent favorite high"],
+        ),
+        (
+            LibraryFilter::Favorite,
+            2,
+            vec!["Old favorite", "Recent favorite high"],
+        ),
+        (LibraryFilter::HighPlaytime, 1, vec!["Recent favorite high"]),
+    ];
+    for (filter, count, expected) in cases {
+        let mut request = query(GameSort::Title, SortDirection::Asc);
+        request.filter = filter;
+        let page = db.list_games(&request).unwrap();
+        assert_eq!(page.filtered_count, count);
+        assert_eq!(
+            page.items
+                .into_iter()
+                .map(|game| game.title)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn every_sort_field_orders_both_directions() {
+    let db = database();
+    let mut zulu = game(1, "Zulu");
+    zulu.playtime_seconds = 300;
+    zulu.last_played_at = Some(10);
+    zulu.date_added_at = 100;
+    zulu.release_date = Some("2022-01-01".into());
+    let mut alpha = game(2, "Alpha");
+    alpha.playtime_seconds = 100;
+    alpha.last_played_at = Some(30);
+    alpha.date_added_at = 300;
+    alpha.release_date = Some("2020-01-01".into());
+    let mut middle = game(3, "Middle");
+    middle.playtime_seconds = 200;
+    middle.last_played_at = Some(20);
+    middle.date_added_at = 200;
+    middle.release_date = Some("2021-01-01".into());
+    insert_games(&db, [zulu, alpha, middle]);
+
+    let cases = [
+        (GameSort::LastPlayed, vec!["Zulu", "Middle", "Alpha"]),
+        (GameSort::Title, vec!["Alpha", "Middle", "Zulu"]),
+        (GameSort::Playtime, vec!["Alpha", "Middle", "Zulu"]),
+        (GameSort::DateAdded, vec!["Zulu", "Middle", "Alpha"]),
+        (GameSort::ReleaseDate, vec!["Alpha", "Middle", "Zulu"]),
+    ];
+    for (sort, ascending) in cases {
+        assert_eq!(titles(&db, &query(sort, SortDirection::Asc)), ascending);
+        let mut descending = ascending;
+        descending.reverse();
+        assert_eq!(titles(&db, &query(sort, SortDirection::Desc)), descending);
+    }
+}
+
+#[test]
+fn keyset_pages_preserve_tied_and_null_rows() {
+    let db = database();
+    let games = (1..=17)
+        .map(|index| {
+            let mut game = game(index, "Same title");
+            game.playtime_seconds = (index % 3) as u64;
+            game.last_played_at = (index % 4 != 0).then_some((index % 2) as i64);
+            game.date_added_at = (index % 3) as i64;
+            game.release_date = (index % 5 != 0).then(|| format!("202{}-01-01", index % 2));
+            game
+        })
+        .collect::<Vec<_>>();
+    let expected = games
+        .iter()
+        .map(|game| game.id.clone())
+        .collect::<HashSet<_>>();
+    insert_games(&db, games);
+
+    for sort in [
+        GameSort::LastPlayed,
+        GameSort::Title,
+        GameSort::Playtime,
+        GameSort::DateAdded,
+        GameSort::ReleaseDate,
+    ] {
+        for direction in [SortDirection::Asc, SortDirection::Desc] {
+            let mut request = query(sort, direction);
+            request.limit = 3;
+            let ids = paged_ids(&db, request);
+            assert_eq!(ids.len(), expected.len());
+            assert_eq!(ids.iter().cloned().collect::<HashSet<_>>(), expected);
+        }
+    }
+}
+
+#[test]
+fn fts_finds_substrings_and_unicode_fields() {
+    let db = database();
+    let mut english = game(1, "The Alphabet Garden");
+    english.custom_tags = vec!["slow burn romance".into()];
+    let mut japanese = game(2, "素晴らしき日々");
+    japanese.developer = "新東京開発".into();
+    japanese.custom_tags = vec!["幻想百合物語".into()];
+    insert_games(&db, [english, japanese, game(3, "Unrelated")]);
+
+    for (search, expected) in [
+        ("pha", "The Alphabet Garden"),
+        ("らしき", "素晴らしき日々"),
+        ("東京開", "素晴らしき日々"),
+        ("百合物", "素晴らしき日々"),
+    ] {
+        let mut request = query(GameSort::Title, SortDirection::Asc);
+        request.search = search.into();
+        let page = db.list_games(&request).unwrap();
+        assert_eq!(page.filtered_count, 1);
+        assert_eq!(page.items[0].title, expected);
+    }
+}
+
+#[test]
+fn ten_thousand_rows_retain_query_headroom() {
+    let db = database();
+    insert_games(
+        &db,
+        (1..=10_000).map(|index| {
+            let mut game = game(index, format!("Visual Novel {index:05}"));
+            game.developer = format!("Developer {}", index % 100);
+            game.custom_tags = if index == 7_777 {
+                vec!["performance needle marker".into()]
+            } else {
+                vec![format!("group-{}", index % 20)]
+            };
+            game.playtime_seconds = index as u64;
+            game.last_played_at = (index % 10 != 0).then_some(index as i64);
+            game.date_added_at = index as i64;
+            game.release_date = (index % 7 != 0).then(|| format!("20{:02}-01-01", index % 25));
+            game
+        }),
+    );
+
+    let started = Instant::now();
+    for sort in [
+        GameSort::LastPlayed,
+        GameSort::Title,
+        GameSort::Playtime,
+        GameSort::DateAdded,
+        GameSort::ReleaseDate,
+    ] {
+        for direction in [SortDirection::Asc, SortDirection::Desc] {
+            let page = db.list_games(&query(sort, direction)).unwrap();
+            assert_eq!(page.filtered_count, 10_000);
+            assert_eq!(page.items.len(), 100);
+        }
+    }
+    let mut search = query(GameSort::Title, SortDirection::Asc);
+    search.search = "needle".into();
+    let result = db.list_games(&search).unwrap();
+    assert_eq!(result.filtered_count, 1);
+    assert_eq!(result.items[0].title, "Visual Novel 07777");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "10,000-row query matrix took {:?}",
+        started.elapsed()
+    );
+}

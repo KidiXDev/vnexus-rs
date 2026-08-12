@@ -1,0 +1,500 @@
+use crate::error::{AppError, AppResult};
+use crate::models::GameDetail;
+use futures_util::StreamExt;
+use image::{DynamicImage, ImageFormat, imageops::FilterType};
+use reqwest::Client;
+use reqwest::header::CONTENT_TYPE;
+use sha2::{Digest, Sha256};
+use std::io::{Cursor, Write};
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+const MAX_COVER_BYTES: usize = 32 * 1024 * 1024;
+const MAX_COVER_PIXELS: u64 = 100_000_000;
+
+#[derive(Clone, Debug)]
+pub struct AssetStore {
+    root: PathBuf,
+    client: Client,
+}
+
+#[derive(Clone, Debug)]
+pub struct ProcessedCover {
+    pub source: String,
+    pub original: String,
+    pub cover_320: String,
+    pub cover_640: String,
+}
+
+pub(crate) struct AssetPromotion {
+    staging: PathBuf,
+    target: PathBuf,
+    promoted: Vec<PathBuf>,
+    committed: bool,
+}
+
+pub(crate) struct PackageAssets {
+    staging: PathBuf,
+    target: PathBuf,
+    changes: Vec<(PathBuf, Option<PathBuf>)>,
+    committed: bool,
+}
+
+impl PackageAssets {
+    pub(crate) fn new(staging: PathBuf, target: PathBuf) -> Self {
+        Self {
+            staging,
+            target,
+            changes: Vec::new(),
+            committed: false,
+        }
+    }
+
+    pub(crate) fn promote(&mut self, id: &str, has_new: bool) -> AppResult<()> {
+        let destination = self.target.join(id);
+        let backup = if destination.exists() {
+            let backup = self.staging.join("backup").join(id);
+            if let Some(parent) = backup.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::rename(&destination, &backup)?;
+            Some(backup)
+        } else {
+            None
+        };
+        self.changes.push((destination.clone(), backup));
+        if has_new {
+            std::fs::rename(self.staging.join("new").join(id), destination)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for PackageAssets {
+    fn drop(&mut self) {
+        if !self.committed {
+            for (destination, backup) in self.changes.iter().rev() {
+                let _ = std::fs::remove_dir_all(destination);
+                if let Some(backup) = backup {
+                    let _ = std::fs::rename(backup, destination);
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.staging);
+    }
+}
+
+impl AssetPromotion {
+    pub(crate) fn new(staging: PathBuf, target: PathBuf) -> Self {
+        Self {
+            staging,
+            target,
+            promoted: Vec::new(),
+            committed: false,
+        }
+    }
+
+    pub(crate) fn promote(&mut self, game_id: &str) -> AppResult<()> {
+        let source = self.staging.join(game_id);
+        if !source.exists() {
+            return Ok(());
+        }
+        let target = self.target.join(game_id);
+        if target.exists() {
+            std::fs::remove_dir_all(&target)?;
+        }
+        std::fs::rename(source, &target)?;
+        self.promoted.push(target);
+        Ok(())
+    }
+
+    pub(crate) fn rewrite_paths(&self, game: &mut GameDetail) -> AppResult<()> {
+        for value in [
+            &mut game.cover_original,
+            &mut game.cover_320,
+            &mut game.cover_640,
+        ] {
+            if let Some(path) = value.as_ref() {
+                let relative = Path::new(path).strip_prefix(&self.staging).map_err(|_| {
+                    AppError::new("migration_invalid", "A staged cover escaped its directory")
+                })?;
+                *value = Some(self.target.join(relative).to_string_lossy().into_owned());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl Drop for AssetPromotion {
+    fn drop(&mut self) {
+        if !self.committed {
+            for path in &self.promoted {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.staging);
+    }
+}
+
+impl AssetStore {
+    pub fn new(root: impl Into<PathBuf>, client: Client) -> AppResult<Self> {
+        let root = root.into();
+        std::fs::create_dir_all(&root)?;
+        Ok(Self { root, client })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub async fn ingest_source(&self, game_id: &str, source: &str) -> AppResult<ProcessedCover> {
+        let source = source.trim();
+        let bytes = if source.starts_with("https://") {
+            self.download(source).await?
+        } else if source.contains("://") {
+            return Err(AppError::invalid(
+                "coverSource",
+                "Remote covers must use HTTPS",
+            ));
+        } else {
+            let path = Path::new(source);
+            let length = tokio::fs::metadata(path).await?.len();
+            if length > MAX_COVER_BYTES as u64 {
+                return Err(AppError::invalid(
+                    "coverSource",
+                    "The cover is larger than 32 MiB",
+                ));
+            }
+            tokio::fs::read(path).await?
+        };
+        let store = self.clone();
+        let game_id = game_id.to_owned();
+        let source = source.to_owned();
+        tokio::task::spawn_blocking(move || store.store_bytes(&game_id, &source, &bytes))
+            .await
+            .map_err(|_| AppError::new("io", "The cover-processing task stopped unexpectedly"))?
+    }
+
+    async fn download(&self, url: &str) -> AppResult<Vec<u8>> {
+        let response = self.client.get(url).send().await.map_err(|error| {
+            log::warn!("cover download failed: {error}");
+            AppError::new("network", "The cover could not be downloaded")
+        })?;
+        if !response.status().is_success() {
+            return Err(AppError::new(
+                "network",
+                format!("The cover server returned {}", response.status()),
+            ));
+        }
+        if response.url().scheme() != "https" {
+            return Err(AppError::invalid(
+                "coverSource",
+                "Cover redirects must remain on HTTPS",
+            ));
+        }
+        let mime = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next());
+        if !mime.is_some_and(valid_image_mime) {
+            return Err(AppError::invalid(
+                "coverSource",
+                "The cover server did not return a supported image MIME type",
+            ));
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_COVER_BYTES as u64)
+        {
+            return Err(AppError::invalid(
+                "coverSource",
+                "The cover is larger than 32 MiB",
+            ));
+        }
+        let mut bytes = Vec::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk
+                .map_err(|_| AppError::new("network", "The cover download was interrupted"))?;
+            if bytes.len() + chunk.len() > MAX_COVER_BYTES {
+                return Err(AppError::invalid(
+                    "coverSource",
+                    "The cover is larger than 32 MiB",
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+
+    pub fn store_bytes(
+        &self,
+        game_id: &str,
+        source: &str,
+        bytes: &[u8],
+    ) -> AppResult<ProcessedCover> {
+        validate_game_id(game_id)?;
+        if bytes.is_empty() || bytes.len() > MAX_COVER_BYTES {
+            return Err(AppError::invalid(
+                "coverSource",
+                "The cover must be between 1 byte and 32 MiB",
+            ));
+        }
+        let format = image::guess_format(bytes)
+            .map_err(|_| AppError::invalid("coverSource", "The file is not a supported image"))?;
+        let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+        let (width, height) = reader
+            .into_dimensions()
+            .map_err(|_| AppError::invalid("coverSource", "The image header is invalid"))?;
+        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS {
+            return Err(AppError::invalid(
+                "coverSource",
+                "The cover dimensions are unsafe",
+            ));
+        }
+        let image = image::load_from_memory_with_format(bytes, format)
+            .map_err(|_| AppError::invalid("coverSource", "The image could not be decoded"))?;
+        let digest = hex::encode(Sha256::digest(bytes));
+        let directory = self.root.join(game_id);
+        std::fs::create_dir_all(&directory)?;
+
+        let original = directory.join(format!("{digest}.{}", extension(format)));
+        write_asset(&original, bytes)?;
+        let cover_320 = directory.join(format!("{digest}-320.webp"));
+        let cover_640 = directory.join(format!("{digest}-640.webp"));
+        write_asset(&cover_320, &encode_webp(&resize(&image, 320))?)?;
+        write_asset(&cover_640, &encode_webp(&resize(&image, 640))?)?;
+        Ok(ProcessedCover {
+            source: source.to_owned(),
+            original: path_string(&original),
+            cover_320: path_string(&cover_320),
+            cover_640: path_string(&cover_640),
+        })
+    }
+
+    pub fn remove_game(&self, game_id: &str) -> AppResult<()> {
+        validate_game_id(game_id)?;
+        let directory = self.root.join(game_id);
+        if directory.exists() {
+            std::fs::remove_dir_all(directory)?;
+        }
+        Ok(())
+    }
+
+    pub fn prune_game(&self, game_id: &str, keep: &[&str]) -> AppResult<()> {
+        validate_game_id(game_id)?;
+        let directory = self.root.join(game_id);
+        if !directory.exists() {
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(directory)? {
+            let path = entry?.path();
+            if path.is_file() && !keep.iter().any(|kept| Path::new(kept) == path) {
+                std::fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn original_for_game(
+        &self,
+        game_id: &str,
+        stored: Option<&str>,
+    ) -> AppResult<Option<PathBuf>> {
+        validate_game_id(game_id)?;
+        let Some(stored) = stored else {
+            return Ok(None);
+        };
+        let candidate = PathBuf::from(stored);
+        let canonical = candidate.canonicalize()?;
+        let game_root = self.root.join(game_id).canonicalize()?;
+        if !canonical.starts_with(game_root) || !canonical.is_file() {
+            return Err(AppError::new(
+                "invalid_input",
+                "The stored cover path is outside the asset directory",
+            ));
+        }
+        Ok(Some(canonical))
+    }
+}
+
+fn validate_game_id(game_id: &str) -> AppResult<()> {
+    Uuid::parse_str(game_id)
+        .map(|_| ())
+        .map_err(|_| AppError::invalid("gameId", "The game ID is invalid"))
+}
+
+fn valid_image_mime(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/bmp"
+    )
+}
+
+fn resize(image: &DynamicImage, width: u32) -> DynamicImage {
+    if image.width() <= width {
+        image.clone()
+    } else {
+        image.resize(width, u32::MAX, FilterType::Lanczos3)
+    }
+}
+
+fn encode_webp(image: &DynamicImage) -> AppResult<Vec<u8>> {
+    let rgba = image.to_rgba8();
+    webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height())
+        .encode_simple(false, 92.0)
+        .map(|memory| memory.to_vec())
+        .map_err(|_| AppError::new("io", "The cover derivative could not be encoded"))
+}
+
+fn write_asset(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if std::fs::read(path).is_ok_and(|existing| existing == bytes) {
+        return Ok(());
+    }
+    let temporary = path.with_extension(format!(
+        "{}.{}.tmp",
+        path.extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("file"),
+        Uuid::new_v4()
+    ));
+    let result = (|| {
+        let mut file = std::fs::File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        replace_asset(path, &temporary)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
+}
+
+#[cfg(windows)]
+fn replace_asset(target: &Path, temporary: &Path) -> AppResult<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+    use windows::core::PCWSTR;
+    let target_name = target
+        .file_name()
+        .ok_or_else(|| AppError::new("io", "The cover asset path is invalid"))?;
+    let target = target
+        .parent()
+        .ok_or_else(|| AppError::new("io", "The cover asset path is invalid"))?
+        .canonicalize()?
+        .join(target_name);
+    let temporary = temporary.canonicalize()?;
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    let target = wide(&target);
+    let temporary = wide(&temporary);
+    unsafe {
+        MoveFileExW(
+            PCWSTR::from_raw(temporary.as_ptr()),
+            PCWSTR::from_raw(target.as_ptr()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    }
+    .map_err(|error| {
+        log::error!("atomic cover replacement failed: {error}");
+        AppError::new("io", "The cover asset could not be replaced")
+    })
+}
+
+#[cfg(not(windows))]
+fn replace_asset(target: &Path, temporary: &Path) -> AppResult<()> {
+    std::fs::rename(temporary, target).map_err(Into::into)
+}
+
+fn extension(format: ImageFormat) -> &'static str {
+    match format {
+        ImageFormat::Jpeg => "jpg",
+        ImageFormat::Png => "png",
+        ImageFormat::WebP => "webp",
+        ImageFormat::Gif => "gif",
+        ImageFormat::Bmp => "bmp",
+        _ => "img",
+    }
+}
+
+fn path_string(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageBuffer, Rgb};
+
+    #[test]
+    fn creates_bounded_webp_derivatives() {
+        let root = std::env::temp_dir()
+            .join(format!("vnexus-assets-{}", Uuid::new_v4()))
+            .join(format!(".migration-{}", Uuid::new_v4()));
+        let store = AssetStore::new(&root, Client::new()).unwrap();
+        let mut source = Vec::new();
+        DynamicImage::ImageRgb8(ImageBuffer::from_pixel(900, 1350, Rgb([10, 20, 30])))
+            .write_to(&mut Cursor::new(&mut source), ImageFormat::Png)
+            .unwrap();
+        let id = Uuid::new_v4().to_string();
+        let cover = store.store_bytes(&id, "test.png", &source).unwrap();
+        assert_eq!(
+            image::image_dimensions(&cover.cover_320).unwrap(),
+            (320, 480)
+        );
+        assert_eq!(
+            image::image_dimensions(&cover.cover_640).unwrap(),
+            (640, 960)
+        );
+        std::fs::write(&cover.cover_320, b"corrupt").unwrap();
+        std::fs::remove_file(&cover.cover_640).unwrap();
+        let regenerated = store.store_bytes(&id, "test.png", &source).unwrap();
+        assert_eq!(
+            image::image_dimensions(&regenerated.cover_320).unwrap(),
+            (320, 480)
+        );
+        assert_eq!(
+            image::image_dimensions(&regenerated.cover_640).unwrap(),
+            (640, 960)
+        );
+    }
+
+    #[test]
+    fn validates_supported_remote_mime_types() {
+        assert!(valid_image_mime("IMAGE/JPEG"));
+        assert!(!valid_image_mime("text/html"));
+    }
+
+    #[test]
+    fn uncommitted_package_assets_restore_the_previous_cover() {
+        let root = std::env::temp_dir().join(format!("vnexus-assets-{}", Uuid::new_v4()));
+        let staging = root.join("staging");
+        let target = root.join("covers");
+        let id = Uuid::new_v4().to_string();
+        std::fs::create_dir_all(target.join(&id)).unwrap();
+        std::fs::create_dir_all(staging.join("new").join(&id)).unwrap();
+        std::fs::write(target.join(&id).join("old"), b"old").unwrap();
+        std::fs::write(staging.join("new").join(&id).join("new"), b"new").unwrap();
+        {
+            let mut transaction = PackageAssets::new(staging.clone(), target.clone());
+            transaction.promote(&id, true).unwrap();
+        }
+        assert!(target.join(id).join("old").is_file());
+        assert!(!staging.exists());
+    }
+}

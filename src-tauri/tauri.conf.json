@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "vnexus",
+  "productName": "VNexus",
   "version": "0.1.0",
-  "identifier": "com.kidixdev.vnexus",
+  "identifier": "com.kidixdev.vnexus.tauri",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -12,18 +12,30 @@
   "app": {
     "windows": [
       {
-        "title": "vnexus",
-        "width": 800,
-        "height": 600
+        "label": "main",
+        "title": "VNexus",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 1067,
+        "minHeight": 600,
+        "decorations": false,
+        "center": true,
+        "resizable": true,
+        "shadow": true,
+        "visible": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost https://*.vndb.org data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'self'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPLOCALDATA/covers/**"]
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -1,14 +1,379 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+mod aspect;
+mod assets;
+mod commands;
+mod config;
+mod db;
+mod db_cache;
+mod discord;
+mod error;
+mod library;
+mod migration;
+mod models;
+mod packages;
+mod session;
+mod shell;
+mod vndb;
+
+use assets::AssetStore;
+use commands::AppState;
+use config::ConfigStore;
+use db::Database;
+use discord::DiscordService;
+use library::Library;
+use migration::LegacyPaths;
+use session::SessionManager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tauri::{
+    AppHandle, Listener, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    WebviewWindow, WindowEvent,
+    menu::MenuBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use vndb::VndbClient;
+
+#[derive(Default)]
+struct LifecycleState {
+    exiting: AtomicBool,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_main(app)
+        }))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .invoke_handler(tauri::generate_handler![
+            commands::bootstrap,
+            commands::get_config,
+            commands::update_config,
+            commands::reset_config,
+            commands::list_games,
+            commands::get_game,
+            commands::create_game,
+            commands::update_game,
+            commands::delete_game,
+            commands::set_game_favorite,
+            commands::refresh_install_size,
+            commands::open_game_folder,
+            commands::clear_library,
+            commands::launch_game,
+            commands::stop_game,
+            commands::list_running_games,
+            commands::vndb_search,
+            commands::vndb_get_overview,
+            commands::vndb_get_screenshots,
+            commands::vndb_get_characters,
+            commands::refresh_game_from_vndb,
+            commands::detect_legacy_library,
+            commands::migrate_legacy_library,
+            commands::dismiss_legacy_prompt,
+            commands::inspect_library_package,
+            commands::import_library_package,
+            commands::export_library_package,
+            shell::open_external_url,
+        ])
+        .setup(setup)
+        .on_window_event(handle_window_event)
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("VNexus could not start");
+}
+
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let local_data = app.path().app_local_data_dir()?;
+    let config_dir = app.path().app_config_dir()?;
+    let database = Database::open(local_data.join("library.sqlite3"))?;
+    let cover_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
+        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
+    let library = Library::new(database.clone(), assets);
+    let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
+    let loaded = config_store.load()?;
+    let legacy = LegacyPaths::from_root(app.path().config_dir()?.join("VNexus"));
+    let state = AppState {
+        library,
+        config_store,
+        config: std::sync::RwLock::new(loaded.config),
+        config_warning: std::sync::RwLock::new(loaded.warning),
+        legacy,
+        vndb: VndbClient::new()?,
+        sessions: SessionManager::new(
+            database,
+            app.handle().clone(),
+            local_data.join("locale-emulator"),
+        ),
+        discord: DiscordService::new(),
+    };
+    app.manage(state);
+    app.manage(LifecycleState::default());
+
+    aspect::install(app.get_webview_window("main").as_ref())?;
+    restore_window(app.handle());
+    create_tray(app)?;
+    let handle = app.handle().clone();
+    app.listen("game-session", move |_| {
+        tauri::async_runtime::spawn(commands::sync_discord(handle.clone()));
+    });
+    show_main(app.handle());
+    Ok(())
+}
+
+fn create_tray(app: &tauri::App) -> tauri::Result<()> {
+    let menu = MenuBuilder::new(app)
+        .text("show", "Show")
+        .text("hide", "Hide")
+        .separator()
+        .text("exit", "Exit")
+        .build()?;
+    let mut tray = TrayIconBuilder::new()
+        .menu(&menu)
+        .tooltip("VNexus")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main(app),
+            "hide" => hide_main(app),
+            "exit" => request_exit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } | TrayIconEvent::DoubleClick {
+                    button: MouseButton::Left,
+                    ..
+                }
+            ) {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn hide_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        capture_window(&window);
+        let _ = window.hide();
+        persist_config(app.clone());
+    }
+}
+
+fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
+    if window.label() != "main" {
+        return;
+    }
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            capture_native_window(window);
+            let _ = window.hide();
+            persist_config(window.app_handle().clone());
+        }
+        WindowEvent::Moved(_)
+        | WindowEvent::Resized(_)
+        | WindowEvent::ScaleFactorChanged { .. } => {
+            capture_native_window(window);
+        }
+        _ => {}
+    }
+}
+
+fn capture_window(window: &WebviewWindow) {
+    capture_window_values(
+        window.app_handle(),
+        window.scale_factor(),
+        window.outer_position(),
+        window.outer_size(),
+        window.is_maximized(),
+    );
+}
+
+fn capture_native_window(window: &tauri::Window) {
+    capture_window_values(
+        window.app_handle(),
+        window.scale_factor(),
+        window.outer_position(),
+        window.outer_size(),
+        window.is_maximized(),
+    );
+}
+
+fn capture_window_values(
+    app: &AppHandle,
+    scale: tauri::Result<f64>,
+    position: tauri::Result<PhysicalPosition<i32>>,
+    size: tauri::Result<PhysicalSize<u32>>,
+    maximized: tauri::Result<bool>,
+) {
+    let state = app.state::<AppState>();
+    let mut config = state.config.write().expect("config lock poisoned");
+    config.window.maximized = maximized.unwrap_or(false);
+    if config.window.maximized {
+        return;
+    }
+    let scale = scale.unwrap_or(1.0);
+    if let Ok(position) = position {
+        let position = position.to_logical::<i32>(scale);
+        config.window.x = Some(position.x);
+        config.window.y = Some(position.y);
+    }
+    if let Ok(size) = size {
+        let size = size.to_logical::<u32>(scale);
+        config.window.width = size.width;
+        config.window.height = size.height;
+    }
+}
+
+fn restore_window(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let saved = state
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .window
+        .clone();
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let (width, height) = aspect::normalized_size(saved.width, saved.height);
+    let size = LogicalSize::new(width, height);
+    let _ = window.set_size(size);
+    if let (Some(x), Some(y)) = (saved.x, saved.y)
+        && position_is_visible(&window, x, y, width, height)
+    {
+        let _ = window.set_position(LogicalPosition::new(x, y));
+    }
+    if saved.maximized {
+        let _ = window.maximize();
+    }
+}
+
+fn position_is_visible(window: &WebviewWindow, x: i32, y: i32, width: u32, height: u32) -> bool {
+    let Ok(scale) = window.scale_factor() else {
+        return false;
+    };
+    let position = LogicalPosition::new(x, y).to_physical::<i32>(scale);
+    let size = LogicalSize::new(width, height).to_physical::<u32>(scale);
+    let left = i64::from(position.x);
+    let top = i64::from(position.y);
+    let right = left + i64::from(size.width);
+    let bottom = top + i64::from(size.height);
+    window.available_monitors().is_ok_and(|monitors| {
+        monitors.into_iter().any(|monitor| {
+            let monitor_left = i64::from(monitor.position().x);
+            let monitor_top = i64::from(monitor.position().y);
+            let monitor_right = monitor_left + i64::from(monitor.size().width);
+            let monitor_bottom = monitor_top + i64::from(monitor.size().height);
+            right > monitor_left
+                && left < monitor_right
+                && bottom > monitor_top
+                && top < monitor_bottom
+        })
+    })
+}
+
+fn persist_config(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let store = state.config_store.clone();
+    let config = state.config.read().expect("config lock poisoned").clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = commands::background(move || store.save(config)).await {
+            log::warn!("window state could not be saved: {error}");
+        }
+    });
+}
+
+fn request_exit(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        capture_window(&window);
+    }
+    let lifecycle = app.state::<LifecycleState>();
+    if lifecycle.exiting.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if app.state::<AppState>().sessions.list().is_empty() {
+        finish_exit(app.clone());
+        return;
+    }
+    let handle = app.clone();
+    app.dialog()
+        .message("Running games will stay open, but VNexus will stop tracking them after saving a final playtime checkpoint.")
+        .title("Exit VNexus?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Exit and Detach".into(),
+            "Cancel".into(),
+        ))
+        .show(move |confirmed| {
+            if confirmed {
+                finish_exit(handle);
+            } else {
+                handle
+                    .state::<LifecycleState>()
+                    .exiting
+                    .store(false, Ordering::Release);
+            }
+        });
+}
+
+fn finish_exit(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let sessions = state.sessions.clone();
+    let discord = state.discord.clone();
+    let store = state.config_store.clone();
+    let config = state.config.read().expect("config lock poisoned").clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = sessions.detach_all().await {
+            app.state::<LifecycleState>()
+                .exiting
+                .store(false, Ordering::Release);
+            app.dialog()
+                .message(format!(
+                    "{}\n\nVNexus is still running so you can retry.",
+                    error.message
+                ))
+                .title("Playtime could not be saved")
+                .kind(MessageDialogKind::Error)
+                .show(|_| {});
+            return;
+        }
+        if let Err(error) = commands::background(move || store.save(config)).await {
+            log::warn!("configuration could not be saved during exit: {error}");
+        }
+        if let Err(error) = commands::background(move || {
+            discord.shutdown();
+            Ok(())
+        })
+        .await
+        {
+            log::warn!("Discord shutdown could not finish cleanly: {error}");
+        }
+        app.exit(0);
+    });
 }

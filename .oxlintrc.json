@@ -15,7 +15,25 @@
     "typescript/no-non-null-assertion": "warn",
     "react/react-in-jsx-scope": "off",
     "require-await": "off",
-    "react/rules-of-hooks": "error"
+    "react/rules-of-hooks": "error",
+    "max-lines-per-function": "off",
+    "no-underscore-dangle": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "max-lines": [
+      "error",
+      { "max": 800, "skipBlankLines": true, "skipComments": true }
+    ]
   },
+  "overrides": [
+    {
+      "files": ["src/components/ui/**/*.tsx"],
+      "rules": {
+        "no-shadow": "off",
+        "no-underscore-dangle": "off",
+        "react/no-unstable-nested-components": "off",
+        "jsx-a11y/label-has-associated-control": "off"
+      }
+    }
+  ],
   "ignorePatterns": ["dist", "src-tauri/target", "node_modules"]
 }
