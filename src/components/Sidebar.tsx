@@ -60,10 +60,7 @@ export function Sidebar() {
                 >
                   <Icon className="size-5" />
                 </TooltipTrigger>
-                <TooltipContent
-                  side="right"
-                  className="glassmorphism border-border/30 text-card-foreground"
-                >
+                <TooltipContent side="right">
                   {label}
                 </TooltipContent>
               </Tooltip>
