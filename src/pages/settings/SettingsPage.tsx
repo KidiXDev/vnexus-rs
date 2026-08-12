@@ -23,6 +23,7 @@ import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type {
   AppConfig,
+  BootstrapData,
   ConflictPolicy,
   PackagePreview,
   TransferProgress
@@ -58,19 +59,16 @@ function ContentSelect({
   id,
   value,
   options,
-  disabled,
   onChange
 }: {
   id: string;
   value: string;
   options: ReadonlyArray<readonly [string, string]>;
-  disabled: boolean;
   onChange: (value: string) => void;
 }) {
   return (
     <Select
       value={value}
-      disabled={disabled}
       onValueChange={(nextValue) => {
         if (nextValue) onChange(nextValue);
       }}
@@ -119,16 +117,12 @@ export default function SettingsPage() {
   const [selectingMigration, setSelectingMigration] = useState(false);
 
   const updateConfig = useMutation({
+    scope: { id: 'settings-config' },
     mutationFn: (config: AppConfig) => api.updateConfig(config),
-    onSuccess: (config) => {
-      if (bootstrap.data) {
-        queryClient.setQueryData(queryKeys.bootstrap, {
-          ...bootstrap.data,
-          config
-        });
-      }
-    },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => {
+      void bootstrap.refetch();
+      notify('error', errorMessage(error));
+    }
   });
 
   const reset = useMutation({
@@ -225,7 +219,13 @@ export default function SettingsPage() {
 
   const config = bootstrap.data?.config;
   const save = (changes: Partial<AppConfig>) => {
-    if (config) updateConfig.mutate({ ...config, ...changes });
+    const current = queryClient.getQueryData<BootstrapData>(
+      queryKeys.bootstrap
+    );
+    if (!current) return;
+    const next = { ...current.config, ...changes };
+    queryClient.setQueryData(queryKeys.bootstrap, { ...current, config: next });
+    updateConfig.mutate(next);
   };
 
   async function chooseImport() {
@@ -295,10 +295,7 @@ export default function SettingsPage() {
 
   if (bootstrap.isPending) {
     return (
-      <Page
-        title="Settings"
-        subtitle="Customize your VNexus experience"
-      >
+      <Page title="Settings" subtitle="Customize your VNexus experience">
         <LoadingState label="Loading settings..." />
       </Page>
     );
@@ -306,10 +303,7 @@ export default function SettingsPage() {
 
   if (bootstrap.isError || !bootstrap.data || !config) {
     return (
-      <Page
-        title="Settings"
-        subtitle="Customize your VNexus experience"
-      >
+      <Page title="Settings" subtitle="Customize your VNexus experience">
         <ErrorState
           message={errorMessage(bootstrap.error)}
           retry={() => void bootstrap.refetch()}
@@ -337,10 +331,7 @@ export default function SettingsPage() {
       : 'Choose the Electron data folder to migrate a library from another location.';
 
   return (
-    <Page
-      title="Settings"
-      subtitle="Customize your VNexus experience"
-    >
+    <Page title="Settings" subtitle="Customize your VNexus experience">
       <div className="grid grid-cols-1 gap-8 pb-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <SettingsSection
@@ -355,7 +346,6 @@ export default function SettingsPage() {
               <Switch
                 id="discord-rpc"
                 checked={config.discordRpc}
-                disabled={updateConfig.isPending}
                 onCheckedChange={(checked) => save({ discordRpc: checked })}
               />
             </SettingRow>
@@ -374,7 +364,6 @@ export default function SettingsPage() {
                 id="explicit-content"
                 value={config.vndbContent.explicit}
                 options={selectOptions.explicit}
-                disabled={updateConfig.isPending}
                 onChange={(explicit) =>
                   save({
                     vndbContent: {
@@ -394,7 +383,6 @@ export default function SettingsPage() {
                 id="violence-content"
                 value={config.vndbContent.violence}
                 options={selectOptions.violence}
-                disabled={updateConfig.isPending}
                 onChange={(violence) =>
                   save({
                     vndbContent: {
@@ -414,7 +402,6 @@ export default function SettingsPage() {
                 id="filtered-content"
                 value={config.vndbContent.filtered}
                 options={selectOptions.filtered}
-                disabled={updateConfig.isPending}
                 onChange={(filtered) =>
                   save({
                     vndbContent: {
@@ -434,7 +421,6 @@ export default function SettingsPage() {
                 id="spoiler-level"
                 value={config.vndbContent.spoiler}
                 options={selectOptions.spoiler}
-                disabled={updateConfig.isPending}
                 onChange={(spoiler) =>
                   save({
                     vndbContent: {

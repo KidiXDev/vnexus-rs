@@ -434,13 +434,13 @@ export default function GameDetailPage() {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="relative z-10 transition-colors duration-300"
+                  className="relative z-10 transition-colors duration-300 data-active:bg-transparent data-active:border-transparent data-active:shadow-none dark:data-active:bg-transparent dark:data-active:border-transparent"
                 >
                   <span className="relative z-20 capitalize">{value}</span>
                   {tab === value && (
                     <motion.span
                       layoutId="active-detail-tab"
-                      className="absolute inset-0 z-10 rounded-md border border-border/50 bg-background shadow-sm"
+                      className="absolute inset-0 z-10 rounded-md border border-border/40 bg-background/90 shadow-xs dark:border-white/10 dark:bg-secondary/60"
                       transition={{ type: 'tween', duration: 0.2 }}
                     />
                   )}
