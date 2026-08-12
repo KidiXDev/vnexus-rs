@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 const loadedImages = new Set<string>();
 
 export async function preloadImage(src: string) {
+  if (loadedImages.has(src)) return;
   const image = new Image();
   image.src = src;
   try {
@@ -48,12 +49,12 @@ export function RemoteImage({
   return (
     <span className={cn('relative block shrink-0 overflow-hidden', className)}>
       {!loaded && (
-        <Skeleton className="absolute inset-0 size-full motion-reduce:animate-none" />
+        <Skeleton className="absolute inset-0 size-full animate-none" />
       )}
       <img
         {...props}
         className={cn(
-          'opacity-0 transition-opacity duration-300 motion-reduce:transition-none',
+          'opacity-0 transition-opacity duration-150 motion-reduce:transition-none',
           loaded && 'opacity-100',
           imageClassName
         )}

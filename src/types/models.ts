@@ -84,7 +84,7 @@ export interface GameListItem {
 export interface GamePage {
   items: GameListItem[];
   nextCursor: string | null;
-  filteredCount: number;
+  filteredCount: number | null;
 }
 
 export interface GameDetail {

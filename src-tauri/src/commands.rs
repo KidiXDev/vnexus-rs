@@ -1,32 +1,30 @@
 use crate::{
     config::ConfigStore,
-    db::Database,
     discord::{DiscordGame, DiscordService},
     error::{AppError, AppResult},
-    library::{Library, valid_vndb_id},
-    migration::{LegacyPaths, detect_legacy, legacy_fingerprint, migrate_legacy_with_progress},
+    library::Library,
     models::{
-        AppConfig, BootstrapData, ConflictPolicy, GameDetail, GameInput, GameListQuery, GamePage,
-        LegacyMigrationPreview, PackagePreview, RunningGame, TransferProgress, TransferReport,
-        VndbCharacter, VndbOverview, VndbScreenshot, VndbSearchItem,
-    },
-    packages::{
-        export_package_with_progress, import_package_with_progress, inspect_package,
-        package_game_ids,
+        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
+        LegacyMigrationPreview, RunningGame, VndbCharacter, VndbOverview, VndbScreenshot,
+        VndbSearchItem,
     },
     session::SessionManager,
+    transfers::Transfers,
+    validation::valid_vndb_id,
     vndb::VndbClient,
 };
-use serde::{Serialize, de::DeserializeOwned};
 use std::{path::PathBuf, sync::RwLock};
-use tauri::{AppHandle, Manager, State, ipc::Channel};
+use tauri::{AppHandle, Manager, State};
+
+mod transfer;
+pub use transfer::*;
 
 pub struct AppState {
     pub(crate) library: Library,
     pub(crate) config_store: ConfigStore,
     pub(crate) config: RwLock<AppConfig>,
     pub(crate) config_warning: RwLock<Option<String>>,
-    pub(crate) legacy: LegacyPaths,
+    pub(crate) transfers: Transfers,
     pub(crate) vndb: VndbClient,
     pub(crate) sessions: SessionManager,
     pub(crate) discord: DiscordService,
@@ -49,15 +47,8 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
     let library = state.library.clone();
     let stats = background(move || library.stats()).await?;
     let legacy = if stats.game_count == 0 {
-        let paths = state.legacy.clone();
-        let database = state.library.database().clone();
         let dismissed_fingerprint = config.legacy_prompt_dismissed.clone();
-        background(move || {
-            let dismissed = legacy_fingerprint(&paths)?
-                .is_some_and(|fingerprint| Some(fingerprint) == dismissed_fingerprint);
-            detect_legacy(&paths, &database, dismissed)
-        })
-        .await?
+        state.transfers.detect(dismissed_fingerprint).await?
     } else {
         LegacyMigrationPreview {
             dismissed: config.legacy_prompt_dismissed.is_some(),
@@ -76,11 +67,6 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
             .expect("config warning lock poisoned")
             .clone(),
     })
-}
-
-#[tauri::command]
-pub fn get_config(state: State<'_, AppState>) -> AppConfig {
-    state.config.read().expect("config lock poisoned").clone()
 }
 
 #[tauri::command]
@@ -169,13 +155,10 @@ pub async fn create_game(
                 return Err(error);
             }
         };
-        if let Err(error) = cache_for_vndb(
-            state.library.database().clone(),
-            overview.vndb_id.clone(),
-            "overview",
-            overview.clone(),
-        )
-        .await
+        if let Err(error) = state
+            .library
+            .cache_vndb(overview.vndb_id.clone(), "overview", overview.clone())
+            .await
         {
             log::debug!("linked overview cache fan-out failed: {error}");
         }
@@ -232,13 +215,10 @@ pub async fn update_game(
         } else {
             library.apply_vndb_overview(&game_id, &overview).await?
         };
-        cache_for_vndb(
-            state.library.database().clone(),
-            overview.vndb_id.clone(),
-            "overview",
-            overview,
-        )
-        .await?;
+        state
+            .library
+            .cache_vndb(overview.vndb_id.clone(), "overview", overview)
+            .await?;
     }
     if game.executable_path != previous.executable_path {
         schedule_size_refresh(library, &game);
@@ -318,14 +298,8 @@ pub async fn clear_library(state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn launch_game(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    game_id: String,
-) -> AppResult<RunningGame> {
-    let running = state.sessions.launch(&game_id).await?;
-    sync_discord(app).await;
-    Ok(running)
+pub async fn launch_game(state: State<'_, AppState>, game_id: String) -> AppResult<RunningGame> {
+    state.sessions.launch(&game_id).await
 }
 
 #[tauri::command]
@@ -354,24 +328,18 @@ pub async fn vndb_get_overview(
 ) -> AppResult<VndbOverview> {
     validate_vndb_id(&vndb_id)?;
     if !refresh
-        && let Some(value) = cached_for_vndb(
-            state.library.database().clone(),
-            vndb_id.clone(),
-            "overview",
-            None,
-        )
-        .await?
+        && let Some(value) = state
+            .library
+            .cached_vndb(vndb_id.clone(), "overview", None)
+            .await?
     {
         return Ok(value);
     }
     let value = state.vndb.overview(&vndb_id).await?;
-    cache_for_vndb(
-        state.library.database().clone(),
-        vndb_id,
-        "overview",
-        value.clone(),
-    )
-    .await?;
+    state
+        .library
+        .cache_vndb(vndb_id, "overview", value.clone())
+        .await?;
     Ok(value)
 }
 
@@ -383,24 +351,18 @@ pub async fn vndb_get_screenshots(
 ) -> AppResult<Vec<VndbScreenshot>> {
     validate_vndb_id(&vndb_id)?;
     if !refresh
-        && let Some(value) = cached_for_vndb(
-            state.library.database().clone(),
-            vndb_id.clone(),
-            "screenshots",
-            None,
-        )
-        .await?
+        && let Some(value) = state
+            .library
+            .cached_vndb(vndb_id.clone(), "screenshots", None)
+            .await?
     {
         return Ok(value);
     }
     let value = state.vndb.screenshots(&vndb_id).await?;
-    cache_for_vndb(
-        state.library.database().clone(),
-        vndb_id,
-        "screenshots",
-        value.clone(),
-    )
-    .await?;
+    state
+        .library
+        .cache_vndb(vndb_id, "screenshots", value.clone())
+        .await?;
     Ok(value)
 }
 
@@ -412,24 +374,22 @@ pub async fn vndb_get_characters(
 ) -> AppResult<Vec<VndbCharacter>> {
     validate_vndb_id(&vndb_id)?;
     if !refresh
-        && let Some(value) = cached_for_vndb(
-            state.library.database().clone(),
-            vndb_id.clone(),
-            "characters",
-            Some(24 * 60 * 60),
-        )
-        .await?
+        && let Some(value) = state
+            .library
+            .cached_vndb(
+                vndb_id.clone(),
+                "characters",
+                Some(time::OffsetDateTime::now_utc().unix_timestamp() - 24 * 60 * 60),
+            )
+            .await?
     {
         return Ok(value);
     }
     let value = state.vndb.characters(&vndb_id).await?;
-    cache_for_vndb(
-        state.library.database().clone(),
-        vndb_id,
-        "characters",
-        value.clone(),
-    )
-    .await?;
+    state
+        .library
+        .cache_vndb(vndb_id, "characters", value.clone())
+        .await?;
     Ok(value)
 }
 
@@ -448,56 +408,16 @@ pub async fn refresh_game_from_vndb(
         .vndb_id
         .ok_or_else(|| AppError::invalid("vndbId", "This game is not linked to VNDB"))?;
     let overview = state.vndb.overview(&vndb_id).await?;
-    let database = state.library.database().clone();
-    let cache_vndb_id = vndb_id.clone();
-    let cache_overview = overview.clone();
-    background(move || {
-        database.refresh_linked_vndb_cache(
-            &cache_vndb_id,
-            &cache_overview,
-            time::OffsetDateTime::now_utc().unix_timestamp(),
-        )
-    })
-    .await?;
+    state
+        .library
+        .refresh_linked_vndb_cache(vndb_id.clone(), overview.clone())
+        .await?;
     let updated = state
         .library
         .apply_vndb_overview(&game_id, &overview)
         .await?;
     tauri::async_runtime::spawn(sync_discord(app));
     Ok(updated)
-}
-
-async fn cached_for_vndb<T>(
-    database: Database,
-    vndb_id: String,
-    section: &'static str,
-    max_age_seconds: Option<i64>,
-) -> AppResult<Option<T>>
-where
-    T: DeserializeOwned + Send + 'static,
-{
-    background(move || {
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
-        let minimum = max_age_seconds.map(|age| now.saturating_sub(age));
-        database.latest_vndb_cache(&vndb_id, section, minimum)
-    })
-    .await
-}
-
-async fn cache_for_vndb<T>(
-    database: Database,
-    vndb_id: String,
-    section: &'static str,
-    value: T,
-) -> AppResult<()>
-where
-    T: Serialize + Send + 'static,
-{
-    background(move || {
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
-        database.set_vndb_cache_for_linked(&vndb_id, section, &value, now)
-    })
-    .await
 }
 
 fn validate_vndb_id(id: &str) -> AppResult<()> {
@@ -531,124 +451,6 @@ fn fill_linked_input(input: &mut GameInput, overview: &VndbOverview) {
     }
 }
 
-#[tauri::command]
-pub async fn detect_legacy_library(
-    state: State<'_, AppState>,
-) -> AppResult<LegacyMigrationPreview> {
-    let paths = state.legacy.clone();
-    let database = state.library.database().clone();
-    let dismissed_fingerprint = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .legacy_prompt_dismissed
-        .clone();
-    background(move || {
-        let dismissed = legacy_fingerprint(&paths)?
-            .is_some_and(|fingerprint| Some(fingerprint) == dismissed_fingerprint);
-        detect_legacy(&paths, &database, dismissed)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn migrate_legacy_library(
-    state: State<'_, AppState>,
-    source_dir: Option<String>,
-    progress: Channel<TransferProgress>,
-) -> AppResult<TransferReport> {
-    let paths = source_dir.map_or_else(|| state.legacy.clone(), LegacyPaths::from_root);
-    let database = state.library.database().clone();
-    let assets = state.library.assets().clone();
-    let config_store = state.config_store.clone();
-    let report = background(move || {
-        migrate_legacy_with_progress(&paths, &database, &assets, &config_store, |value| {
-            progress
-                .send(value)
-                .map_err(|_| AppError::new("io", "The migration was cancelled"))
-        })
-    })
-    .await?;
-    let store = state.config_store.clone();
-    let loaded = background(move || store.load()).await?;
-    *state.config.write().expect("config lock poisoned") = loaded.config;
-    *state
-        .config_warning
-        .write()
-        .expect("config warning lock poisoned") = loaded.warning;
-    Ok(report)
-}
-
-#[tauri::command]
-pub async fn dismiss_legacy_prompt(state: State<'_, AppState>, permanent: bool) -> AppResult<()> {
-    if permanent {
-        let paths = state.legacy.clone();
-        let fingerprint = background(move || legacy_fingerprint(&paths)).await?;
-        let mut config = state.config.read().expect("config lock poisoned").clone();
-        config.legacy_prompt_dismissed = fingerprint;
-        save_config(&state, config).await?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn inspect_library_package(
-    state: State<'_, AppState>,
-    path: String,
-) -> AppResult<PackagePreview> {
-    let database = state.library.database().clone();
-    background(move || inspect_package(PathBuf::from(path).as_path(), &database)).await
-}
-
-#[tauri::command]
-pub async fn import_library_package(
-    state: State<'_, AppState>,
-    path: String,
-    policy: ConflictPolicy,
-    progress: Channel<TransferProgress>,
-) -> AppResult<TransferReport> {
-    let path = PathBuf::from(path);
-    if matches!(policy, ConflictPolicy::Replace) {
-        let inspect_path = path.clone();
-        let affected = background(move || package_game_ids(&inspect_path)).await?;
-        if affected.iter().any(|id| state.sessions.is_busy(id)) {
-            return Err(AppError::new(
-                "already_running",
-                "Stop affected running games before replacing package records",
-            ));
-        }
-    }
-    let database = state.library.database().clone();
-    let assets = state.library.assets().clone();
-    background(move || {
-        import_package_with_progress(&path, &database, &assets, policy, |value| {
-            progress
-                .send(value)
-                .map_err(|_| AppError::new("io", "The package import was cancelled"))
-        })
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn export_library_package(
-    state: State<'_, AppState>,
-    path: String,
-    progress: Channel<TransferProgress>,
-) -> AppResult<()> {
-    let database = state.library.database().clone();
-    let assets = state.library.assets().clone();
-    background(move || {
-        export_package_with_progress(PathBuf::from(path).as_path(), &database, &assets, |value| {
-            progress
-                .send(value)
-                .map_err(|_| AppError::new("io", "The package export was cancelled"))
-        })
-        .map(|_| ())
-    })
-    .await
-}
-
 pub async fn sync_discord(app: AppHandle) {
     let state = app.state::<AppState>();
     let enabled = state
@@ -657,18 +459,11 @@ pub async fn sync_discord(app: AppHandle) {
         .expect("config lock poisoned")
         .discord_rpc;
     let running = state.sessions.list();
-    let database = state.library.database().clone();
-    let details = background(move || {
-        running
-            .into_iter()
-            .map(|running| {
-                database
-                    .get_game(&running.game_id)
-                    .map(|game| (running, game))
-            })
-            .collect::<AppResult<Vec<_>>>()
-    })
-    .await;
+    let details = state
+        .library
+        .games(running.iter().map(|game| game.game_id.clone()).collect())
+        .await
+        .map(|games| running.into_iter().zip(games).collect::<Vec<_>>());
     match details {
         Ok(details) => state.discord.sync(
             enabled,

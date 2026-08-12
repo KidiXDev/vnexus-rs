@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
+import { gameInputFromDetail } from '@/lib/games';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
-import type { GameDetail, GameInput, VndbOverview } from '@/types/models';
+import type { GameInput, VndbOverview } from '@/types/models';
 import { GameForm } from './components/GameForm';
 import { VndbSearchDialog } from './components/VndbSearchDialog';
 
@@ -25,24 +26,6 @@ const emptyGame: GameInput = {
   discordDisabled: false,
   discordHideCover: false
 };
-
-function inputFromGame(game: GameDetail): GameInput {
-  return {
-    title: game.title,
-    alternateTitle: game.alternateTitle,
-    developer: game.developer,
-    description: game.description,
-    releaseDate: game.releaseDate,
-    executablePath: game.executablePath,
-    launchArguments: game.launchArguments,
-    launchInJapanese: game.launchInJapanese,
-    customTags: game.customTags,
-    coverSource: game.coverSource,
-    vndbId: game.vndbId,
-    discordDisabled: game.discordDisabled,
-    discordHideCover: game.discordHideCover
-  };
-}
 
 function inputFromVndb(current: GameInput, overview: VndbOverview): GameInput {
   return {
@@ -74,7 +57,7 @@ export default function GameEditorPage() {
 
   useEffect(() => {
     if (game.data && initializedId !== game.data.id) {
-      setInput(inputFromGame(game.data));
+      setInput(gameInputFromDetail(game.data));
       setInitializedId(game.data.id);
     }
   }, [game.data, initializedId]);
@@ -112,7 +95,7 @@ export default function GameEditorPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.game(updated.id), updated);
       void queryClient.invalidateQueries({ queryKey: ['vndb'] });
-      setInput(inputFromGame(updated));
+      setInput(gameInputFromDetail(updated));
       notify('success', 'VNDB metadata refreshed.');
     },
     onError: (error) => notify('error', errorMessage(error))

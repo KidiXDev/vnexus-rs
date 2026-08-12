@@ -1,6 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import appIcon from '@/assets/vnexus.png';
-import { RemoteImage } from '@/components/RemoteImage';
+import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -43,11 +42,12 @@ function AboutCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-start gap-4">
-          <RemoteImage
+          <img
             className="size-16 rounded-xl"
-            imageClassName="size-16"
             src={appIcon}
             alt="VNexus app icon"
+            width={64}
+            height={64}
           />
           <div className="text-left">
             <h3 className="font-semibold">VNexus v{version}</h3>

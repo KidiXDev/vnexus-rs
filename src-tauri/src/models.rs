@@ -222,7 +222,7 @@ pub struct GameListItem {
 pub struct GamePage {
     pub items: Vec<GameListItem>,
     pub next_cursor: Option<String>,
-    pub filtered_count: u64,
+    pub filtered_count: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

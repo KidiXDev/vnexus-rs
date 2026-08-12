@@ -18,7 +18,12 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { api, dialogs, errorMessage } from '@/lib/api';
-import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
+import {
+  bootstrapQueryOptions,
+  queryClient,
+  queryKeys,
+  refreshGameQueries
+} from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type {
@@ -94,11 +99,7 @@ function initialProgress(phase: string): TransferProgress {
 }
 
 export default function SettingsPage() {
-  const bootstrap = useQuery({
-    queryKey: queryKeys.bootstrap,
-    queryFn: api.bootstrap,
-    staleTime: Infinity
-  });
+  const bootstrap = useQuery(bootstrapQueryOptions);
   const notify = useUiStore((state) => state.notify);
   const setView = useUiStore((state) => state.setView);
   const confirmModal = useModal<'clear' | 'reset'>();

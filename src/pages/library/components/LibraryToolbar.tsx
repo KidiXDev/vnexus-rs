@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowUpDown,
   Filter,
@@ -64,7 +63,6 @@ export function LibraryToolbar({
   onView: (value: Partial<LibraryViewConfig>) => void;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
-  const reducedMotion = useReducedMotion();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -97,9 +95,7 @@ export function LibraryToolbar({
 
   return (
     <>
-      <motion.div
-        initial={reducedMotion ? false : { opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
+      <div
         className="glassmorphism shrink-0 rounded-xl border-border/20 p-4"
       >
         <div className="space-y-4">
@@ -292,12 +288,10 @@ export function LibraryToolbar({
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
       {hasActiveFilters && (
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex shrink-0 flex-wrap items-center gap-2"
+        <div
+          className="animate-in fade-in slide-in-from-top-1 flex shrink-0 flex-wrap items-center gap-2 motion-reduce:animate-none"
         >
           <span className="text-sm text-muted-foreground">Active filters:</span>
           {search && (
@@ -329,7 +323,7 @@ export function LibraryToolbar({
           >
             Clear all
           </Button>
-        </motion.div>
+        </div>
       )}
     </>
   );

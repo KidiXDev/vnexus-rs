@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
 import {
   Eye,
   EyeOff,
@@ -14,8 +13,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/Page';
-import { RemoteImage } from '@/components/RemoteImage';
-import { VndbText } from '@/components/VndbText';
+import { preloadImage, RemoteImage } from '@/components/RemoteImage';
+import { plainVndbText, VndbText } from '@/components/VndbText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,7 +33,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { remoteImage } from '@/lib/covers';
+import { imageAllowed, remoteImage } from '@/lib/covers';
 import { queryKeys } from '@/lib/query';
 import { useModal } from '@/hooks/use-modal';
 import type {
@@ -43,7 +42,6 @@ import type {
   VndbContentConfig,
   VndbTrait
 } from '@/types/models';
-import { imageAllowed } from './ScreenshotsTab';
 
 const TRAIT_LIMIT = 5;
 const spoilerLimit: Record<SpoilerLevel, number> = {
@@ -110,12 +108,10 @@ function CharacterSkeleton() {
 function CharacterCard({
   character,
   config,
-  index,
   onSelect
 }: {
   character: VndbCharacter;
   config: VndbContentConfig;
-  index: number;
   onSelect: () => void;
 }) {
   const image =
@@ -123,16 +119,15 @@ function CharacterCard({
       ? character.image
       : null;
   return (
-    <motion.button
+    <button
       type="button"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.05, 0.35) }}
-      className="group w-full text-left"
+      className="group w-full text-left [content-visibility:auto] [contain-intrinsic-size:220px_400px]"
       aria-label={`View ${character.name}`}
       onClick={onSelect}
+      onPointerEnter={() => image && void preloadImage(remoteImage(image, true))}
+      onFocus={() => image && void preloadImage(remoteImage(image, true))}
     >
-      <Card className="glassmorphism h-100 cursor-pointer gap-0 overflow-hidden border-border/20 p-0 transition-all duration-300 group-hover:border-primary/40 group-hover:shadow-lg group-hover:shadow-primary/10">
+      <Card className="h-100 cursor-pointer gap-0 overflow-hidden border-border/30 bg-card p-0 transition-colors duration-150 group-hover:border-primary/40">
         <CardContent className="h-full p-0">
           <div className="relative aspect-4/5 overflow-hidden">
             {image ? (
@@ -155,12 +150,12 @@ function CharacterCard({
               {character.name}
             </h3>
             <div className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-              <VndbText>{character.description || 'No description'}</VndbText>
+              {plainVndbText(character.description || 'No description')}
             </div>
           </div>
         </CardContent>
       </Card>
-    </motion.button>
+    </button>
   );
 }
 
@@ -639,12 +634,11 @@ export function CharactersTab({
             <p className="mb-4 text-sm text-destructive">{refreshError}</p>
           )}
           <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-            {items.map((character, index) => (
+            {items.map((character) => (
               <CharacterCard
                 key={character.vndbId}
                 character={character}
                 config={config}
-                index={index}
                 onSelect={() => characterModal.show(character)}
               />
             ))}

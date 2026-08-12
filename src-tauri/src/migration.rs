@@ -174,6 +174,16 @@ pub fn migrate_legacy_with_progress(
                 &staging,
             ) {
                 Ok(mut item) => {
+                    if !crate::validation::valid_game_detail(&item.game) {
+                        report.warnings.push(warning(
+                            "record",
+                            format!(
+                                "Game {} was skipped: invalid or oversized fields",
+                                index + 1
+                            ),
+                        ));
+                        continue;
+                    }
                     seen.insert(item.game.id.clone());
                     report.warnings.append(&mut item.warnings);
                     mapped.push(item);
@@ -189,11 +199,7 @@ pub fn migrate_legacy_with_progress(
                 "The Electron library changed during migration; close Electron and retry",
             ));
         }
-        let existing = db
-            .all_games()?
-            .into_iter()
-            .map(|game| (game.id, game.cover_original.is_some()))
-            .collect::<HashMap<_, _>>();
+        let existing = db.game_inventory()?;
         mapped.retain(|item| match existing.get(&item.game.id) {
             None => true,
             Some(false) if item.game.cover_original.is_some() => true,
@@ -478,7 +484,7 @@ pub(crate) fn map_legacy_value_bytes(
             format!("{title}: invalid UUID was replaced"),
         ));
     }
-    let vndb_id = text(object, "id").filter(|id| crate::library::valid_vndb_id(id));
+    let vndb_id = text(object, "id").filter(|id| crate::validation::valid_vndb_id(id));
     let date_added_at = timestamp(object.get("dateAdded")).unwrap_or(now);
     let updated_at = timestamp(object.get("dateModified")).unwrap_or(date_added_at);
     let cover_source = text(object, "originalCoverPath").filter(|value| !value.is_empty());
@@ -772,27 +778,5 @@ fn migration_error(message: &str) -> AppError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use aes::cipher::BlockEncryptMut;
-    use cbc::cipher::block_padding::Pkcs7;
-
-    #[test]
-    fn decrypts_the_current_electron_format() {
-        let key = [7_u8; 32];
-        let iv = [9_u8; 16];
-        let connection = Connection::open_in_memory().unwrap();
-        connection.execute_batch("CREATE TABLE library(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO library VALUES('games','[]');").unwrap();
-        let data = connection.serialize(MAIN_DB).unwrap().to_vec();
-        let mut buffer = vec![0; data.len() + 16];
-        buffer[..data.len()].copy_from_slice(&data);
-        let encrypted = cbc::Encryptor::<Aes256>::new_from_slices(&key, &iv)
-            .unwrap()
-            .encrypt_padded_mut::<Pkcs7>(&mut buffer, data.len())
-            .unwrap();
-        let mut file = iv.to_vec();
-        file.extend_from_slice(encrypted);
-        let store = decode_store(&file, hex::encode(key).as_bytes(), "library").unwrap();
-        assert_eq!(store.get("games"), Some(&Value::Array(vec![])));
-    }
-}
+#[path = "migration_tests.rs"]
+mod tests;

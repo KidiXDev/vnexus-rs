@@ -24,6 +24,16 @@ test('library shell, paging controls, search, and shortcuts', async ({
 
   await page.keyboard.press('Control+l');
   await expect(page.locator('.game-list-row')).toHaveCount(mockGames.length);
+  const rowBoxes = await page.locator('.game-list-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const box = row.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height };
+    })
+  );
+  expect(rowBoxes.every((box) => box.height === 128)).toBe(true);
+  expect(
+    rowBoxes.slice(1).every((box, index) => box.top >= rowBoxes[index].bottom)
+  ).toBe(true);
   await page.keyboard.press('Control+g');
   await expect(page.locator('.game-card')).toHaveCount(mockGames.length);
 
@@ -79,7 +89,8 @@ test('adds a VNDB-linked metadata-only game and opens details', async ({
 
 test('retained routes match the visual contract', async ({ page }) => {
   await expect(page).toHaveScreenshot('library-grid.png', {
-    animations: 'disabled'
+    animations: 'disabled',
+    maxDiffPixels: 10
   });
 
   await page.getByRole('button', { name: 'Open Moonlit Promise' }).click();

@@ -1,20 +1,18 @@
-use crate::error::{AppError, AppResult};
-use crate::library::{
-    CursorValue, PageCursor, SqlValueExt, add_filter, add_search, checked_i64 as to_i64,
-    clean_optional, clean_vec, decode_cursor, direction_name, encode_cursor, sort_expression,
-    validate_cache_section as validate_section, where_clause,
+use crate::db_query::{
+    CursorValue, PageCursor, add_filter, add_search, checked_i64 as to_i64, clean_optional,
+    clean_vec, decode_cursor, direction_name, encode_cursor, sort_expression, where_clause,
 };
+use crate::error::{AppError, AppResult};
 use crate::models::{
     ConflictPolicy, GameDetail, GameInput, GameListItem, GameListQuery, GamePage, LibraryStats,
     SortDirection, VndbOverview,
 };
+use crate::validation::validate_cache_section;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Clone, Debug)]
 pub struct Database {
@@ -54,7 +52,7 @@ impl Database {
         }
         let database = Self { path };
         let connection = database.connect()?;
-        database.initialize(&connection)?;
+        crate::db_schema::initialize(&connection)?;
         Ok(database)
     }
 
@@ -65,100 +63,6 @@ impl Database {
             "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
         )?;
         Ok(connection)
-    }
-
-    fn initialize(&self, connection: &Connection) -> AppResult<()> {
-        let previous_version: i64 =
-            connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS games (
-                id TEXT PRIMARY KEY,
-                vndb_id TEXT,
-                title TEXT NOT NULL CHECK(length(trim(title)) > 0),
-                alternate_title TEXT,
-                developer TEXT NOT NULL DEFAULT '',
-                description TEXT NOT NULL DEFAULT '',
-                release_date TEXT,
-                executable_path TEXT,
-                launch_arguments TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(launch_arguments)),
-                launch_in_japanese INTEGER NOT NULL DEFAULT 0 CHECK(launch_in_japanese IN (0,1)),
-                custom_tags TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(custom_tags)),
-                remote_tags TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(remote_tags)),
-                platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)),
-                rating REAL,
-                cover_source TEXT,
-                cover_provenance TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb')),
-                cover_original TEXT,
-                cover_320 TEXT,
-                cover_640 TEXT,
-                favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0,1)),
-                discord_disabled INTEGER NOT NULL DEFAULT 0 CHECK(discord_disabled IN (0,1)),
-                discord_hide_cover INTEGER NOT NULL DEFAULT 0 CHECK(discord_hide_cover IN (0,1)),
-                playtime_seconds INTEGER NOT NULL DEFAULT 0 CHECK(playtime_seconds >= 0),
-                last_played_at INTEGER,
-                date_added_at INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL,
-                install_size_bytes INTEGER CHECK(install_size_bytes IS NULL OR install_size_bytes >= 0)
-            );
-            CREATE INDEX IF NOT EXISTS games_vndb_id ON games(vndb_id);
-            CREATE INDEX IF NOT EXISTS games_title ON games(title COLLATE NOCASE, id);
-            CREATE INDEX IF NOT EXISTS games_playtime ON games(playtime_seconds, id);
-            CREATE INDEX IF NOT EXISTS games_last_played ON games(last_played_at, id);
-            CREATE INDEX IF NOT EXISTS games_date_added ON games(date_added_at, id);
-            CREATE INDEX IF NOT EXISTS games_release_date ON games(release_date, id);
-            CREATE TABLE IF NOT EXISTS vndb_cache (
-                game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-                section TEXT NOT NULL CHECK(section IN ('overview','screenshots','characters')),
-                schema_version INTEGER NOT NULL DEFAULT 1,
-                value TEXT NOT NULL CHECK(json_valid(value)),
-                fetched_at INTEGER NOT NULL,
-                PRIMARY KEY(game_id, section)
-            );
-            CREATE TABLE IF NOT EXISTS legacy_migrations (
-                fingerprint TEXT PRIMARY KEY,
-                source TEXT NOT NULL,
-                status TEXT NOT NULL,
-                imported INTEGER NOT NULL DEFAULT 0,
-                skipped INTEGER NOT NULL DEFAULT 0,
-                completed_at INTEGER NOT NULL
-            );
-            CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
-                game_id UNINDEXED, title, alternate_title, developer, tags, tokenize='trigram'
-            );
-            CREATE TRIGGER IF NOT EXISTS games_fts_insert AFTER INSERT ON games BEGIN
-                INSERT INTO games_fts(game_id,title,alternate_title,developer,tags)
-                VALUES(new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
-            END;
-            DROP TRIGGER IF EXISTS games_fts_update;
-            CREATE TRIGGER games_fts_update AFTER UPDATE OF title,alternate_title,developer,custom_tags,remote_tags ON games BEGIN
-                DELETE FROM games_fts WHERE game_id=old.id;
-                INSERT INTO games_fts(game_id,title,alternate_title,developer,tags)
-                VALUES(new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
-            END;
-            CREATE TRIGGER IF NOT EXISTS games_fts_delete AFTER DELETE ON games BEGIN
-                DELETE FROM games_fts WHERE game_id=old.id;
-            END;",
-        )?;
-        let has_provenance = connection
-            .query_row(
-                "SELECT 1 FROM pragma_table_info('games') WHERE name='cover_provenance'",
-                [],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some();
-        if !has_provenance {
-            connection.execute("ALTER TABLE games ADD COLUMN cover_provenance TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb'))", [])?;
-        }
-        if previous_version < SCHEMA_VERSION {
-            connection.execute_batch(
-                "DELETE FROM games_fts;
-                 INSERT INTO games_fts(game_id,title,alternate_title,developer,tags)
-                 SELECT id,title,coalesce(alternate_title,''),developer,custom_tags || ' ' || remote_tags FROM games;",
-            )?;
-        }
-        connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        Ok(())
     }
 
     pub fn create_game(&self, input: &GameInput) -> AppResult<GameDetail> {
@@ -275,17 +179,28 @@ impl Database {
 
     pub fn list_games(&self, query: &GameListQuery) -> AppResult<GamePage> {
         let connection = self.connect()?;
+        if query.search.chars().count() > 200 {
+            return Err(AppError::invalid(
+                "search",
+                "Search must contain at most 200 characters",
+            ));
+        }
         let limit = query.limit.clamp(1, 100) as usize;
         let mut conditions = Vec::new();
         let mut values = Vec::<Value>::new();
         add_filter(query.filter, &mut conditions, &mut values);
         add_search(&query.search, &mut conditions, &mut values);
 
-        let count_sql = format!("SELECT count(*) FROM games g{}", where_clause(&conditions));
-        let filtered_count: i64 =
-            connection.query_row(&count_sql, params_from_iter(values.clone()), |row| {
-                row.get(0)
-            })?;
+        let filtered_count = if query.cursor.is_none() {
+            let count_sql = format!("SELECT count(*) FROM games g{}", where_clause(&conditions));
+            Some(
+                connection.query_row(&count_sql, params_from_iter(values.clone()), |row| {
+                    row.get::<_, i64>(0)
+                })? as u64,
+            )
+        } else {
+            None
+        };
 
         let (sort_expression, sort_name, numeric) = sort_expression(query.sort);
         if let Some(cursor_text) = query.cursor.as_deref() {
@@ -343,10 +258,10 @@ impl Database {
                     encode_cursor(PageCursor {
                         sort: sort_name.to_owned(),
                         direction: direction.to_owned(),
-                        value: if numeric {
-                            CursorValue::Integer(value.as_i64().unwrap_or_default())
-                        } else {
-                            CursorValue::Text(value.as_str().unwrap_or_default().to_owned())
+                        value: match (numeric, value) {
+                            (true, Value::Integer(value)) => CursorValue::Integer(*value),
+                            (false, Value::Text(value)) => CursorValue::Text(value.clone()),
+                            _ => unreachable!("sort expressions return a stable SQLite type"),
                         },
                         id: item.id.clone(),
                     })
@@ -358,7 +273,7 @@ impl Database {
         Ok(GamePage {
             items: entries.into_iter().map(|entry| entry.0).collect(),
             next_cursor,
-            filtered_count: filtered_count as u64,
+            filtered_count,
         })
     }
 
@@ -374,6 +289,16 @@ impl Database {
                     })
                 },
             )
+            .map_err(Into::into)
+    }
+
+    pub fn game_inventory(&self) -> AppResult<std::collections::HashMap<String, bool>> {
+        let connection = self.connect()?;
+        let mut statement =
+            connection.prepare("SELECT id,cover_original IS NOT NULL FROM games")?;
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()
             .map_err(Into::into)
     }
 
@@ -476,7 +401,11 @@ impl Database {
     }
 
     pub fn clear(&self) -> AppResult<()> {
-        self.connect()?.execute("DELETE FROM games", [])?;
+        let mut connection = self.connect()?;
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM games_fts", [])?;
+        transaction.execute("DELETE FROM games", [])?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -615,7 +544,7 @@ impl Database {
     }
 
     fn set_cache_on(&self, connection: &Connection, item: &VndbCacheRecord) -> AppResult<()> {
-        validate_section(&item.section)?;
+        validate_cache_section(&item.section)?;
         connection.execute(
             "INSERT INTO vndb_cache(game_id,section,schema_version,value,fetched_at) VALUES(?1,?2,1,?3,?4)
              ON CONFLICT(game_id,section) DO UPDATE SET schema_version=1,value=excluded.value,fetched_at=excluded.fetched_at",

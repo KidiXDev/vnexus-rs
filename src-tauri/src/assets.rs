@@ -1,7 +1,8 @@
 use crate::error::{AppError, AppResult};
 use crate::models::GameDetail;
+use crate::validation::validate_game_id;
 use futures_util::StreamExt;
-use image::{DynamicImage, ImageFormat, imageops::FilterType};
+use image::{DynamicImage, ImageFormat, Limits, imageops::FilterType};
 use reqwest::Client;
 use reqwest::header::CONTENT_TYPE;
 use sha2::{Digest, Sha256};
@@ -10,7 +11,9 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const MAX_COVER_BYTES: usize = 32 * 1024 * 1024;
-const MAX_COVER_PIXELS: u64 = 100_000_000;
+const MAX_COVER_DIMENSION: u32 = 8_192;
+const MAX_COVER_PIXELS: u64 = 25_000_000;
+const MAX_DECODE_ALLOC: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct AssetStore {
@@ -255,13 +258,25 @@ impl AssetStore {
         let (width, height) = reader
             .into_dimensions()
             .map_err(|_| AppError::invalid("coverSource", "The image header is invalid"))?;
-        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS {
+        if width == 0
+            || height == 0
+            || width > MAX_COVER_DIMENSION
+            || height > MAX_COVER_DIMENSION
+            || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS
+        {
             return Err(AppError::invalid(
                 "coverSource",
                 "The cover dimensions are unsafe",
             ));
         }
-        let image = image::load_from_memory_with_format(bytes, format)
+        let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+        let mut limits = Limits::default();
+        limits.max_image_width = Some(MAX_COVER_DIMENSION);
+        limits.max_image_height = Some(MAX_COVER_DIMENSION);
+        limits.max_alloc = Some(MAX_DECODE_ALLOC);
+        reader.limits(limits);
+        let image = reader
+            .decode()
             .map_err(|_| AppError::invalid("coverSource", "The image could not be decoded"))?;
         let digest = hex::encode(Sha256::digest(bytes));
         let directory = self.root.join(game_id);
@@ -271,8 +286,9 @@ impl AssetStore {
         write_asset(&original, bytes)?;
         let cover_320 = directory.join(format!("{digest}-320.webp"));
         let cover_640 = directory.join(format!("{digest}-640.webp"));
-        write_asset(&cover_320, &encode_webp(&resize(&image, 320))?)?;
-        write_asset(&cover_640, &encode_webp(&resize(&image, 640))?)?;
+        let resized_640 = resize(&image, 640);
+        write_asset(&cover_640, &encode_webp(&resized_640)?)?;
+        write_asset(&cover_320, &encode_webp(&resize(&resized_640, 320))?)?;
         Ok(ProcessedCover {
             source: source.to_owned(),
             original: path_string(&original),
@@ -325,12 +341,6 @@ impl AssetStore {
         }
         Ok(Some(canonical))
     }
-}
-
-fn validate_game_id(game_id: &str) -> AppResult<()> {
-    Uuid::parse_str(game_id)
-        .map(|_| ())
-        .map_err(|_| AppError::invalid("gameId", "The game ID is invalid"))
 }
 
 fn valid_image_mime(value: &str) -> bool {
@@ -478,6 +488,24 @@ mod tests {
     fn validates_supported_remote_mime_types() {
         assert!(valid_image_mime("IMAGE/JPEG"));
         assert!(!valid_image_mime("text/html"));
+    }
+
+    #[test]
+    fn rejects_oversized_dimensions_before_decode() {
+        let root = std::env::temp_dir().join(format!("vnexus-assets-{}", Uuid::new_v4()));
+        let store = AssetStore::new(&root, Client::new()).unwrap();
+        let mut source = Vec::new();
+        DynamicImage::ImageRgb8(ImageBuffer::from_pixel(
+            MAX_COVER_DIMENSION + 1,
+            1,
+            Rgb([10, 20, 30]),
+        ))
+        .write_to(&mut Cursor::new(&mut source), ImageFormat::Png)
+        .unwrap();
+        let error = store
+            .store_bytes(&Uuid::new_v4().to_string(), "wide.png", &source)
+            .unwrap_err();
+        assert_eq!(error.code, "invalid_input");
     }
 
     #[test]

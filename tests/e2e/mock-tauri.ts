@@ -3,6 +3,8 @@ import type {
   AppConfig,
   GameDetail,
   GameInput,
+  GameSessionEvent,
+  RunningGame,
   VndbOverview
 } from '../../src/types/models';
 
@@ -104,9 +106,11 @@ export async function installTauriMock(
       vndbOverview: VndbOverview;
     }) => {
       const callbacks: Record<number, (payload: unknown) => void> = {};
+      const eventListeners: Record<string, number[]> = {};
       let callbackId = 0;
       let currentConfig = initialConfig;
       const library = [...seedGames];
+      const running = new Map<string, RunningGame>();
       const testStats = { listCalls: 0 };
       const browserWindow = window as typeof window & {
         __TAURI_INTERNALS__: {
@@ -126,6 +130,7 @@ export async function installTauriMock(
           unregisterListener: (event: string, id: number) => void;
         };
         vnexusTestStats: typeof testStats;
+        vnexusEmitSession: (payload: unknown) => void;
       };
 
       const detailFromInput = (input: GameInput): GameDetail => ({
@@ -164,9 +169,20 @@ export async function installTauriMock(
       });
 
       browserWindow.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
-        unregisterListener() {}
+        unregisterListener(event, id) {
+          eventListeners[event] = (eventListeners[event] ?? []).filter(
+            (listener) => listener !== id
+          );
+        }
       };
       browserWindow.vnexusTestStats = testStats;
+      browserWindow.vnexusEmitSession = (payload) => {
+        const event = payload as GameSessionEvent;
+        if (event.type === 'started') running.set(event.running.gameId, event.running);
+        if (event.type === 'stopped') running.delete(event.gameId);
+        for (const id of eventListeners['game-session'] ?? [])
+          callbacks[id]?.({ event: 'game-session', id, payload });
+      };
       browserWindow.__TAURI_INTERNALS__ = {
         metadata: {
           currentWindow: { label: 'main' },
@@ -184,7 +200,12 @@ export async function installTauriMock(
           return `http://${protocol}.localhost/${encodeURIComponent(path)}`;
         },
         async invoke(command, args = {}) {
-          if (command === 'plugin:event|listen') return 1;
+          if (command === 'plugin:event|listen') {
+            const event = String(args.event);
+            const handler = Number(args.handler);
+            eventListeners[event] = [...(eventListeners[event] ?? []), handler];
+            return handler;
+          }
           if (
             command === 'plugin:event|unlisten' ||
             command.startsWith('plugin:window|')
@@ -206,7 +227,7 @@ export async function installTauriMock(
               },
               configWarning: null
             };
-          if (command === 'get_config') return currentConfig;
+          if (command === 'list_running_games') return [...running.values()];
           if (command === 'update_config') {
             currentConfig = args.config as AppConfig;
             return currentConfig;
@@ -248,7 +269,7 @@ export async function installTauriMock(
             return {
               items,
               nextCursor: end < filtered.length ? String(end) : null,
-              filteredCount: filtered.length
+              filteredCount: offset === 0 ? filtered.length : null
             };
           }
           if (command === 'get_game')
@@ -276,7 +297,6 @@ export async function installTauriMock(
             command === 'vndb_get_characters'
           )
             return [];
-          if (command === 'list_running_games') return [];
           if (command === 'detect_legacy_library')
             return {
               detected: false,

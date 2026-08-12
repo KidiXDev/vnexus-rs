@@ -1,7 +1,35 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { VndbText } from '@/components/VndbText';
+import { plainVndbText } from '@/components/VndbText';
 import { formatBytes, formatPlaytime, formatReleaseDate } from '@/lib/format';
+import {
+  applyGameSessionEvent,
+  queryClient,
+  queryKeys,
+  reconcileRunningGames
+} from '@/lib/query';
+import { useUiStore } from '@/stores/ui-store';
+import type { BootstrapData, GameListItem, GamePage } from '@/types/models';
+import type { InfiniteData } from '@tanstack/react-query';
+
+function listItem(id: string): GameListItem {
+  return {
+    id,
+    vndbId: null,
+    title: id,
+    alternateTitle: null,
+    developer: '',
+    tags: [],
+    cover320: null,
+    cover640: null,
+    playtimeSeconds: 0,
+    lastPlayedAt: null,
+    favorite: false,
+    executableConfigured: true,
+    running: false
+  };
+}
 
 describe('frontend trust-boundary helpers', () => {
   it('formats persisted counters without losing units', () => {
@@ -18,5 +46,102 @@ describe('frontend trust-boundary helpers', () => {
     );
     expect(html).toContain('<strong>Title</strong>');
     expect(html).not.toContain('javascript:');
+    expect(plainVndbText('[b]Title[/b] [spoiler]secret[/spoiler]')).toBe(
+      'Title secret'
+    );
+  });
+
+  it('patches checkpoint caches without rebuilding unaffected games', async () => {
+    const target = listItem('target');
+    const untouched = listItem('untouched');
+    const libraryKey = [...queryKeys.library, '', 'all', 'title', 'asc'];
+    queryClient.clear();
+    useUiStore.setState({ running: {} });
+    queryClient.setQueryData<InfiniteData<GamePage>>(libraryKey, {
+      pages: [
+        {
+          items: [target, untouched],
+          nextCursor: null,
+          filteredCount: 2
+        }
+      ],
+      pageParams: [undefined]
+    });
+    queryClient.setQueryData<BootstrapData>(queryKeys.bootstrap, {
+      appVersion: 'test',
+      config: {
+        schemaVersion: 1,
+        discordRpc: false,
+        vndbContent: {
+          explicit: 'safe',
+          violence: 'safe',
+          filtered: 'hide',
+          spoiler: 'none'
+        },
+        libraryView: {
+          mode: 'grid',
+          gridSize: 150,
+          sort: 'title',
+          direction: 'asc',
+          filter: 'all'
+        },
+        window: {
+          x: null,
+          y: null,
+          width: 1280,
+          height: 720,
+          maximized: false
+        },
+        legacyPromptDismissed: null
+      },
+      stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
+      runningGames: [],
+      legacyMigration: {
+        detected: false,
+        source: null,
+        gameCount: null,
+        completed: false,
+        dismissed: false,
+        error: null
+      },
+      configWarning: null
+    });
+
+    await applyGameSessionEvent({
+      type: 'started',
+      running: {
+        gameId: 'target',
+        title: 'target',
+        pid: 1,
+        startedAt: 1,
+        totalPlaytimeSeconds: 0
+      }
+    });
+    await applyGameSessionEvent({
+      type: 'checkpoint',
+      gameId: 'target',
+      sessionSeconds: 60,
+      totalPlaytimeSeconds: 60,
+      lastPlayedAt: 2
+    });
+
+    const cached = queryClient.getQueryData<InfiniteData<GamePage>>(libraryKey);
+    expect(cached?.pages[0].items[0]).toMatchObject({
+      running: true,
+      playtimeSeconds: 60,
+      lastPlayedAt: 2
+    });
+    expect(cached?.pages[0].items[1]).toBe(untouched);
+    expect(
+      queryClient.getQueryData<BootstrapData>(queryKeys.bootstrap)?.stats
+        .totalPlaytimeSeconds
+    ).toBe(60);
+
+    reconcileRunningGames([]);
+    expect(useUiStore.getState().running).toEqual({});
+    expect(
+      queryClient.getQueryData<InfiniteData<GamePage>>(libraryKey)?.pages[0]
+        .items[0].running
+    ).toBe(false);
   });
 });

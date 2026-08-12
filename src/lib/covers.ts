@@ -1,4 +1,16 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
+import type { VndbContentConfig, VndbImage } from '@/types/models';
+
+const explicitLimit = { safe: 0, suggestive: 1, explicit: 2 } as const;
+const violenceLimit = { safe: 0, mild: 1, graphic: 2 } as const;
+
+export function imageAllowed(image: VndbImage, config: VndbContentConfig) {
+  return (
+    config.filtered === 'show' ||
+    (image.sexual <= explicitLimit[config.explicit] &&
+      image.violence <= violenceLimit[config.violence])
+  );
+}
 
 function toUrl(value: string | null): string | undefined {
   if (!value) return undefined;

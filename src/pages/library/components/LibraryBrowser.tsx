@@ -5,13 +5,15 @@ import {
 } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Filter, Loader2, Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { usePageTransition } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/Modal';
 import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys, refreshGameQueries } from '@/lib/query';
+import { prepareGamePage } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
@@ -34,6 +36,42 @@ function useResizeWidth(ref: React.RefObject<HTMLDivElement | null>) {
   return width;
 }
 
+function useScrollRestoration(
+  mode: 'grid' | 'list',
+  signature: string
+) {
+  const parent = useRef<HTMLDivElement>(null);
+  const reset = useUiStore((state) => state.scrollReset);
+  const offset = useRef(useUiStore.getState().scroll[mode]);
+  const previousSignature = useRef(signature);
+  const previousReset = useRef(reset);
+
+  useEffect(() => {
+    const element = parent.current;
+    if (!element) return;
+    const sameQuery =
+      previousSignature.current === signature && previousReset.current === reset;
+    element.scrollTop = sameQuery ? offset.current : 0;
+    if (!sameQuery) offset.current = 0;
+    previousSignature.current = signature;
+    previousReset.current = reset;
+  }, [mode, reset, signature]);
+
+  useEffect(
+    () => () => {
+      useUiStore.setState((state) => ({
+        scroll: { ...state.scroll, [mode]: offset.current }
+      }));
+    },
+    [mode]
+  );
+
+  const onScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    offset.current = event.currentTarget.scrollTop;
+  }, []);
+  return { parent, onScroll, reset };
+}
+
 // oxlint-disable-next-line max-lines-per-function -- Virtualizer measurement and paging are one lifecycle.
 function GridBrowser({
   games,
@@ -52,15 +90,14 @@ function GridBrowser({
   fetchNext: () => void;
   handlers: GameActionHandlers;
 }) {
-  const parent = useRef<HTMLDivElement>(null);
+  const { parent, onScroll, reset } = useScrollRestoration('grid', signature);
+  const pagingReset = useRef(reset);
   const width = useResizeWidth(parent);
   const columns = Math.max(1, Math.floor((width + 16) / (view.gridSize + 16)));
   const cardWidth =
     columns > 0 ? (width - (columns - 1) * 16) / columns : view.gridSize;
   const gameRows = Math.ceil(games.length / columns);
   const count = gameRows + (hasNext ? 1 : 0);
-  const initialScroll = useRef(useUiStore.getState().scroll.grid);
-  const previousSignature = useRef(signature);
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => parent.current,
@@ -71,31 +108,25 @@ function GridBrowser({
   const virtualRows = virtualizer.getVirtualItems();
 
   useEffect(() => {
-    const element = parent.current;
-    if (!element) return;
-    element.scrollTop =
-      previousSignature.current === signature ? initialScroll.current : 0;
-    previousSignature.current = signature;
-  }, [signature]);
-
-  useEffect(() => {
     virtualizer.measure();
   }, [cardWidth, columns, virtualizer]);
 
   useEffect(() => {
+    if (pagingReset.current !== reset) {
+      pagingReset.current = reset;
+      return;
+    }
     const last = virtualRows.at(-1);
     if (last && last.index >= gameRows - 2 && hasNext && !fetchingNext)
       fetchNext();
-  }, [fetchNext, fetchingNext, gameRows, hasNext, virtualRows]);
+  }, [fetchNext, fetchingNext, gameRows, hasNext, reset, virtualRows]);
 
   return (
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-auto"
       style={{ contain: 'strict' }}
-      onScroll={(event) =>
-        useUiStore.getState().setScroll('grid', event.currentTarget.scrollTop)
-      }
+      onScroll={onScroll}
     >
       <div
         className="relative w-full"
@@ -120,7 +151,6 @@ function GridBrowser({
                   handlers={handlers}
                   eager={start + index < columns}
                   displayWidth={Math.round(cardWidth)}
-                  index={start + index}
                 />
               ))}
               {rowGames.length === 0 && fetchingNext && (
@@ -155,9 +185,8 @@ function ListBrowser({
   fetchNext: () => void;
   handlers: GameActionHandlers;
 }) {
-  const parent = useRef<HTMLDivElement>(null);
-  const initialScroll = useRef(useUiStore.getState().scroll.list);
-  const previousSignature = useRef(signature);
+  const { parent, onScroll, reset } = useScrollRestoration('list', signature);
+  const pagingReset = useRef(reset);
   const count = games.length + (hasNext ? 1 : 0);
   const virtualizer = useVirtualizer({
     count,
@@ -169,27 +198,21 @@ function ListBrowser({
   const rows = virtualizer.getVirtualItems();
 
   useEffect(() => {
-    const element = parent.current;
-    if (!element) return;
-    element.scrollTop =
-      previousSignature.current === signature ? initialScroll.current : 0;
-    previousSignature.current = signature;
-  }, [signature]);
-
-  useEffect(() => {
+    if (pagingReset.current !== reset) {
+      pagingReset.current = reset;
+      return;
+    }
     const last = rows.at(-1);
     if (last && last.index >= games.length - 2 && hasNext && !fetchingNext)
       fetchNext();
-  }, [fetchNext, fetchingNext, games.length, hasNext, rows]);
+  }, [fetchNext, fetchingNext, games.length, hasNext, reset, rows]);
 
   return (
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-y-auto overflow-x-hidden"
       style={{ contain: 'strict' }}
-      onScroll={(event) =>
-        useUiStore.getState().setScroll('list', event.currentTarget.scrollTop)
-      }
+      onScroll={onScroll}
     >
       <div
         className="relative w-full"
@@ -206,7 +229,6 @@ function ListBrowser({
                 game={games[row.index]}
                 handlers={handlers}
                 eager={row.index < 5}
-                index={row.index}
               />
             ) : (
               <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -221,7 +243,7 @@ function ListBrowser({
   );
 }
 
-export function LibraryBrowser({
+export const LibraryBrowser = memo(function LibraryBrowser({
   view,
   search,
   onCount,
@@ -235,8 +257,8 @@ export function LibraryBrowser({
   onClearFilter: () => void;
 }) {
   const navigate = useNavigate();
+  const coverPage = usePageTransition();
   const notify = useUiStore((state) => state.notify);
-  const running = useUiStore((state) => state.running);
   const deleteModal = useModal<GameListItem>();
   const pendingDelete = deleteModal.data;
   const signature = JSON.stringify([
@@ -267,14 +289,8 @@ export function LibraryBrowser({
     placeholderData: keepPreviousData
   });
   const games = useMemo(
-    () =>
-      query.data?.pages
-        .flatMap((page) => page.items)
-        .map((game) => ({
-          ...game,
-          running: Boolean(running[game.id])
-        })) ?? [],
-    [query.data, running]
+    () => query.data?.pages.flatMap((page) => page.items) ?? [],
+    [query.data]
   );
   const count = query.data?.pages[0]?.filteredCount ?? null;
 
@@ -295,14 +311,27 @@ export function LibraryBrowser({
     },
     onError: (error) => notify('error', errorMessage(error))
   });
-  const handlers: GameActionHandlers = {
-    favorite: (game) => favorite.mutate(game),
-    openFolder: (game) =>
-      void api
-        .openGameFolder(game.id)
-        .catch((error) => notify('error', errorMessage(error))),
-    remove: deleteModal.show
-  };
+  const mutateFavorite = favorite.mutate;
+  const fetchNextPage = query.fetchNextPage;
+  const fetchNext = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  const handlers = useMemo<GameActionHandlers>(
+    () => ({
+      open: (game) => {
+        void coverPage()
+          .then(() => prepareGamePage(game.id))
+          .catch(() => {})
+          .then(() => navigate(`/game/${game.id}`));
+      },
+      edit: (game) => navigate(`/game/${game.id}/edit`),
+      favorite: mutateFavorite,
+      openFolder: (game) =>
+        void api
+          .openGameFolder(game.id)
+          .catch((error) => notify('error', errorMessage(error))),
+      remove: deleteModal.show
+    }),
+    [coverPage, deleteModal.show, mutateFavorite, navigate, notify]
+  );
 
   if (query.isPending) return <LoadingState label="Loading your library…" />;
   if (query.isError)
@@ -382,7 +411,7 @@ export function LibraryBrowser({
           signature={signature}
           hasNext={query.hasNextPage && !query.isPlaceholderData}
           fetchingNext={query.isFetchingNextPage}
-          fetchNext={() => void query.fetchNextPage()}
+          fetchNext={fetchNext}
           handlers={handlers}
         />
       ) : (
@@ -391,7 +420,7 @@ export function LibraryBrowser({
           signature={signature}
           hasNext={query.hasNextPage && !query.isPlaceholderData}
           fetchingNext={query.isFetchingNextPage}
-          fetchNext={() => void query.fetchNextPage()}
+          fetchNext={fetchNext}
           handlers={handlers}
         />
       )}
@@ -408,4 +437,4 @@ export function LibraryBrowser({
       />
     </div>
   );
-}
+});

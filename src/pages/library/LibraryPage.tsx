@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDebounce, useDebouncedCallback } from 'use-debounce';
 import { Page } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
-import { queryClient, queryKeys } from '@/lib/query';
+import { bootstrapQueryOptions, queryClient, queryKeys } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import type { BootstrapData, LibraryViewConfig } from '@/types/models';
 import { LibraryBrowser } from './components/LibraryBrowser';
@@ -11,11 +11,7 @@ import { LibraryToolbar } from './components/LibraryToolbar';
 
 // oxlint-disable-next-line max-lines-per-function -- Keyboard shortcuts persist through the page view model.
 export default function LibraryPage() {
-  const bootstrap = useQuery({
-    queryKey: queryKeys.bootstrap,
-    queryFn: api.bootstrap,
-    staleTime: Infinity
-  });
+  const bootstrap = useQuery(bootstrapQueryOptions);
   const view = useUiStore((state) => state.view);
   const search = useUiStore((state) => state.search);
   const setView = useUiStore((state) => state.setView);
@@ -51,6 +47,11 @@ export default function LibraryPage() {
       void persistView(next);
     },
     [persistView, setView]
+  );
+  const clearSearch = useCallback(() => setSearch(''), [setSearch]);
+  const clearFilter = useCallback(
+    () => updateView({ filter: 'all' }),
+    [updateView]
   );
 
   useEffect(
@@ -114,8 +115,8 @@ export default function LibraryPage() {
           view={view}
           search={debouncedSearch}
           onCount={setCount}
-          onClearSearch={() => setSearch('')}
-          onClearFilter={() => updateView({ filter: 'all' })}
+          onClearSearch={clearSearch}
+          onClearFilter={clearFilter}
         />
       </div>
     </Page>

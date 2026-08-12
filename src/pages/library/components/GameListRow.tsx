@@ -1,11 +1,7 @@
-import { motion, useReducedMotion } from 'framer-motion';
 import { memo } from 'react';
-import { useNavigate } from 'react-router';
 import { CoverImage } from '@/components/CoverImage';
-import { usePageTransition } from '@/components/AppShell';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, formatPlaytime } from '@/lib/format';
-import { prepareGamePage } from '@/lib/query';
 import type { GameListItem } from '@/types/models';
 import { GameActions, type GameActionHandlers } from './GameActions';
 
@@ -13,35 +9,18 @@ export const GameListRow = memo(function GameListRow({
   game,
   handlers,
   eager,
-  index
 }: {
   game: GameListItem;
   handlers: GameActionHandlers;
   eager: boolean;
-  index: number;
 }) {
-  const navigate = useNavigate();
-  const coverPage = usePageTransition();
-  const reducedMotion = useReducedMotion();
   return (
     <GameActions game={game} handlers={handlers}>
-      <motion.button
+      <button
         type="button"
-        className="game-list-row glassmorphism group w-full cursor-pointer rounded-xl border-border/20 p-4 text-left transition-all duration-200 hover:border-primary/30"
-        initial={reducedMotion ? false : { opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{
-          duration: reducedMotion ? 0 : 0.3,
-          delay: reducedMotion ? 0 : Math.min(index * 0.005, 0.1),
-          ease: 'easeOut'
-        }}
-        whileTap={reducedMotion ? undefined : { scale: 0.99 }}
-        onClick={() =>
-          void coverPage()
-            .then(() => prepareGamePage(game.id))
-            .catch(() => {})
-            .then(() => navigate(`/game/${game.id}`))
-        }
+        className="game-list-row group h-32 w-full cursor-pointer rounded-xl border border-border/30 bg-card p-4 text-left transition-colors duration-150 hover:border-primary/30"
+        onClick={() => handlers.open(game)}
+        aria-label={`Open ${game.title}`}
       >
         <div className="flex items-center gap-4">
           <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg">
@@ -74,7 +53,7 @@ export const GameListRow = memo(function GameListRow({
             <p className="truncate text-sm text-muted-foreground">
               {game.developer || 'Unknown developer'}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-2 flex min-w-0 gap-1 overflow-hidden whitespace-nowrap">
               {game.tags.slice(0, 3).map((tag) => (
                 <Badge
                   key={tag}
@@ -103,7 +82,7 @@ export const GameListRow = memo(function GameListRow({
             </div>
           </div>
         </div>
-      </motion.button>
+      </button>
     </GameActions>
   );
 });

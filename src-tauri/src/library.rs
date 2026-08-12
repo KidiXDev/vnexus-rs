@@ -1,163 +1,17 @@
 use crate::assets::AssetStore;
 use crate::db::{CoverRecord, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{
-    GameDetail, GameInput, GameListQuery, GamePage, GameSort, LibraryFilter, LibraryStats,
-    SortDirection, VndbOverview,
+use crate::models::{GameDetail, GameInput, GameListQuery, GamePage, LibraryStats, VndbOverview};
+use crate::validation::{
+    MAX_ARGUMENTS, MAX_CUSTOM_TAGS, MAX_DESCRIPTION_BYTES, MAX_PATH_BYTES, MAX_SHORT_TEXT,
+    valid_bounded_text, valid_path_text, valid_release_date, valid_string_list, valid_vndb_id,
+    validate_game_id,
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rusqlite::types::Value;
-use serde::{Deserialize, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use time::{Date, OffsetDateTime, macros::format_description};
+use time::OffsetDateTime;
 use uuid::Uuid;
-
-#[derive(Debug, Deserialize, Serialize)]
-pub(crate) struct PageCursor {
-    pub(crate) sort: String,
-    pub(crate) direction: String,
-    pub(crate) value: CursorValue,
-    pub(crate) id: String,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(tag = "type", content = "value", rename_all = "camelCase")]
-pub(crate) enum CursorValue {
-    Integer(i64),
-    Text(String),
-}
-
-pub(crate) fn add_filter(
-    filter: LibraryFilter,
-    conditions: &mut Vec<String>,
-    values: &mut Vec<Value>,
-) {
-    match filter {
-        LibraryFilter::All => {}
-        LibraryFilter::Recent => {
-            conditions.push("g.last_played_at >= ?".into());
-            values.push(Value::Integer(
-                OffsetDateTime::now_utc().unix_timestamp() - 7 * 86_400,
-            ));
-        }
-        LibraryFilter::Favorite => conditions.push("g.favorite=1".into()),
-        LibraryFilter::HighPlaytime => conditions.push("g.playtime_seconds>60000".into()),
-    }
-}
-
-pub(crate) fn add_search(search: &str, conditions: &mut Vec<String>, values: &mut Vec<Value>) {
-    let search = search.trim();
-    if search.is_empty() {
-        return;
-    }
-    if search.chars().count() >= 3 {
-        conditions.push("g.id IN (SELECT game_id FROM games_fts WHERE games_fts MATCH ?)".into());
-        values.push(Value::Text(format!("\"{}\"", search.replace('"', "\"\""))));
-    } else {
-        let escaped = search
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        conditions.push("(g.title LIKE ? ESCAPE '\\' OR g.alternate_title LIKE ? ESCAPE '\\' OR g.developer LIKE ? ESCAPE '\\' OR g.custom_tags LIKE ? ESCAPE '\\' OR g.remote_tags LIKE ? ESCAPE '\\')".into());
-        let value = Value::Text(format!("%{escaped}%"));
-        values.extend([
-            value.clone(),
-            value.clone(),
-            value.clone(),
-            value.clone(),
-            value,
-        ]);
-    }
-}
-
-pub(crate) fn where_clause(conditions: &[String]) -> String {
-    if conditions.is_empty() {
-        String::new()
-    } else {
-        format!(" WHERE {}", conditions.join(" AND "))
-    }
-}
-
-pub(crate) fn sort_expression(sort: GameSort) -> (&'static str, &'static str, bool) {
-    match sort {
-        GameSort::LastPlayed => ("coalesce(g.last_played_at,-1)", "lastPlayed", true),
-        GameSort::Title => ("g.title COLLATE NOCASE", "title", false),
-        GameSort::Playtime => ("g.playtime_seconds", "playtime", true),
-        GameSort::DateAdded => ("g.date_added_at", "dateAdded", true),
-        GameSort::ReleaseDate => ("coalesce(g.release_date,'')", "releaseDate", false),
-    }
-}
-
-pub(crate) fn direction_name(direction: SortDirection) -> &'static str {
-    match direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
-    }
-}
-
-pub(crate) fn encode_cursor(cursor: PageCursor) -> AppResult<String> {
-    serde_json::to_vec(&cursor)
-        .map(|bytes| URL_SAFE_NO_PAD.encode(bytes))
-        .map_err(|_| AppError::new("database", "Could not create a paging cursor"))
-}
-
-pub(crate) fn decode_cursor(cursor: &str) -> AppResult<PageCursor> {
-    let bytes = URL_SAFE_NO_PAD
-        .decode(cursor)
-        .map_err(|_| AppError::invalid("cursor", "The paging cursor is invalid"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|_| AppError::invalid("cursor", "The paging cursor is invalid"))
-}
-
-pub(crate) trait SqlValueExt {
-    fn as_i64(&self) -> Option<i64>;
-    fn as_str(&self) -> Option<&str>;
-}
-
-impl SqlValueExt for Value {
-    fn as_i64(&self) -> Option<i64> {
-        match self {
-            Value::Integer(value) => Some(*value),
-            _ => None,
-        }
-    }
-
-    fn as_str(&self) -> Option<&str> {
-        match self {
-            Value::Text(value) => Some(value),
-            _ => None,
-        }
-    }
-}
-
-pub(crate) fn clean_optional(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-}
-
-pub(crate) fn clean_vec(values: &[String]) -> Vec<String> {
-    let mut result = Vec::new();
-    for value in values.iter().map(|value| value.trim()) {
-        if !value.is_empty() && !result.iter().any(|existing| existing == value) {
-            result.push(value.to_owned());
-        }
-    }
-    result
-}
-
-pub(crate) fn checked_i64(value: u64) -> AppResult<i64> {
-    i64::try_from(value).map_err(|_| AppError::invalid("value", "The numeric value is too large"))
-}
-
-pub(crate) fn validate_cache_section(section: &str) -> AppResult<()> {
-    match section {
-        "overview" | "screenshots" | "characters" => Ok(()),
-        _ => Err(AppError::invalid("section", "Unknown VNDB cache section")),
-    }
-}
 
 pub(crate) fn parse_size(value: &str) -> Option<u64> {
     let mut parts = value.split_whitespace();
@@ -190,14 +44,6 @@ pub struct Library {
 impl Library {
     pub fn new(db: Database, assets: AssetStore) -> Self {
         Self { db, assets }
-    }
-
-    pub fn database(&self) -> &Database {
-        &self.db
-    }
-
-    pub fn assets(&self) -> &AssetStore {
-        &self.assets
     }
 
     pub async fn create(&self, input: GameInput) -> AppResult<GameDetail> {
@@ -243,7 +89,7 @@ impl Library {
     }
 
     pub async fn update(&self, id: &str, input: GameInput) -> AppResult<GameDetail> {
-        validate_uuid(id)?;
+        validate_game_id(id)?;
         validate_input(&input)?;
         let db = self.db.clone();
         let lookup_id = id.to_owned();
@@ -319,7 +165,7 @@ impl Library {
         id: &str,
         overview: &VndbOverview,
     ) -> AppResult<GameDetail> {
-        validate_uuid(id)?;
+        validate_game_id(id)?;
         let db = self.db.clone();
         let lookup_id = id.to_owned();
         let existing = blocking(move || db.get_game(&lookup_id)).await?;
@@ -377,7 +223,7 @@ impl Library {
         id: String,
         overview: VndbOverview,
     ) -> AppResult<GameDetail> {
-        validate_uuid(&id)?;
+        validate_game_id(&id)?;
         let db = self.db.clone();
         blocking(move || {
             let game = db.get_game(&id)?;
@@ -394,7 +240,7 @@ impl Library {
     }
 
     pub fn get(&self, id: &str) -> AppResult<GameDetail> {
-        validate_uuid(id)?;
+        validate_game_id(id)?;
         self.db.get_game(id)
     }
 
@@ -406,13 +252,67 @@ impl Library {
         self.db.stats()
     }
 
+    pub async fn cached_vndb<T>(
+        &self,
+        vndb_id: String,
+        section: &'static str,
+        minimum_fetched_at: Option<i64>,
+    ) -> AppResult<Option<T>>
+    where
+        T: DeserializeOwned + Send + 'static,
+    {
+        let db = self.db.clone();
+        blocking(move || db.latest_vndb_cache(&vndb_id, section, minimum_fetched_at)).await
+    }
+
+    pub async fn cache_vndb<T>(
+        &self,
+        vndb_id: String,
+        section: &'static str,
+        value: T,
+    ) -> AppResult<()>
+    where
+        T: Serialize + Send + 'static,
+    {
+        let db = self.db.clone();
+        blocking(move || {
+            db.set_vndb_cache_for_linked(
+                &vndb_id,
+                section,
+                &value,
+                OffsetDateTime::now_utc().unix_timestamp(),
+            )
+        })
+        .await
+    }
+
+    pub async fn refresh_linked_vndb_cache<T>(&self, vndb_id: String, overview: T) -> AppResult<()>
+    where
+        T: Serialize + Send + 'static,
+    {
+        let db = self.db.clone();
+        blocking(move || {
+            db.refresh_linked_vndb_cache(
+                &vndb_id,
+                &overview,
+                OffsetDateTime::now_utc().unix_timestamp(),
+            )
+        })
+        .await
+    }
+
+    pub async fn games(&self, ids: Vec<String>) -> AppResult<Vec<GameDetail>> {
+        let db = self.db.clone();
+        blocking(move || ids.into_iter().map(|id| db.get_game(&id)).collect()).await
+    }
+
     pub fn favorite(&self, id: &str, favorite: bool) -> AppResult<()> {
-        validate_uuid(id)?;
+        validate_game_id(id)?;
         self.db.set_favorite(id, favorite)
     }
 
     pub fn delete(&self, id: &str) -> AppResult<()> {
-        validate_uuid(id)?;
+        validate_game_id(id)?;
         self.db.delete_game(id)?;
         if let Err(error) = self.assets.remove_game(id) {
             log::warn!("orphaned cover cleanup failed for {id}: {error}");
@@ -432,7 +332,7 @@ impl Library {
     }
 
     pub async fn refresh_install_size(&self, id: String) -> AppResult<Option<u64>> {
-        validate_uuid(&id)?;
+        validate_game_id(&id)?;
         let db = self.db.clone();
         let lookup_id = id.clone();
         let executable = blocking(move || db.get_game(&lookup_id))
@@ -484,7 +384,7 @@ impl Library {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     task: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
     tokio::task::spawn_blocking(task)
@@ -494,13 +394,13 @@ async fn blocking<T: Send + 'static>(
 
 pub fn validate_input(input: &GameInput) -> AppResult<()> {
     let title = input.title.trim();
-    if title.is_empty() || title.chars().count() > 500 {
+    if !valid_bounded_text(title, MAX_SHORT_TEXT, false) {
         return Err(AppError::invalid(
             "title",
             "Title must contain between 1 and 500 characters",
         ));
     }
-    if input.description.len() > 2_000_000 {
+    if input.description.len() > MAX_DESCRIPTION_BYTES {
         return Err(AppError::invalid("description", "Description is too large"));
     }
     if input
@@ -515,58 +415,53 @@ pub fn validate_input(input: &GameInput) -> AppResult<()> {
         .as_deref()
         .map(str::trim)
         .filter(|date| !date.is_empty())
+        && !valid_release_date(date)
     {
-        Date::parse(date, format_description!("[year]-[month]-[day]"))
-            .map_err(|_| AppError::invalid("releaseDate", "Release date must use YYYY-MM-DD"))?;
+        return Err(AppError::invalid(
+            "releaseDate",
+            "Release date must use YYYY-MM-DD",
+        ));
     }
-    if input.launch_arguments.len() > 100
+    for (field, value) in [
+        ("alternateTitle", input.alternate_title.as_deref()),
+        ("developer", Some(input.developer.as_str())),
+    ] {
+        if value.is_some_and(|value| !valid_bounded_text(value, MAX_SHORT_TEXT, true)) {
+            return Err(AppError::invalid(
+                field,
+                "Text is longer than 500 characters",
+            ));
+        }
+    }
+    for (field, value) in [
+        ("executablePath", input.executable_path.as_deref()),
+        ("coverSource", input.cover_source.as_deref()),
+    ] {
+        if value.is_some_and(|value| !valid_path_text(value)) {
+            return Err(AppError::invalid(
+                field,
+                "The path is too large or contains a null byte",
+            ));
+        }
+    }
+    if input.launch_arguments.len() > MAX_ARGUMENTS
         || input
             .launch_arguments
             .iter()
-            .any(|argument| argument.len() > 32_768 || argument.contains('\0'))
+            .any(|argument| argument.len() > MAX_PATH_BYTES || argument.contains('\0'))
     {
         return Err(AppError::invalid(
             "launchArguments",
             "Launch arguments are too large or contain a null byte",
         ));
     }
-    if input.custom_tags.len() > 100
-        || input
-            .custom_tags
-            .iter()
-            .any(|tag| tag.chars().count() > 100)
-    {
+    if !valid_string_list(&input.custom_tags, MAX_CUSTOM_TAGS) {
         return Err(AppError::invalid(
             "customTags",
             "At most 100 short tags are allowed",
         ));
     }
-    if input
-        .executable_path
-        .as_deref()
-        .is_some_and(|path| path.contains('\0'))
-    {
-        return Err(AppError::invalid(
-            "executablePath",
-            "Executable path contains a null byte",
-        ));
-    }
     Ok(())
-}
-
-pub fn valid_vndb_id(id: &str) -> bool {
-    let Some(number) = id.strip_prefix('v') else {
-        return false;
-    };
-    !number.is_empty()
-        && !number.starts_with('0')
-        && number.bytes().all(|byte| byte.is_ascii_digit())
-}
-
-fn validate_uuid(id: &str) -> AppResult<()> {
-    Uuid::parse_str(id)
-        .map(|_| ())
-        .map_err(|_| AppError::invalid("gameId", "The game ID is invalid"))
 }
 
 fn directory_size(root: &Path) -> AppResult<u64> {
@@ -606,6 +501,7 @@ fn is_reparse_point(_entry: &std::fs::DirEntry) -> AppResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{GameSort, LibraryFilter, SortDirection};
 
     fn database() -> Database {
         let path = std::env::temp_dir().join(format!("vnexus-db-{}.sqlite3", Uuid::new_v4()));
@@ -656,7 +552,7 @@ mod tests {
         let first = db.list_games(&query).unwrap();
         query.cursor = first.next_cursor;
         let second = db.list_games(&query).unwrap();
-        assert_eq!(first.filtered_count, 3);
+        assert_eq!(first.filtered_count, Some(3));
         assert_eq!(
             first
                 .items

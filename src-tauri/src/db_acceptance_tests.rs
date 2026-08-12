@@ -95,8 +95,9 @@ fn titles(db: &Database, query: &GameListQuery) -> Vec<String> {
 
 fn paged_ids(db: &Database, mut query: GameListQuery) -> Vec<String> {
     let mut ids = Vec::new();
-    for _ in 0..100 {
+    for page_index in 0..100 {
         let page = db.list_games(&query).unwrap();
+        assert_eq!(page.filtered_count.is_some(), page_index == 0);
         ids.extend(page.items.into_iter().map(|game| game.id));
         let Some(cursor) = page.next_cursor else {
             return ids;
@@ -104,6 +105,91 @@ fn paged_ids(db: &Database, mut query: GameListQuery) -> Vec<String> {
         query.cursor = Some(cursor);
     }
     panic!("keyset pagination did not terminate")
+}
+
+fn query_plan(db: &Database, sql: &str) -> String {
+    let connection = db.connect().unwrap();
+    let mut statement = connection.prepare(sql).unwrap();
+    statement
+        .query_map([], |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join("\n")
+}
+
+#[test]
+fn expression_sorts_use_indexes_without_temporary_ordering() {
+    let db = database();
+    insert_games(
+        &db,
+        (1..=100).map(|index| game(index, format!("Game {index}"))),
+    );
+    for (sql, index) in [
+        (
+            "EXPLAIN QUERY PLAN SELECT id FROM games g ORDER BY coalesce(g.last_played_at,-1),g.id LIMIT 100",
+            "games_last_played_sort",
+        ),
+        (
+            "EXPLAIN QUERY PLAN SELECT id FROM games g ORDER BY coalesce(g.release_date,''),g.id LIMIT 100",
+            "games_release_date_sort",
+        ),
+    ] {
+        let plan = query_plan(&db, sql);
+        assert!(plan.contains(index), "unexpected plan: {plan}");
+        assert!(!plan.contains("TEMP B-TREE"), "unexpected plan: {plan}");
+    }
+}
+
+#[test]
+fn paging_inputs_and_inventory_are_bounded() {
+    let db = database();
+    let mut covered = game(1, "Covered");
+    covered.cover_original = Some("cover.png".into());
+    insert_games(&db, [covered, game(2, "Plain")]);
+    assert_eq!(
+        db.game_inventory()
+            .unwrap()
+            .get(&Uuid::from_u128(1).to_string()),
+        Some(&true)
+    );
+
+    let mut request = query(GameSort::Title, SortDirection::Asc);
+    request.search = "x".repeat(201);
+    assert_eq!(
+        db.list_games(&request).unwrap_err().field.as_deref(),
+        Some("search")
+    );
+    request.search.clear();
+    request.cursor = Some("x".repeat(4_097));
+    assert_eq!(
+        db.list_games(&request).unwrap_err().field.as_deref(),
+        Some("cursor")
+    );
+}
+
+#[test]
+fn version_four_rebuilds_rowid_fts_without_losing_data() {
+    let db = database();
+    insert_games(&db, [game(1, "Migration needle")]);
+    db.connect()
+        .unwrap()
+        .pragma_update(None, "user_version", 3)
+        .unwrap();
+    let reopened = Database::open(db.path.clone()).unwrap();
+    let mut request = query(GameSort::Title, SortDirection::Asc);
+    request.search = "needle".into();
+    assert_eq!(reopened.list_games(&request).unwrap().items.len(), 1);
+
+    let mut updated = reopened.get_game(&Uuid::from_u128(1).to_string()).unwrap();
+    updated.title = "Updated searchable".into();
+    reopened
+        .import_bundle(&[updated], &[], ConflictPolicy::Replace)
+        .unwrap();
+    request.search = "searchable".into();
+    assert_eq!(reopened.list_games(&request).unwrap().items.len(), 1);
+    reopened.clear().unwrap();
+    assert!(reopened.list_games(&request).unwrap().items.is_empty());
 }
 
 #[test]
@@ -146,7 +232,7 @@ fn every_library_filter_has_the_expected_membership() {
         let mut request = query(GameSort::Title, SortDirection::Asc);
         request.filter = filter;
         let page = db.list_games(&request).unwrap();
-        assert_eq!(page.filtered_count, count);
+        assert_eq!(page.filtered_count, Some(count));
         assert_eq!(
             page.items
                 .into_iter()
@@ -247,7 +333,7 @@ fn fts_finds_substrings_and_unicode_fields() {
         let mut request = query(GameSort::Title, SortDirection::Asc);
         request.search = search.into();
         let page = db.list_games(&request).unwrap();
-        assert_eq!(page.filtered_count, 1);
+        assert_eq!(page.filtered_count, Some(1));
         assert_eq!(page.items[0].title, expected);
     }
 }
@@ -283,14 +369,14 @@ fn ten_thousand_rows_retain_query_headroom() {
     ] {
         for direction in [SortDirection::Asc, SortDirection::Desc] {
             let page = db.list_games(&query(sort, direction)).unwrap();
-            assert_eq!(page.filtered_count, 10_000);
+            assert_eq!(page.filtered_count, Some(10_000));
             assert_eq!(page.items.len(), 100);
         }
     }
     let mut search = query(GameSort::Title, SortDirection::Asc);
     search.search = "needle".into();
     let result = db.list_games(&search).unwrap();
-    assert_eq!(result.filtered_count, 1);
+    assert_eq!(result.filtered_count, Some(1));
     assert_eq!(result.items[0].title, "Visual Novel 07777");
     assert!(
         started.elapsed() < Duration::from_secs(5),

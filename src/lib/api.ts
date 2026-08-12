@@ -53,7 +53,6 @@ async function call<T>(
 
 export const api = {
   bootstrap: () => call<BootstrapData>('bootstrap'),
-  getConfig: () => call<AppConfig>('get_config'),
   updateConfig: (config: AppConfig) =>
     call<AppConfig>('update_config', { config }),
   resetConfig: () => call<AppConfig>('reset_config'),

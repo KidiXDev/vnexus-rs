@@ -1,6 +1,7 @@
 use crate::{
     db::Database,
     error::{AppError, AppResult},
+    validation::validate_cache_section,
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Serialize, de::DeserializeOwned};
@@ -12,7 +13,7 @@ impl Database {
         section: &str,
         minimum_fetched_at: Option<i64>,
     ) -> AppResult<Option<T>> {
-        validate_section(section)?;
+        validate_cache_section(section)?;
         let row = self
             .connect()?
             .query_row(
@@ -39,7 +40,7 @@ impl Database {
         value: &T,
         fetched_at: i64,
     ) -> AppResult<()> {
-        validate_section(section)?;
+        validate_cache_section(section)?;
         let value = serde_json::to_string(value)
             .map_err(|_| AppError::new("database", "Could not serialize VNDB data"))?;
         self.connect()?.execute(
@@ -78,12 +79,6 @@ impl Database {
         transaction.commit()?;
         Ok(())
     }
-}
-
-fn validate_section(section: &str) -> AppResult<()> {
-    matches!(section, "overview" | "screenshots" | "characters")
-        .then_some(())
-        .ok_or_else(|| AppError::invalid("section", "The VNDB cache section is invalid"))
 }
 
 #[cfg(test)]

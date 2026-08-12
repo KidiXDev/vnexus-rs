@@ -1,19 +1,24 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { MigrationDialog } from '@/components/MigrationDialog';
 import { ErrorState } from '@/components/Page';
 import { api, errorMessage, onGameSession } from '@/lib/api';
-import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
+import {
+  applyGameSessionEvent,
+  bootstrapQueryOptions,
+  queryClient,
+  reconcileRunningGames
+} from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
-import GameDetailPage from '@/pages/detail/GameDetailPage';
-import GameEditorPage from '@/pages/editor/GameEditorPage';
 import LibraryPage from '@/pages/library/LibraryPage';
-import SettingsPage from '@/pages/settings/SettingsPage';
 import { TooltipProvider } from '@/components/ui/tooltip';
+
+const GameDetailPage = lazy(() => import('@/pages/detail/GameDetailPage'));
+const GameEditorPage = lazy(() => import('@/pages/editor/GameEditorPage'));
+const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 
 function StartupLoading() {
   return (
@@ -25,43 +30,31 @@ function StartupLoading() {
 }
 
 function RoutedApp() {
-  const bootstrap = useQuery({
-    queryKey: queryKeys.bootstrap,
-    queryFn: api.bootstrap,
-    staleTime: Infinity
-  });
+  const bootstrap = useQuery(bootstrapQueryOptions);
   const setView = useUiStore((state) => state.setView);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
-  const removeRunningGame = useUiStore((state) => state.removeRunningGame);
   const notify = useUiStore((state) => state.notify);
   const [migrationDismissed, setMigrationDismissed] = useState(false);
+  const runningCount = useUiStore((state) => Object.keys(state.running).length);
 
   useEffect(() => {
-    if (!bootstrap.data) return;
-    setView(bootstrap.data.config.libraryView);
-    setRunningGames(bootstrap.data.runningGames);
-    if (bootstrap.data.configWarning)
+    if (bootstrap.data?.config)
+      setView(bootstrap.data.config.libraryView);
+  }, [bootstrap.data?.config, setView]);
+  useEffect(() => {
+    if (bootstrap.data?.runningGames)
+      setRunningGames(bootstrap.data.runningGames);
+  }, [bootstrap.data?.runningGames, setRunningGames]);
+  useEffect(() => {
+    if (bootstrap.data?.configWarning)
       notify('info', bootstrap.data.configWarning);
-  }, [bootstrap.data, notify, setRunningGames, setView]);
+  }, [bootstrap.data?.configWarning, notify]);
 
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | undefined;
     void onGameSession((event) => {
-      if (event.type === 'started') {
-        const current = Object.values(useUiStore.getState().running).filter(
-          (game) => game.gameId !== event.running.gameId
-        );
-        setRunningGames([...current, event.running]);
-      } else if (event.type === 'stopped') {
-        removeRunningGame(event.gameId);
-      } else if (event.type === 'error') {
-        notify('error', event.message);
-      }
-      if (event.type !== 'error')
-        void refreshGameQueries(
-          event.type === 'started' ? event.running.gameId : event.gameId
-        );
+      void applyGameSessionEvent(event);
     }).then((value) => {
       if (disposed) value();
       else unsubscribe = value;
@@ -70,7 +63,17 @@ function RoutedApp() {
       disposed = true;
       unsubscribe?.();
     };
-  }, [notify, removeRunningGame, setRunningGames]);
+  }, []);
+
+  useEffect(() => {
+    if (runningCount === 0) return;
+    const reconcile = () => {
+      void api.listRunningGames().then(reconcileRunningGames).catch(() => {});
+    };
+    const interval = window.setInterval(reconcile, 2_000);
+    reconcile();
+    return () => window.clearInterval(interval);
+  }, [runningCount]);
 
   if (bootstrap.isPending) return <StartupLoading />;
   if (bootstrap.isError)
@@ -88,10 +91,10 @@ function RoutedApp() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<LibraryPage />} />
-          <Route path="add" element={<GameEditorPage />} />
-          <Route path="game/:id" element={<GameDetailPage />} />
-          <Route path="game/:id/edit" element={<GameEditorPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path="add" element={<Suspense fallback={null}><GameEditorPage /></Suspense>} />
+          <Route path="game/:id" element={<Suspense fallback={null}><GameDetailPage /></Suspense>} />
+          <Route path="game/:id/edit" element={<Suspense fallback={null}><GameEditorPage /></Suspense>} />
+          <Route path="settings" element={<Suspense fallback={null}><SettingsPage /></Suspense>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
@@ -108,11 +111,9 @@ function RoutedApp() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
-        <TooltipProvider>
-          <RoutedApp />
-        </TooltipProvider>
-      </MotionConfig>
+      <TooltipProvider>
+        <RoutedApp />
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }

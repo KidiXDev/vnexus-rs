@@ -4,6 +4,8 @@ mod commands;
 mod config;
 mod db;
 mod db_cache;
+mod db_query;
+mod db_schema;
 mod discord;
 mod error;
 mod library;
@@ -12,6 +14,8 @@ mod models;
 mod packages;
 mod session;
 mod shell;
+mod transfers;
+mod validation;
 mod vndb;
 
 use assets::AssetStore;
@@ -32,6 +36,7 @@ use tauri::{
     webview::PageLoadEvent,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use transfers::Transfers;
 use vndb::VndbClient;
 
 #[derive(Default)]
@@ -54,7 +59,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
-            commands::get_config,
             commands::update_config,
             commands::reset_config,
             commands::list_games,
@@ -105,16 +109,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
         .build()?;
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
-    let library = Library::new(database.clone(), assets);
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
     let loaded = config_store.load()?;
     let legacy = LegacyPaths::from_root(app.path().config_dir()?.join("VNexus"));
+    let library = Library::new(database.clone(), assets.clone());
+    let transfers = Transfers::new(database.clone(), assets, config_store.clone(), legacy);
     let state = AppState {
         library,
         config_store,
         config: std::sync::RwLock::new(loaded.config),
         config_warning: std::sync::RwLock::new(loaded.warning),
-        legacy,
+        transfers,
         vndb: VndbClient::new()?,
         sessions: SessionManager::new(
             database,
@@ -130,8 +135,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     restore_window(app.handle());
     create_tray(app)?;
     let handle = app.handle().clone();
-    app.listen("game-session", move |_| {
-        tauri::async_runtime::spawn(commands::sync_discord(handle.clone()));
+    app.listen("game-session", move |event| {
+        if serde_json::from_str::<models::GameSessionEvent>(event.payload()).is_ok_and(|event| {
+            matches!(
+                event,
+                models::GameSessionEvent::Started { .. } | models::GameSessionEvent::Stopped { .. }
+            )
+        }) {
+            tauri::async_runtime::spawn(commands::sync_discord(handle.clone()));
+        }
     });
     Ok(())
 }

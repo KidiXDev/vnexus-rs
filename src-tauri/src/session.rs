@@ -2,12 +2,14 @@ use crate::{
     db::Database,
     error::{AppError, AppResult},
     models::{GameSessionEvent, RunningGame},
+    validation::validate_game_id,
 };
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs::File,
+    future::Future,
     io::Read,
     path::{Path, PathBuf},
     sync::{
@@ -20,7 +22,16 @@ use tauri::{AppHandle, Emitter};
 use tokio::{io::AsyncWriteExt, sync::Notify};
 use uuid::Uuid;
 
+#[path = "session_process.rs"]
+mod process;
+#[cfg(test)]
+use process::quote_windows_argument;
+#[cfg(windows)]
+use process::{ProcessTree, start_process_tree, stop_process_tree, wait_for_process_tree};
+
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
+const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
+    [Duration::from_millis(100), Duration::from_millis(300)];
 const LOCALE_URL: &str =
     "https://github.com/KidiXDev/Locale-Emulator/releases/download/v1.0.0/Locale-Emulator-CLI.zip";
 const LOCALE_ARCHIVE_SHA256: &str =
@@ -66,11 +77,23 @@ impl SessionManager {
         validate_game_id(game_id)?;
         let session = self.running_session(game_id)?;
         session.stop_requested.store(true, Ordering::Release);
-        stop_process_tree(&session.process).map_err(|error| {
+        if let Err(error) = stop_process_tree(&session.process) {
             session.stop_requested.store(false, Ordering::Release);
             log::error!("failed to stop game {game_id}: {error}");
-            AppError::new("io", "The game process could not be stopped")
+            return Err(AppError::new("io", "The game process could not be stopped"));
+        }
+        let waited = tokio::task::spawn_blocking({
+            let session = session.clone();
+            move || wait_for_process_tree(&session.process)
         })
+        .await
+        .map_err(join_error)
+        .and_then(|result| result);
+        if let Err(error) = waited {
+            log::error!("stopped process confirmation failed: {error}");
+        }
+        self.finalize(game_id, session, "stopped").await;
+        Ok(())
     }
 
     pub fn list(&self) -> Vec<RunningGame> {
@@ -226,15 +249,16 @@ impl SessionManager {
                 let session = session.clone();
                 move || wait_for_process_tree(&session.process)
             })
-            .await;
+            .await
+            .map_err(join_error)
+            .and_then(|result| result);
             if let Err(error) = waited {
                 log::error!("process monitor failed: {error}");
                 monitor_manager.emit(GameSessionEvent::Error {
-                    game_id: Some(game_id),
-                    code: "io".into(),
-                    message: "Game process monitoring stopped unexpectedly".into(),
+                    game_id: Some(game_id.clone()),
+                    code: error.code,
+                    message: error.message,
                 });
-                return;
             }
             let reason = if session.stop_requested.load(Ordering::Acquire) {
                 "stopped"
@@ -250,10 +274,11 @@ impl SessionManager {
             return;
         }
         session.cancel.notify_waiters();
-        self.remove_running(game_id, &session);
         let session_seconds = session.started.elapsed().as_secs();
         let last_played_at = unix_now();
-        match self.persist(&session, false).await {
+        let result = retry_final_persist(|| self.persist(&session, false)).await;
+        self.remove_running(game_id, &session);
+        match result {
             Ok(total_playtime_seconds) => self.emit(GameSessionEvent::Stopped {
                 game_id: game_id.to_string(),
                 session_seconds,
@@ -261,11 +286,21 @@ impl SessionManager {
                 last_played_at,
                 reason: reason.to_string(),
             }),
-            Err(error) => self.emit(GameSessionEvent::Error {
-                game_id: Some(game_id.to_string()),
-                code: error.code,
-                message: error.message,
-            }),
+            Err(error) => {
+                self.emit(GameSessionEvent::Error {
+                    game_id: Some(game_id.to_string()),
+                    code: error.code,
+                    message: error.message,
+                });
+                self.emit(GameSessionEvent::Stopped {
+                    game_id: game_id.to_string(),
+                    session_seconds,
+                    total_playtime_seconds: session.running.total_playtime_seconds
+                        + session.committed_seconds.load(Ordering::Acquire),
+                    last_played_at,
+                    reason: "persist_failed".into(),
+                });
+            }
         }
     }
 
@@ -385,6 +420,22 @@ impl SessionManager {
     }
 }
 
+async fn retry_final_persist<T, F, Fut>(mut persist: F) -> AppResult<T>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = AppResult<T>>,
+{
+    let mut result = persist().await;
+    for delay in FINAL_PERSIST_RETRY_DELAYS {
+        if result.is_ok() {
+            return result;
+        }
+        tokio::time::sleep(delay).await;
+        result = persist().await;
+    }
+    result
+}
+
 enum Slot {
     Reserved,
     Running(Arc<Session>),
@@ -423,12 +474,6 @@ fn unix_now() -> i64 {
         .unwrap_or_default()
         .as_secs()
         .min(i64::MAX as u64) as i64
-}
-
-fn validate_game_id(game_id: &str) -> AppResult<()> {
-    Uuid::parse_str(game_id)
-        .map(|_| ())
-        .map_err(|_| AppError::invalid("gameId", "Game ID must be a UUID"))
 }
 
 async fn download_locale_archive(path: &Path) -> AppResult<()> {
@@ -594,206 +639,6 @@ fn hash_file(path: &Path) -> AppResult<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-#[cfg(windows)]
-mod windows_process {
-    use super::*;
-    use std::os::windows::ffi::OsStrExt;
-    use windows::{
-        Win32::{
-            Foundation::{CloseHandle, HANDLE},
-            System::{
-                JobObjects::{
-                    AssignProcessToJobObject, CreateJobObjectW,
-                    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JobObjectBasicAccountingInformation,
-                    QueryInformationJobObject, TerminateJobObject,
-                },
-                Threading::{
-                    CREATE_SUSPENDED, CreateProcessW, PROCESS_INFORMATION, ResumeThread,
-                    STARTUPINFOW, TerminateProcess,
-                },
-            },
-        },
-        core::{PCWSTR, PWSTR},
-    };
-
-    pub struct ProcessTree {
-        pub pid: u32,
-        job: OwnedHandle,
-    }
-
-    struct OwnedHandle(HANDLE);
-
-    unsafe impl Send for OwnedHandle {}
-    unsafe impl Sync for OwnedHandle {}
-
-    impl Drop for OwnedHandle {
-        fn drop(&mut self) {
-            unsafe {
-                let _ = CloseHandle(self.0);
-            }
-        }
-    }
-
-    pub fn start(program: &Path, args: &[String], cwd: &Path) -> AppResult<ProcessTree> {
-        let program_wide = wide(program.as_os_str());
-        let cwd_wide = wide(cwd.as_os_str());
-        let mut command_wide: Vec<u16> = command_line(program, args).encode_utf16().collect();
-        command_wide.push(0);
-        let startup = STARTUPINFOW {
-            cb: size_of::<STARTUPINFOW>() as u32,
-            ..Default::default()
-        };
-        let mut info = PROCESS_INFORMATION::default();
-
-        let job =
-            OwnedHandle(unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(win_error)?);
-        unsafe {
-            CreateProcessW(
-                PCWSTR(program_wide.as_ptr()),
-                Some(PWSTR(command_wide.as_mut_ptr())),
-                None,
-                None,
-                false,
-                CREATE_SUSPENDED,
-                None,
-                PCWSTR(cwd_wide.as_ptr()),
-                &startup,
-                &mut info,
-            )
-        }
-        .map_err(win_error)?;
-
-        let process = OwnedHandle(info.hProcess);
-        let thread = OwnedHandle(info.hThread);
-        if let Err(error) = unsafe { AssignProcessToJobObject(job.0, process.0) } {
-            unsafe {
-                let _ = TerminateProcess(process.0, 1);
-            }
-            return Err(win_error(error));
-        }
-        if unsafe { ResumeThread(thread.0) } == u32::MAX {
-            unsafe {
-                let _ = TerminateJobObject(job.0, 1);
-            }
-            return Err(AppError::new("io", "The game process could not be resumed"));
-        }
-
-        Ok(ProcessTree {
-            pid: info.dwProcessId,
-            job,
-        })
-    }
-
-    pub fn wait(tree: &ProcessTree) {
-        let mut logged_error = false;
-        loop {
-            let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-            let result = unsafe {
-                QueryInformationJobObject(
-                    Some(tree.job.0),
-                    JobObjectBasicAccountingInformation,
-                    (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
-                    size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
-                    None,
-                )
-            };
-            match result {
-                Ok(()) if accounting.ActiveProcesses == 0 => return,
-                Ok(()) => logged_error = false,
-                Err(error) if !logged_error => {
-                    log::error!("querying game process tree failed: {error}");
-                    logged_error = true;
-                }
-                Err(_) => {}
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        }
-    }
-
-    pub fn stop(tree: &ProcessTree) -> Result<(), windows::core::Error> {
-        unsafe { TerminateJobObject(tree.job.0, 1) }
-    }
-
-    fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
-        value.encode_wide().chain(Some(0)).collect()
-    }
-
-    fn win_error(error: windows::core::Error) -> AppError {
-        log::error!("Windows process error: {error}");
-        AppError::new("io", "The game process could not be started")
-    }
-}
-
-#[cfg(windows)]
-use windows_process::ProcessTree;
-
-#[cfg(windows)]
-fn start_process_tree(program: &Path, args: &[String], cwd: &Path) -> AppResult<ProcessTree> {
-    windows_process::start(program, args, cwd)
-}
-
-#[cfg(windows)]
-fn wait_for_process_tree(process: &ProcessTree) {
-    windows_process::wait(process);
-}
-
-#[cfg(windows)]
-fn stop_process_tree(process: &ProcessTree) -> Result<(), windows::core::Error> {
-    windows_process::stop(process)
-}
-
-fn command_line(program: &Path, args: &[String]) -> String {
-    let mut command = quote_windows_argument(&program.to_string_lossy());
-    for argument in args {
-        command.push(' ');
-        command.push_str(&quote_windows_argument(argument));
-    }
-    command
-}
-
-fn quote_windows_argument(value: &str) -> String {
-    if !value.is_empty() && !value.chars().any(|ch| ch.is_whitespace() || ch == '"') {
-        return value.to_string();
-    }
-    let mut quoted = String::from("\"");
-    let mut backslashes = 0;
-    for character in value.chars() {
-        if character == '\\' {
-            backslashes += 1;
-        } else {
-            if character == '"' {
-                quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
-            } else {
-                quoted.push_str(&"\\".repeat(backslashes));
-            }
-            quoted.push(character);
-            backslashes = 0;
-        }
-    }
-    quoted.push_str(&"\\".repeat(backslashes * 2));
-    quoted.push('"');
-    quoted
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quotes_windows_arguments_without_losing_backslashes() {
-        assert_eq!(quote_windows_argument("plain"), "plain");
-        assert_eq!(quote_windows_argument(""), "\"\"");
-        assert_eq!(quote_windows_argument("two words"), "\"two words\"");
-        assert_eq!(quote_windows_argument(r#"a\"b"#), r#""a\\\"b""#);
-        assert_eq!(
-            quote_windows_argument(r#"C:\path with space\"#),
-            r#""C:\path with space\\""#
-        );
-    }
-
-    #[test]
-    fn game_ids_must_be_uuids() {
-        assert!(validate_game_id("550e8400-e29b-41d4-a716-446655440000").is_ok());
-        assert!(validate_game_id("../../game").is_err());
-    }
-}
+#[path = "session_tests.rs"]
+mod tests;

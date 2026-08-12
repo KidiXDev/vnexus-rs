@@ -1,8 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, X } from 'lucide-react';
 import type { MouseEvent } from 'react';
-import appIcon from '@/assets/vnexus.png';
-import { RemoteImage } from '@/components/RemoteImage';
+import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
 
 const appWindow = getCurrentWindow();
@@ -24,11 +23,12 @@ export function TitleBar() {
       onMouseDown={drag}
     >
       <div className="flex items-center px-4">
-        <RemoteImage
+        <img
           src={appIcon}
           alt=""
           className="mr-2 size-4"
-          imageClassName="size-4"
+          width={16}
+          height={16}
         />
         <span className="text-sm font-medium">VNexus</span>
       </div>

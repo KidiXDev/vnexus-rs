@@ -1,6 +1,5 @@
 import { Edit, FolderOpen, Heart, Trash2 } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { useNavigate } from 'react-router';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,9 +10,11 @@ import {
 import type { GameListItem } from '@/types/models';
 
 export interface GameActionHandlers {
+  open: (game: GameListItem) => void;
   favorite: (game: GameListItem) => void;
   openFolder: (game: GameListItem) => void;
   remove: (game: GameListItem) => void;
+  edit: (game: GameListItem) => void;
 }
 
 export function GameActions({
@@ -25,12 +26,11 @@ export function GameActions({
   handlers: GameActionHandlers;
   children: ReactElement;
 }) {
-  const navigate = useNavigate();
   return (
     <ContextMenu>
       <ContextMenuTrigger render={children} />
       <ContextMenuContent className="glassmorphism border-border/30">
-        <ContextMenuItem onClick={() => navigate(`/game/${game.id}/edit`)}>
+        <ContextMenuItem onClick={() => handlers.edit(game)}>
           <Edit />
           Edit
         </ContextMenuItem>

@@ -44,6 +44,10 @@ function plain(nodes: Node[]): string {
     .join('');
 }
 
+export function plainVndbText(value: string) {
+  return plain(parse(value));
+}
+
 function render(
   nodes: Node[],
   onCharacter?: (id: string) => void

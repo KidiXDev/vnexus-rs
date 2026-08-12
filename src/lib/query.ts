@@ -1,7 +1,20 @@
-import { QueryClient } from '@tanstack/react-query';
+import {
+  QueryClient,
+  queryOptions,
+  type InfiniteData
+} from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
 import { preloadImage } from '@/components/RemoteImage';
+import { useUiStore } from '@/stores/ui-store';
+import type {
+  BootstrapData,
+  GameDetail,
+  GameListItem,
+  GamePage,
+  GameSessionEvent,
+  RunningGame
+} from '@/types/models';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,6 +32,12 @@ export const queryKeys = {
   vndbScreenshots: (id: string) => ['vndb', 'screenshots', id] as const,
   vndbCharacters: (id: string) => ['vndb', 'characters', id] as const
 };
+
+export const bootstrapQueryOptions = queryOptions({
+  queryKey: queryKeys.bootstrap,
+  queryFn: api.bootstrap,
+  staleTime: Infinity
+});
 
 export async function prepareGamePage(id: string) {
   const game = await queryClient.ensureQueryData({
@@ -38,8 +57,191 @@ export async function prepareGamePage(id: string) {
 }
 
 export async function refreshGameQueries(gameId?: string) {
+  useUiStore.setState((state) => ({
+    scroll: { grid: 0, list: 0 },
+    scrollReset: state.scrollReset + 1
+  }));
+  queryClient.setQueriesData<InfiniteData<GamePage>>(
+    { queryKey: queryKeys.library },
+    (data) => data && data.pages.length > 1
+      ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+      : data
+  );
   await queryClient.invalidateQueries({ queryKey: queryKeys.library });
   if (gameId)
     await queryClient.invalidateQueries({ queryKey: queryKeys.game(gameId) });
   await queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap });
+}
+
+function patchGame<T extends GameListItem | GameDetail>(
+  game: T,
+  gameId: string,
+  values: Partial<Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>>
+) {
+  if (game.id !== gameId) return game;
+  const changed = Object.entries(values).some(
+    ([key, value]) => game[key as keyof T] !== value
+  );
+  return changed ? ({ ...game, ...values } as T) : game;
+}
+
+function patchCachedGame(
+  gameId: string,
+  values: Partial<Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>>
+) {
+  queryClient.setQueriesData<InfiniteData<GamePage>>(
+    { queryKey: queryKeys.library },
+    (data) => {
+      if (!data) return data;
+      let changed = false;
+      const pages = data.pages.map((page) => {
+        const items = page.items.map((game) => {
+          const next = patchGame(game, gameId, values);
+          changed ||= next !== game;
+          return next;
+        });
+        return changed ? { ...page, items } : page;
+      });
+      return changed ? { ...data, pages } : data;
+    }
+  );
+  queryClient.setQueryData<GameDetail>(queryKeys.game(gameId), (game) =>
+    game ? patchGame(game, gameId, values) : game
+  );
+}
+
+export function reconcileRunningGames(games: RunningGame[]) {
+  const current = useUiStore.getState().running;
+  const next = Object.fromEntries(games.map((game) => [game.gameId, game]));
+  const changedIds = new Set([
+    ...Object.keys(current).filter((id) => !next[id]),
+    ...Object.keys(next).filter((id) => !current[id])
+  ]);
+  if (changedIds.size === 0) return;
+  useUiStore.getState().setRunningGames(games);
+  for (const id of changedIds)
+    patchCachedGame(id, next[id] ? { running: true } : { running: false });
+  queryClient.setQueryData<BootstrapData>(queryKeys.bootstrap, (bootstrap) =>
+    bootstrap ? { ...bootstrap, runningGames: games } : bootstrap
+  );
+}
+
+function runningAfterEvent(
+  event: Exclude<GameSessionEvent, { type: 'error' }>,
+  current?: RunningGame
+) {
+  if (event.type === 'started') return event.running;
+  if (event.type === 'stopped') return;
+  return current
+    ? { ...current, totalPlaytimeSeconds: event.totalPlaytimeSeconds }
+    : undefined;
+}
+
+function updateSessionCaches(
+  event: Exclude<GameSessionEvent, { type: 'error' }>,
+  optimistic: boolean
+) {
+  const gameId = event.type === 'started' ? event.running.gameId : event.gameId;
+  const current = useUiStore.getState().running[gameId];
+  const nextRunning = runningAfterEvent(event, current);
+  const previousTotal = current?.totalPlaytimeSeconds ??
+    (event.type === 'started' ? event.running.totalPlaytimeSeconds : 0);
+  const nextTotal = event.type === 'started'
+    ? event.running.totalPlaytimeSeconds
+    : event.totalPlaytimeSeconds;
+  const delta = nextTotal > previousTotal ? nextTotal - previousTotal : 0;
+
+  useUiStore.setState((state) => {
+    const running = { ...state.running };
+    if (nextRunning) running[gameId] = nextRunning;
+    else delete running[gameId];
+    return { running };
+  });
+
+  const values = event.type === 'started'
+    ? { running: true }
+    : optimistic
+      ? {
+          running: event.type !== 'stopped',
+          playtimeSeconds: event.totalPlaytimeSeconds,
+          lastPlayedAt: event.lastPlayedAt
+        }
+      : { running: false };
+  patchCachedGame(gameId, values);
+
+  queryClient.setQueryData<BootstrapData>(queryKeys.bootstrap, (bootstrap) => {
+    if (!bootstrap) return bootstrap;
+    const runningGames = nextRunning
+      ? [
+          ...bootstrap.runningGames.filter((game) => game.gameId !== gameId),
+          nextRunning
+        ]
+      : bootstrap.runningGames.filter((game) => game.gameId !== gameId);
+    return {
+      ...bootstrap,
+      runningGames,
+      stats: optimistic && delta > 0
+        ? {
+            ...bootstrap.stats,
+            totalPlaytimeSeconds:
+              bootstrap.stats.totalPlaytimeSeconds + delta
+          }
+        : bootstrap.stats
+    };
+  });
+}
+
+function activeLibraryQueryNeedsRefresh(query: {
+  queryKey: readonly unknown[];
+  isActive(): boolean;
+}) {
+  if (!query.isActive() || query.queryKey[0] !== queryKeys.library[0])
+    return false;
+  const filter = query.queryKey[2];
+  const sort = query.queryKey[3];
+  return (
+    filter === 'recent' ||
+    filter === 'highPlaytime' ||
+    sort === 'lastPlayed' ||
+    sort === 'playtime'
+  );
+}
+
+async function refreshStoppedGame(gameId: string, force: boolean) {
+  const shouldRefresh =
+    force ||
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: queryKeys.library })
+      .some((query) => activeLibraryQueryNeedsRefresh(query));
+  if (!shouldRefresh) return;
+  const predicate = (query: Parameters<typeof activeLibraryQueryNeedsRefresh>[0]) =>
+    force || activeLibraryQueryNeedsRefresh(query);
+  useUiStore.setState((state) => ({
+    scroll: { grid: 0, list: 0 },
+    scrollReset: state.scrollReset + 1
+  }));
+  queryClient.setQueriesData<InfiniteData<GamePage>>(
+    { queryKey: queryKeys.library, predicate },
+    (data) => data && data.pages.length > 1
+      ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+      : data
+  );
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.library, predicate }),
+    force
+      ? queryClient.invalidateQueries({ queryKey: queryKeys.game(gameId) })
+      : Promise.resolve()
+  ]);
+}
+
+export async function applyGameSessionEvent(event: GameSessionEvent) {
+  if (event.type === 'error') {
+    useUiStore.getState().notify('error', event.message);
+    return;
+  }
+  const persistFailed = event.type === 'stopped' && event.reason === 'persist_failed';
+  updateSessionCaches(event, !persistFailed);
+  if (event.type === 'stopped')
+    await refreshStoppedGame(event.gameId, persistFailed);
 }

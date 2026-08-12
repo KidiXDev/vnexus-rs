@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   Edit,
@@ -35,38 +34,22 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, dialogs, errorMessage } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
 import { formatReleaseDate } from '@/lib/format';
-import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
+import { gameInputFromDetail } from '@/lib/games';
+import {
+  queryClient,
+  queryKeys,
+  reconcileRunningGames,
+  refreshGameQueries
+} from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
-import type { BootstrapData, GameDetail, GameInput } from '@/types/models';
+import type { BootstrapData, GameInput } from '@/types/models';
 import { CharactersTab } from './components/CharactersTab';
 import { OverviewTab } from './components/OverviewTab';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
 
 type DetailTab = 'overview' | 'screenshots' | 'characters';
 const MIN_LAUNCHING_MS = 800;
-
-function editableInput(
-  game: GameDetail,
-  changes: Partial<GameInput> = {}
-): GameInput {
-  return {
-    title: game.title,
-    alternateTitle: game.alternateTitle,
-    developer: game.developer,
-    description: game.description,
-    releaseDate: game.releaseDate,
-    executablePath: game.executablePath,
-    launchArguments: game.launchArguments,
-    launchInJapanese: game.launchInJapanese,
-    customTags: game.customTags,
-    coverSource: game.coverSource,
-    vndbId: game.vndbId,
-    discordDisabled: game.discordDisabled,
-    discordHideCover: game.discordHideCover,
-    ...changes
-  };
-}
 
 function DetailLoading() {
   return (
@@ -137,7 +120,10 @@ export default function GameDetailPage() {
   });
   const stop = useMutation({
     mutationFn: () => api.stopGame(id),
-    onSuccess: confirmModal.close,
+    onSuccess: async () => {
+      confirmModal.close();
+      reconcileRunningGames(await api.listRunningGames());
+    },
     onError: (error) => notify('error', errorMessage(error))
   });
   const remove = useMutation({
@@ -189,7 +175,7 @@ export default function GameDetailPage() {
   async function locateExecutable() {
     const path = await dialogs.executable();
     if (typeof path === 'string')
-      update.mutate(editableInput(data, { executablePath: path }));
+      update.mutate(gameInputFromDetail(data, { executablePath: path }));
   }
 
   return (
@@ -400,7 +386,7 @@ export default function GameDetailPage() {
                           checked={data.launchInJapanese}
                           onCheckedChange={(checked) =>
                             update.mutate(
-                              editableInput(data, { launchInJapanese: checked })
+                              gameInputFromDetail(data, { launchInJapanese: checked })
                             )
                           }
                         >
@@ -438,26 +424,17 @@ export default function GameDetailPage() {
                 >
                   <span className="relative z-20 capitalize">{value}</span>
                   {tab === value && (
-                    <motion.span
-                      layoutId="active-detail-tab"
-                      className="absolute inset-0 z-10 rounded-md border border-border/40 bg-background/90 shadow-xs dark:border-white/10 dark:bg-secondary/60"
-                      transition={{ type: 'tween', duration: 0.2 }}
-                    />
+                    <span className="absolute inset-0 z-10 rounded-md border border-border/40 bg-background/90 shadow-xs transition-colors duration-200 dark:border-white/10 dark:bg-secondary/60" />
                   )}
                 </TabsTrigger>
               )
             )}
           </TabsList>
         </Tabs>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={tab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="mt-8"
-          >
+        <div
+          key={tab}
+          className="animate-in fade-in slide-in-from-bottom-1 mt-8 duration-200 motion-reduce:animate-none"
+        >
             {tab === 'overview' && (
               <OverviewTab
                 game={data}
@@ -471,8 +448,7 @@ export default function GameDetailPage() {
             {tab === 'characters' && (
               <CharactersTab vndbId={data.vndbId} config={content} />
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
 
       <ConfirmDialog

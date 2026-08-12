@@ -5,6 +5,7 @@ use crate::migration::{legacy_cover_name, map_legacy_value_bytes};
 use crate::models::{
     ConflictPolicy, GameDetail, PackagePreview, TransferProgress, TransferReport, TransferWarning,
 };
+use crate::validation::valid_game_detail;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -63,12 +64,8 @@ pub fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePreview> 
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
     let ids = package_ids(&package)?;
-    let existing = db
-        .all_games()?
-        .into_iter()
-        .map(|game| game.id)
-        .collect::<HashSet<_>>();
-    let conflicts = ids.iter().filter(|id| existing.contains(*id)).count();
+    let existing = db.game_inventory()?;
+    let conflicts = ids.iter().filter(|id| existing.contains_key(*id)).count();
     let mut warnings = Vec::new();
     if package.cover_entries.len() < ids.len() {
         warnings.push(warning(
@@ -84,26 +81,27 @@ pub fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePreview> 
     })
 }
 
-pub fn package_game_ids(path: &Path) -> AppResult<Vec<String>> {
-    let mut archive = open_archive(path)?;
-    let package = load_package(&mut archive)?;
-    package_ids(&package)
-}
-
 pub fn import_package_with_progress(
     path: &Path,
     db: &Database,
     assets: &AssetStore,
     policy: ConflictPolicy,
+    busy_game_ids: &HashSet<String>,
     mut progress: impl FnMut(TransferProgress) -> AppResult<()>,
 ) -> AppResult<TransferReport> {
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
-    let existing = db
-        .all_games()?
-        .into_iter()
-        .map(|game| game.id)
-        .collect::<HashSet<_>>();
+    if matches!(policy, ConflictPolicy::Replace)
+        && package_ids(&package)?
+            .iter()
+            .any(|id| busy_game_ids.contains(id))
+    {
+        return Err(AppError::new(
+            "already_running",
+            "Stop affected running games before replacing package records",
+        ));
+    }
+    let existing = db.game_inventory()?;
     let stage_root = assets.root().join(format!(".package-{}", Uuid::new_v4()));
     let staging = AssetStore::new(stage_root.join("new"), reqwest::Client::new())?;
     let mut asset_transaction = PackageAssets::new(stage_root, assets.root().to_owned());
@@ -130,7 +128,9 @@ pub fn import_package_with_progress(
                 .and_then(Value::as_str)
                 .and_then(|id| Uuid::parse_str(id).ok())
                 .map(|id| id.to_string());
-            let original_conflict = original_id.as_ref().is_some_and(|id| existing.contains(id));
+            let original_conflict = original_id
+                .as_ref()
+                .is_some_and(|id| existing.contains_key(id));
             if original_conflict
                 && matches!(policy, ConflictPolicy::ImportAsCopy)
                 && let Some(object) = value.as_object_mut()
@@ -162,7 +162,7 @@ pub fn import_package_with_progress(
                 report.skipped += 1;
                 continue;
             }
-            if existing.contains(&mapped.game.id) {
+            if existing.contains_key(&mapped.game.id) {
                 match policy {
                     ConflictPolicy::KeepExisting => {
                         report.skipped += 1;
@@ -216,11 +216,11 @@ pub fn import_package_with_progress(
                 total,
             })?;
             validate_game(&game)?;
-            if existing.contains(&game.id) && matches!(policy, ConflictPolicy::KeepExisting) {
+            if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::KeepExisting) {
                 report.skipped += 1;
                 continue;
             }
-            if existing.contains(&game.id) && matches!(policy, ConflictPolicy::ImportAsCopy) {
+            if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::ImportAsCopy) {
                 let old = game.id.clone();
                 game.id = Uuid::new_v4().to_string();
                 remaps.insert(old, game.id.clone());
@@ -599,25 +599,9 @@ fn account_export(total: &mut u64, bytes: u64) -> AppResult<()> {
 }
 
 fn validate_game(game: &GameDetail) -> AppResult<()> {
-    if Uuid::parse_str(&game.id).is_err() || game.title.trim().is_empty() {
-        return Err(package_error("A version 2 game has an invalid ID or title"));
-    }
-    if game.playtime_seconds > i64::MAX as u64
-        || game
-            .install_size_bytes
-            .is_some_and(|value| value > i64::MAX as u64)
-    {
+    if !valid_game_detail(game) {
         return Err(package_error(
-            "A version 2 game contains an oversized number",
-        ));
-    }
-    if game
-        .vndb_id
-        .as_deref()
-        .is_some_and(|id| !crate::library::valid_vndb_id(id))
-    {
-        return Err(package_error(
-            "A version 2 game contains an invalid VNDB ID",
+            "A version 2 game contains invalid or oversized fields",
         ));
     }
     Ok(())

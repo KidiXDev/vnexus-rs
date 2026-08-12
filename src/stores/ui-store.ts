@@ -11,13 +11,12 @@ interface UiState {
   view: LibraryViewConfig;
   search: string;
   scroll: Record<ViewMode, number>;
+  scrollReset: number;
   running: Record<string, RunningGame>;
   notices: Notice[];
   setView: (view: Partial<LibraryViewConfig>) => void;
   setSearch: (search: string) => void;
-  setScroll: (mode: ViewMode, position: number) => void;
   setRunningGames: (games: RunningGame[]) => void;
-  removeRunningGame: (gameId: string) => void;
   notify: (kind: Notice['kind'], message: string) => void;
   dismissNotice: (id: number) => void;
 }
@@ -36,21 +35,14 @@ export const useUiStore = create<UiState>((set) => ({
   view: defaultView,
   search: '',
   scroll: { grid: 0, list: 0 },
+  scrollReset: 0,
   running: {},
   notices: [],
   setView: (value) => set((state) => ({ view: { ...state.view, ...value } })),
   setSearch: (search) => set({ search }),
-  setScroll: (mode, position) =>
-    set((state) => ({ scroll: { ...state.scroll, [mode]: position } })),
   setRunningGames: (games) =>
     set({
       running: Object.fromEntries(games.map((game) => [game.gameId, game]))
-    }),
-  removeRunningGame: (gameId) =>
-    set((state) => {
-      const running = { ...state.running };
-      delete running[gameId];
-      return { running };
     }),
   notify: (kind, message) => {
     const id = ++noticeId;

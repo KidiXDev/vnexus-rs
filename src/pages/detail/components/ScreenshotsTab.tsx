@@ -1,31 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { ErrorState } from '@/components/Page';
-import { RemoteImage } from '@/components/RemoteImage';
+import { preloadImage, RemoteImage } from '@/components/RemoteImage';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { remoteImage } from '@/lib/covers';
+import { imageAllowed, remoteImage } from '@/lib/covers';
 import { queryKeys } from '@/lib/query';
 import { useModal } from '@/hooks/use-modal';
 import type { VndbContentConfig, VndbImage } from '@/types/models';
 
 const explicitLimit = { safe: 0, suggestive: 1, explicit: 2 } as const;
 const violenceLimit = { safe: 0, mild: 1, graphic: 2 } as const;
-
-export function imageAllowed(
-  image: VndbImage,
-  config: VndbContentConfig
-): boolean {
-  return (
-    config.filtered === 'show' ||
-    (image.sexual <= explicitLimit[config.explicit] &&
-      image.violence <= violenceLimit[config.violence])
-  );
-}
 
 function imageBlur(image: VndbImage, config: VndbContentConfig): string {
   if (image.sexual > explicitLimit[config.explicit] && image.sexual > 1)
@@ -82,6 +70,10 @@ export function ScreenshotsTab({
 
   useEffect(() => {
     if (selectedIndex === null) return;
+    const adjacent = [-1, 0, 1]
+      .map((offset) => visible[(selectedIndex + offset + visible.length) % visible.length])
+      .filter(Boolean);
+    void Promise.all(adjacent.map(({ image }) => preloadImage(remoteImage(image, true))));
     const move = (offset: number) =>
       showViewer((selectedIndex + offset + visible.length) % visible.length);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -96,7 +88,7 @@ export function ScreenshotsTab({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedIndex, showViewer, visible.length]);
+  }, [selectedIndex, showViewer, visible]);
 
   if (!vndbId) {
     return (
@@ -122,17 +114,16 @@ export function ScreenshotsTab({
         {visible.map(({ image }, index) => {
           const blur = imageBlur(image, config);
           return (
-            <motion.button
+            <button
               type="button"
               key={image.url}
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: Math.min(index * 0.05, 0.35) }}
-              className="group cursor-pointer text-left"
+              className="group cursor-pointer text-left [content-visibility:auto] [contain-intrinsic-size:240px_135px]"
               aria-label={`Open screenshot ${index + 1}`}
               onClick={() => viewer.show(index)}
+              onPointerEnter={() => void preloadImage(remoteImage(image, true))}
+              onFocus={() => void preloadImage(remoteImage(image, true))}
             >
-              <span className="glassmorphism relative block aspect-video overflow-hidden rounded-lg border border-border/20 transition-colors group-hover:border-primary/30">
+              <span className="relative block aspect-video overflow-hidden rounded-lg border border-border/30 bg-card transition-colors group-hover:border-primary/30">
                 <RemoteImage
                   src={remoteImage(image)}
                   alt={`Screenshot ${index + 1}`}
@@ -157,7 +148,7 @@ export function ScreenshotsTab({
                   <ImageIcon className="size-6 text-white opacity-0 transition-opacity group-hover:opacity-100" />
                 </span>
               </span>
-            </motion.button>
+            </button>
           );
         })}
       </div>

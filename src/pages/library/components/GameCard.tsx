@@ -1,11 +1,7 @@
-import { motion, useReducedMotion } from 'framer-motion';
 import { Clock, User } from 'lucide-react';
 import { memo } from 'react';
-import { useNavigate } from 'react-router';
 import { CoverImage } from '@/components/CoverImage';
-import { usePageTransition } from '@/components/AppShell';
 import { formatPlaytime } from '@/lib/format';
-import { prepareGamePage } from '@/lib/query';
 import type { GameListItem } from '@/types/models';
 import { GameActions, type GameActionHandlers } from './GameActions';
 
@@ -14,40 +10,22 @@ export const GameCard = memo(function GameCard({
   handlers,
   eager,
   displayWidth,
-  index
 }: {
   game: GameListItem;
   handlers: GameActionHandlers;
   eager: boolean;
   displayWidth: number;
-  index: number;
 }) {
-  const navigate = useNavigate();
-  const coverPage = usePageTransition();
-  const reducedMotion = useReducedMotion();
   return (
     <GameActions game={game} handlers={handlers}>
-      <motion.button
+      <button
         type="button"
-        className="game-card group w-full cursor-pointer text-left will-change-transform"
+        className="game-card group w-full cursor-pointer text-left"
         style={{ aspectRatio: '2/3' }}
-        initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{
-          duration: reducedMotion ? 0 : 0.3,
-          delay: reducedMotion ? 0 : Math.min(index * 0.005, 0.1),
-          ease: 'easeOut'
-        }}
-        whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-        onClick={() =>
-          void coverPage()
-            .then(() => prepareGamePage(game.id))
-            .catch(() => {})
-            .then(() => navigate(`/game/${game.id}`))
-        }
+        onClick={() => handlers.open(game)}
         aria-label={`Open ${game.title}`}
       >
-        <div className="glassmorphism relative h-full w-full overflow-hidden rounded-md border-border/20 transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-primary/20">
+        <div className="relative h-full w-full overflow-hidden rounded-md border border-border/30 bg-card transition-shadow duration-200 group-hover:shadow-md">
           <CoverImage
             title={game.title}
             cover320={game.cover320}
@@ -57,7 +35,7 @@ export const GameCard = memo(function GameCard({
             className="h-full w-full object-cover transition-transform duration-300"
           />
           {game.running && (
-            <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-1 backdrop-blur-sm">
+            <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-full bg-black/80 px-2 py-1">
               <i className="size-2 animate-pulse rounded-full bg-green-500" />
               <span className="text-xs font-medium text-white">Running</span>
             </div>
@@ -82,7 +60,7 @@ export const GameCard = memo(function GameCard({
             </div>
           </div>
         </div>
-      </motion.button>
+      </button>
     </GameActions>
   );
 });
