@@ -6,13 +6,14 @@ import {
   useMutation
 } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Filter, Loader2, Search, X } from 'lucide-react';
+import { Filter, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { usePageTransition } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/Modal';
 import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys, refreshGameQueries } from '@/lib/query';
 import { prepareGamePage } from '@/lib/query';
@@ -21,7 +22,8 @@ import { useModal } from '@/hooks/use-modal';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
 import { GameCard } from './GameCard';
 import { GameListRow } from './GameListRow';
-import type { GameActionHandlers } from './GameActions';
+import { GameContextMenu, type GameActionHandlers } from './GameActions';
+import { useLibraryLookahead } from './use-library-lookahead';
 
 function useResizeWidth(ref: React.RefObject<HTMLDivElement | null>) {
   const [width, setWidth] = useState(0);
@@ -69,75 +71,109 @@ function useScrollRestoration(mode: 'grid' | 'list', signature: string) {
   const onScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
     offset.current = event.currentTarget.scrollTop;
   }, []);
-  return { parent, onScroll, reset };
+  return { parent, onScroll };
+}
+
+interface BrowserProps {
+  games: GameListItem[];
+  total: number;
+  signature: string;
+  hasNext: boolean;
+  fetching: boolean;
+  fetchNext: () => void;
+  handlers: GameActionHandlers;
+}
+
+const GRID_GAP = 16;
+const LIST_ROW_HEIGHT = 136;
+
+function CardPlaceholder() {
+  return (
+    <div className="aspect-2/3 w-full overflow-hidden rounded-md border border-border/30 bg-card">
+      <Skeleton className="size-full rounded-none animate-none" />
+    </div>
+  );
+}
+
+function RowPlaceholder() {
+  return (
+    <div className="flex h-32 items-center gap-4 rounded-xl border border-border/30 bg-card p-4">
+      <Skeleton className="h-24 w-16 shrink-0 rounded-lg animate-none" />
+      <div className="flex-1 space-y-2">
+        <Skeleton className="h-5 w-1/3 animate-none" />
+        <Skeleton className="h-4 w-1/5 animate-none" />
+      </div>
+    </div>
+  );
 }
 
 function GridBrowser({
   games,
+  total,
   view,
   signature,
   hasNext,
-  fetchingNext,
+  fetching,
   fetchNext,
   handlers
-}: {
-  games: GameListItem[];
-  view: LibraryViewConfig;
-  signature: string;
-  hasNext: boolean;
-  fetchingNext: boolean;
-  fetchNext: () => void;
-  handlers: GameActionHandlers;
-}) {
-  const { parent, onScroll, reset } = useScrollRestoration('grid', signature);
-  const pagingReset = useRef(reset);
+}: BrowserProps & { view: LibraryViewConfig }) {
+  const { parent, onScroll } = useScrollRestoration('grid', signature);
   const width = useResizeWidth(parent);
-  const columns = Math.max(1, Math.floor((width + 16) / (view.gridSize + 16)));
+  const columns = Math.max(
+    1,
+    Math.floor((width + GRID_GAP) / (view.gridSize + GRID_GAP))
+  );
   const cardWidth =
-    columns > 0 ? (width - (columns - 1) * 16) / columns : view.gridSize;
-  const gameRows = Math.ceil(games.length / columns);
-  const count = gameRows + (hasNext ? 1 : 0);
+    width > 0 ? (width - (columns - 1) * GRID_GAP) / columns : view.gridSize;
+  const displayWidth = Math.round(cardWidth);
+  const rowHeight = cardWidth * 1.5 + GRID_GAP;
   const virtualizer = useVirtualizer({
-    count,
+    count: Math.ceil(total / columns),
     getScrollElement: () => parent.current,
-    estimateSize: () => cardWidth * 1.5 + 16,
-    overscan: 3,
-    getItemKey: (index) => games[index * columns]?.id ?? `loader-${index}`,
+    estimateSize: () => rowHeight,
+    overscan: 2,
+    getItemKey: (index) => games[index * columns]?.id ?? `placeholder-${index}`,
+    useCachedMeasurements: true,
     directDomUpdates: true
   });
   const virtualRows = virtualizer.getVirtualItems();
 
   useEffect(() => {
     virtualizer.measure();
-  }, [cardWidth, columns, virtualizer]);
+  }, [rowHeight, columns, virtualizer]);
 
-  useEffect(() => {
-    if (pagingReset.current !== reset) {
-      pagingReset.current = reset;
-      return;
-    }
-    const last = virtualRows.at(-1);
-    if (last && last.index >= gameRows - 2 && hasNext && !fetchingNext)
-      fetchNext();
-  }, [fetchNext, fetchingNext, gameRows, hasNext, reset, virtualRows]);
+  useLibraryLookahead({
+    firstRow: virtualRows[0]?.index ?? -1,
+    lastRow: virtualRows.at(-1)?.index ?? -1,
+    perRow: columns,
+    games,
+    displayWidth,
+    forward: virtualizer.scrollDirection !== 'backward',
+    hasNext,
+    fetching,
+    fetchNext
+  });
 
   return (
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-auto"
       style={{ contain: 'strict', overflowAnchor: 'none' }}
+      data-scrolling={virtualizer.isScrolling || undefined}
       onScroll={onScroll}
     >
       <div ref={virtualizer.containerRef} className="relative w-full">
         {virtualRows.map((row) => {
           const start = row.index * columns;
           const rowGames = games.slice(start, start + columns);
+          const placeholders =
+            Math.min(columns, total - start) - rowGames.length;
           return (
             <div
               ref={virtualizer.measureElement}
               key={row.key}
               data-index={row.index}
-              className="absolute top-0 left-0 grid w-full gap-3 pb-4 md:gap-4"
+              className="absolute top-0 left-0 grid w-full gap-4 pb-4"
               style={{
                 gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`
               }}
@@ -148,18 +184,12 @@ function GridBrowser({
                   game={game}
                   handlers={handlers}
                   eager={start + index < columns}
-                  displayWidth={Math.round(cardWidth)}
+                  displayWidth={displayWidth}
                 />
               ))}
-              {rowGames.length === 0 && fetchingNext && (
-                <div
-                  className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground"
-                  style={{ gridColumn: `span ${columns}` }}
-                >
-                  <Loader2 className="size-4 animate-spin" />
-                  Loading more…
-                </div>
-              )}
+              {Array.from({ length: Math.max(0, placeholders) }, (_, index) => (
+                <CardPlaceholder key={index} />
+              ))}
             </div>
           );
         })}
@@ -170,47 +200,43 @@ function GridBrowser({
 
 function ListBrowser({
   games,
+  total,
   signature,
   hasNext,
-  fetchingNext,
+  fetching,
   fetchNext,
   handlers
-}: {
-  games: GameListItem[];
-  signature: string;
-  hasNext: boolean;
-  fetchingNext: boolean;
-  fetchNext: () => void;
-  handlers: GameActionHandlers;
-}) {
-  const { parent, onScroll, reset } = useScrollRestoration('list', signature);
-  const pagingReset = useRef(reset);
-  const count = games.length + (hasNext ? 1 : 0);
+}: BrowserProps) {
+  const { parent, onScroll } = useScrollRestoration('list', signature);
   const virtualizer = useVirtualizer({
-    count,
+    count: total,
     getScrollElement: () => parent.current,
-    estimateSize: () => 136,
-    overscan: 3,
-    getItemKey: (index) => games[index]?.id ?? 'loader',
+    estimateSize: () => LIST_ROW_HEIGHT,
+    overscan: 4,
+    getItemKey: (index) => games[index]?.id ?? `placeholder-${index}`,
+    useCachedMeasurements: true,
     directDomUpdates: true
   });
   const rows = virtualizer.getVirtualItems();
 
-  useEffect(() => {
-    if (pagingReset.current !== reset) {
-      pagingReset.current = reset;
-      return;
-    }
-    const last = rows.at(-1);
-    if (last && last.index >= games.length - 2 && hasNext && !fetchingNext)
-      fetchNext();
-  }, [fetchNext, fetchingNext, games.length, hasNext, reset, rows]);
+  useLibraryLookahead({
+    firstRow: rows[0]?.index ?? -1,
+    lastRow: rows.at(-1)?.index ?? -1,
+    perRow: 1,
+    games,
+    displayWidth: 64,
+    forward: virtualizer.scrollDirection !== 'backward',
+    hasNext,
+    fetching,
+    fetchNext
+  });
 
   return (
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-y-auto overflow-x-hidden"
       style={{ contain: 'strict', overflowAnchor: 'none' }}
+      data-scrolling={virtualizer.isScrolling || undefined}
       onScroll={onScroll}
     >
       <div ref={virtualizer.containerRef} className="relative w-full">
@@ -228,10 +254,7 @@ function ListBrowser({
                 eager={row.index < 5}
               />
             ) : (
-              <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Loading more…
-              </div>
+              <RowPlaceholder />
             )}
           </div>
         ))}
@@ -275,7 +298,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     queryFn: ({ pageParam }) =>
       api.listGames({
         cursor: pageParam,
-        limit: 60,
+        limit: 100,
         search,
         filter: view.filter,
         sort: view.sort,
@@ -289,6 +312,8 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     [query.data]
   );
   const count = query.data?.pages[0]?.filteredCount ?? null;
+  const hasNext = query.hasNextPage && !query.isPlaceholderData;
+  const total = hasNext ? Math.max(count ?? 0, games.length) : games.length;
 
   useEffect(() => onCount(count), [count, onCount]);
 
@@ -400,27 +425,35 @@ export const LibraryBrowser = memo(function LibraryBrowser({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-hidden">
-      {view.mode === 'grid' ? (
-        <GridBrowser
-          games={games}
-          view={view}
-          signature={signature}
-          hasNext={query.hasNextPage && !query.isPlaceholderData}
-          fetchingNext={query.isFetchingNextPage}
-          fetchNext={fetchNext}
-          handlers={handlers}
-        />
-      ) : (
-        <ListBrowser
-          games={games}
-          signature={signature}
-          hasNext={query.hasNextPage && !query.isPlaceholderData}
-          fetchingNext={query.isFetchingNextPage}
-          fetchNext={fetchNext}
-          handlers={handlers}
-        />
-      )}
+    <>
+      <GameContextMenu
+        games={games}
+        handlers={handlers}
+        className="min-h-0 flex-1 overflow-hidden"
+      >
+        {view.mode === 'grid' ? (
+          <GridBrowser
+            games={games}
+            total={total}
+            view={view}
+            signature={signature}
+            hasNext={hasNext}
+            fetching={query.isFetching}
+            fetchNext={fetchNext}
+            handlers={handlers}
+          />
+        ) : (
+          <ListBrowser
+            games={games}
+            total={total}
+            signature={signature}
+            hasNext={hasNext}
+            fetching={query.isFetching}
+            fetchNext={fetchNext}
+            handlers={handlers}
+          />
+        )}
+      </GameContextMenu>
       <ConfirmDialog
         open={deleteModal.open}
         title="Delete game"
@@ -432,6 +465,6 @@ export const LibraryBrowser = memo(function LibraryBrowser({
         onOpenChangeComplete={deleteModal.dialogProps.onOpenChangeComplete}
         onConfirm={() => pendingDelete && remove.mutate(pendingDelete)}
       />
-    </div>
+    </>
   );
 });

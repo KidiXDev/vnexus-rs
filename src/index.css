@@ -192,6 +192,10 @@
   .custom-scrollbar::-webkit-scrollbar-button {
     display: none;
   }
+  [data-scrolling] .game-card,
+  [data-scrolling] .game-list-row {
+    pointer-events: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

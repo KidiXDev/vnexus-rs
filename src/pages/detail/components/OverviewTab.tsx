@@ -186,9 +186,6 @@ export function OverviewTab({
                     {errorMessage(overview.error)}
                   </p>
                 )}
-                <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
-                  Metadata provided by VNDB under the Open Database License.
-                </p>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">

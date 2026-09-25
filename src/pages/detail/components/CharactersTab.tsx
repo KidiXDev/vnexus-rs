@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/Page';
-import { preloadImage, RemoteImage } from '@/components/RemoteImage';
+import { RemoteImage } from '@/components/RemoteImage';
+import { preloadImage } from '@/lib/image-cache';
 import { plainVndbText, VndbText } from '@/components/VndbText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

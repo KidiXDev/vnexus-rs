@@ -1,5 +1,5 @@
 import { Edit, FolderOpen, Heart, Trash2 } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -17,43 +17,69 @@ export interface GameActionHandlers {
   edit: (game: GameListItem) => void;
 }
 
-export function GameActions({
-  game,
+export function GameContextMenu({
+  games,
   handlers,
+  className,
   children
 }: {
-  game: GameListItem;
+  games: GameListItem[];
   handlers: GameActionHandlers;
-  children: ReactElement;
+  className?: string;
+  children: ReactNode;
 }) {
+  const [gameId, setGameId] = useState<string | null>(null);
+  const game = useMemo(
+    () => (gameId ? games.find((item) => item.id === gameId) : undefined),
+    [gameId, games]
+  );
+
   return (
     <ContextMenu>
-      <ContextMenuTrigger render={children} />
-      <ContextMenuContent className="glassmorphism border-border/30">
-        <ContextMenuItem onClick={() => handlers.edit(game)}>
-          <Edit />
-          Edit
-        </ContextMenuItem>
-        <ContextMenuItem
-          disabled={!game.executableConfigured}
-          onClick={() => handlers.openFolder(game)}
-        >
-          <FolderOpen />
-          Open Game Folder
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => handlers.favorite(game)}>
-          <Heart className={game.favorite ? 'fill-current text-red-500' : ''} />
-          {game.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          variant="destructive"
-          onClick={() => handlers.remove(game)}
-        >
-          <Trash2 />
-          Delete
-        </ContextMenuItem>
-      </ContextMenuContent>
+      <ContextMenuTrigger
+        className={className}
+        onContextMenuCapture={(event) => {
+          const target = event.target as HTMLElement;
+          const id =
+            target.closest<HTMLElement>('[data-game-id]')?.dataset.gameId;
+          if (!id) {
+            event.stopPropagation();
+            return;
+          }
+          setGameId(id);
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      {game && (
+        <ContextMenuContent className="glassmorphism border-border/30">
+          <ContextMenuItem onClick={() => handlers.edit(game)}>
+            <Edit />
+            Edit
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={!game.executableConfigured}
+            onClick={() => handlers.openFolder(game)}
+          >
+            <FolderOpen />
+            Open Game Folder
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => handlers.favorite(game)}>
+            <Heart
+              className={game.favorite ? 'fill-current text-red-500' : ''}
+            />
+            {game.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            variant="destructive"
+            onClick={() => handlers.remove(game)}
+          >
+            <Trash2 />
+            Delete
+          </ContextMenuItem>
+        </ContextMenuContent>
+      )}
     </ContextMenu>
   );
 }

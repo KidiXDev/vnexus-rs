@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
-import { preloadImage } from '@/components/RemoteImage';
+import { preloadImage } from '@/lib/image-cache';
 import { useUiStore } from '@/stores/ui-store';
 import type {
   BootstrapData,

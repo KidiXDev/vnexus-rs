@@ -58,7 +58,7 @@ export interface GameInput {
 
 export interface GameListQuery {
   cursor?: string;
-  limit: 60;
+  limit: number;
   search: string;
   filter: LibraryFilter;
   sort: GameSort;

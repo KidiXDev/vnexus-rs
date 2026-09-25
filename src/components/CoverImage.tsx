@@ -1,6 +1,6 @@
 import { ImageOff } from 'lucide-react';
 import { RemoteImage } from '@/components/RemoteImage';
-import { coverSources } from '@/lib/covers';
+import { coverSource } from '@/lib/covers';
 import { cn } from '@/lib/utils';
 
 export function CoverImage({
@@ -18,9 +18,9 @@ export function CoverImage({
   displayWidth?: number;
   className?: string;
 }) {
-  const sources = coverSources(cover320, cover640);
+  const src = coverSource(cover320, cover640, displayWidth);
 
-  if (!sources.src) {
+  if (!src) {
     return (
       <div
         className={cn(
@@ -41,13 +41,9 @@ export function CoverImage({
     <RemoteImage
       className="h-full w-full"
       imageClassName={cn('h-full w-full object-cover', className)}
-      src={sources.src}
-      srcSet={sources.srcSet}
-      sizes={`${displayWidth}px`}
+      src={src}
       alt={`${title} cover`}
-      loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : 'auto'}
-      decoding="async"
       width={320}
       height={480}
       fallback={

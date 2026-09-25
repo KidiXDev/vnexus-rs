@@ -1,18 +1,13 @@
 import { ImageOff } from 'lucide-react';
 import { useState, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isImageReady, markImageReady } from '@/lib/image-cache';
 import { cn } from '@/lib/utils';
 
-const loadedImages = new Set<string>();
+type Phase = 'loading' | 'revealing' | 'settled' | 'failed';
 
-export async function preloadImage(src: string) {
-  if (loadedImages.has(src)) return;
-  const image = new Image();
-  image.src = src;
-  try {
-    await image.decode();
-    loadedImages.add(src);
-  } catch {}
+function initialPhase(src: string): Phase {
+  return isImageReady(src) ? 'settled' : 'loading';
 }
 
 export function RemoteImage({
@@ -29,11 +24,15 @@ export function RemoteImage({
   imageClassName?: string;
   fallback?: ReactNode;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const failed = failedSrc === src;
-  const loaded = loadedSrc === src || loadedImages.has(src);
-  if (failed)
+  const [state, setState] = useState(() => ({ src, phase: initialPhase(src) }));
+  if (state.src !== src) setState({ src, phase: initialPhase(src) });
+  const phase = state.src === src ? state.phase : initialPhase(src);
+  const setPhase = (next: Phase) =>
+    setState((current) =>
+      current.src === src ? { src, phase: next } : current
+    );
+
+  if (phase === 'failed')
     return (
       <span
         className={cn(
@@ -48,26 +47,30 @@ export function RemoteImage({
     );
   return (
     <span className={cn('relative block shrink-0 overflow-hidden', className)}>
-      {!loaded && (
+      {phase !== 'settled' && (
         <Skeleton className="absolute inset-0 size-full animate-none" />
       )}
       <img
+        decoding={phase === 'settled' ? 'sync' : 'async'}
         {...props}
         className={cn(
-          'opacity-0 transition-opacity duration-150 motion-reduce:transition-none',
-          loaded && 'opacity-100',
+          'relative',
+          phase !== 'settled' && 'transition-opacity duration-200 ease-out',
+          phase === 'loading' && 'opacity-0',
           imageClassName
         )}
         src={src}
         alt={alt}
         onLoad={(event) => {
-          loadedImages.add(src);
-          loadedImages.add(event.currentTarget.currentSrc);
-          setLoadedSrc(src);
+          markImageReady(src);
+          if (phase === 'loading') setPhase('revealing');
           onLoad?.(event);
         }}
+        onTransitionEnd={(event) => {
+          if (event.propertyName === 'opacity') setPhase('settled');
+        }}
         onError={(event) => {
-          setFailedSrc(src);
+          setPhase('failed');
           onError?.(event);
         }}
       />
