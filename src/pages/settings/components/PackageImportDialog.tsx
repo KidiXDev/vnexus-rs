@@ -10,7 +10,17 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle
+} from '@/components/ui/field';
 import { Progress } from '@/components/ui/progress';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import type {
   ConflictPolicy,
   PackagePreview,
@@ -82,33 +92,29 @@ function ConflictOptions({
   onChange: (policy: ConflictPolicy) => void;
 }) {
   return (
-    <fieldset className="space-y-2" disabled={busy}>
-      <legend className="mb-2 text-sm font-medium">
-        When a UUID already exists
-      </legend>
-      {conflictOptions.map((option) => (
-        <label
-          key={option.value}
-          aria-label={option.title}
-          className="flex items-start gap-3 rounded-lg border border-border/40 bg-background/20 p-3 transition-colors hover:bg-accent/40 has-checked:border-primary/50 has-checked:bg-primary/5"
-        >
-          <input
-            type="radio"
-            name="package-conflict-policy"
-            value={option.value}
-            checked={policy === option.value}
-            onChange={() => onChange(option.value)}
-            className="mt-0.5 size-4 accent-primary"
-          />
-          <span className="flex flex-col gap-0.5">
-            <strong className="text-sm font-medium">{option.title}</strong>
-            <small className="text-sm text-muted-foreground">
-              {option.description}
-            </small>
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <FieldSet disabled={busy}>
+      <FieldLegend variant="label">When a UUID already exists</FieldLegend>
+      <RadioGroup
+        value={policy}
+        disabled={busy}
+        onValueChange={(value) => onChange(value as ConflictPolicy)}
+      >
+        {conflictOptions.map((option) => (
+          <FieldLabel key={option.value} htmlFor={`conflict-${option.value}`}>
+            <Field orientation="horizontal">
+              <RadioGroupItem
+                id={`conflict-${option.value}`}
+                value={option.value}
+              />
+              <FieldContent>
+                <FieldTitle>{option.title}</FieldTitle>
+                <FieldDescription>{option.description}</FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+    </FieldSet>
   );
 }
 

@@ -3,7 +3,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 
 export function TokenInput({
   label,
@@ -34,11 +34,10 @@ export function TokenInput({
       onChange(values.slice(0, -1));
   };
   return (
-    <div className="space-y-2">
-      <Label htmlFor={inputId}>{label}</Label>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    <Field>
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
       {values.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {values.map((item) => (
             <Badge key={item} variant="secondary" className="gap-1">
               {item}
@@ -76,6 +75,7 @@ export function TokenInput({
           <Plus />
         </Button>
       </div>
-    </div>
+      {hint && <FieldDescription>{hint}</FieldDescription>}
+    </Field>
   );
 }

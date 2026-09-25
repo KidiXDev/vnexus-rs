@@ -88,7 +88,7 @@ export function OverviewTab({
           <CardHeader>
             <CardTitle>Game Information</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent>
             <Info
               icon={<UserRound />}
               label="Developer"
@@ -166,7 +166,7 @@ export function OverviewTab({
           <CardHeader>
             <CardTitle>External Resources</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent>
             {guideUrl && (
               <Button
                 variant="outline"

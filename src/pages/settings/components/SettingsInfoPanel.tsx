@@ -31,7 +31,7 @@ function AboutCard({
       <CardHeader>
         <CardTitle>About VNexus</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent>
         <div className="flex items-center justify-start gap-4">
           <img
             className="size-16 rounded-xl"
@@ -82,7 +82,7 @@ function TransferCard(
       <CardHeader>
         <CardTitle>Export &amp; Import</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent>
         <Button
           variant="outline"
           className="w-full"
@@ -119,7 +119,7 @@ function DangerCard({
       <CardHeader>
         <CardTitle className="text-red-400">Danger Zone</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent>
         <p className="text-sm text-muted-foreground">
           These actions are irreversible. Please proceed with caution.
         </p>

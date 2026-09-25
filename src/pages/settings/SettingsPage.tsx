@@ -12,6 +12,12 @@ import { ConfirmDialog } from '@/components/Modal';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldTitle
+} from '@/components/ui/field';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -455,43 +461,41 @@ export default function SettingsPage() {
             title="Electron Library Migration"
             description="Move library data into VNexus without changing the original Electron files"
           >
-            <div className="flex items-start gap-3 rounded-lg border border-border/40 bg-background/30 p-4">
-              <HardDriveDownload className="mt-0.5 size-5 shrink-0 text-primary" />
-              <div className="space-y-1">
-                <strong className="text-sm font-medium">
-                  {migrationTitle}
-                </strong>
-                <p className="text-sm text-muted-foreground">
-                  {migrationDescription}
-                </p>
+            <Field>
+              <div className="flex items-start gap-3 rounded-lg border border-border/40 bg-background/30 p-4">
+                <HardDriveDownload className="mt-0.5 size-5 shrink-0 text-primary" />
+                <FieldContent>
+                  <FieldTitle>{migrationTitle}</FieldTitle>
+                  <FieldDescription>{migrationDescription}</FieldDescription>
+                </FieldContent>
               </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Close Electron VNexus before starting. Migration copies data and
-              leaves the source untouched.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Button
-                variant="outline"
-                onClick={() => void migrateDetectedLibrary()}
-                disabled={transferBusy}
-              >
-                {migration.isPending || selectingMigration ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <DatabaseBackup />
-                )}
-                Migrate Electron Library
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => void chooseMigrationFolder()}
-                disabled={transferBusy}
-              >
-                <FolderSearch />
-                Choose Migration Folder
-              </Button>
-            </div>
+              <FieldDescription>
+                Close Electron VNexus before starting. Migration copies data and
+                leaves the source untouched.
+              </FieldDescription>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void migrateDetectedLibrary()}
+                  disabled={transferBusy}
+                >
+                  {migration.isPending || selectingMigration ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <DatabaseBackup />
+                  )}
+                  Migrate Electron Library
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void chooseMigrationFolder()}
+                  disabled={transferBusy}
+                >
+                  <FolderSearch />
+                  Choose Migration Folder
+                </Button>
+              </div>
+            </Field>
           </SettingsSection>
         </div>
 
