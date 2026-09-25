@@ -353,6 +353,23 @@ export default function SettingsPage() {
           </SettingsSection>
 
           <SettingsSection
+            title="Display"
+            description="Adjust what VNexus shows on screen"
+          >
+            <SettingRow
+              id="fps-counter"
+              title="FPS Counter"
+              description="Show the current frame rate in the bottom-right corner."
+            >
+              <Switch
+                id="fps-counter"
+                checked={config.showFpsCounter}
+                onCheckedChange={(checked) => save({ showFpsCounter: checked })}
+              />
+            </SettingRow>
+          </SettingsSection>
+
+          <SettingsSection
             title="VNDB Content Settings"
             description="Configure content filtering for VNDB integration"
           >

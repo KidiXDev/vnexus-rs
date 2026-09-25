@@ -138,8 +138,14 @@
     border: 0;
     border-radius: 0;
   }
-  button:not(:disabled),
-  [role='button']:not([aria-disabled='true']) {
+  :is(
+    button,
+    [role='button'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='tab']
+  ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
     cursor: pointer;
   }
   *::-webkit-scrollbar {

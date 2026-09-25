@@ -331,6 +331,14 @@ mod tests {
     }
 
     #[test]
+    fn configs_saved_before_the_fps_setting_still_load() {
+        let mut saved = serde_json::to_value(AppConfig::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("showFpsCounter");
+        let config: AppConfig = serde_json::from_value(saved).unwrap();
+        assert!(!config.show_fps_counter);
+    }
+
+    #[test]
     fn recovered_backup_cannot_overwrite_newer_primary() {
         let path = std::env::temp_dir().join(format!("vnexus-config-{}.vnxcfg", Uuid::new_v4()));
         let store = ConfigStore::new(&path);

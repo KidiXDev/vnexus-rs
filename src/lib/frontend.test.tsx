@@ -101,7 +101,8 @@ describe('frontend trust-boundary helpers', () => {
           height: 720,
           maximized: false
         },
-        legacyPromptDismissed: null
+        legacyPromptDismissed: null,
+        showFpsCounter: false
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

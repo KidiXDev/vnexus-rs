@@ -38,6 +38,7 @@ export interface AppConfig {
   libraryView: LibraryViewConfig;
   window: WindowConfig;
   legacyPromptDismissed: string | null;
+  showFpsCounter: boolean;
 }
 
 export interface GameInput {

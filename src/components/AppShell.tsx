@@ -1,19 +1,18 @@
 import {
   createContext,
-  startTransition,
   Suspense,
-  useCallback,
   useContext,
   useEffect,
   useRef,
   useState
 } from 'react';
-import { useLocation, useOutlet } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
 import { Toaster } from '@/components/ui/sonner';
-import { preloadRoute } from '@/lib/routes';
+import { usePageTransitions } from '@/hooks/use-page-transitions';
+import { bootstrapQueryOptions } from '@/lib/query';
 
 const PageTransitionContext = createContext<() => Promise<void>>(() =>
   Promise.resolve()
@@ -22,19 +21,6 @@ const appWindow = getCurrentWindow();
 
 export function usePageTransition() {
   return useContext(PageTransitionContext);
-}
-
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  return reduced;
 }
 
 function useWindowFrame() {
@@ -99,95 +85,44 @@ function FpsCounter() {
 
 export function AppShell() {
   useWindowFrame();
-  const location = useLocation();
-  const outlet = useOutlet();
-  const pendingOutlet = useRef(outlet);
-  const previousPath = useRef(location.pathname);
-  const pendingRoute = useRef<Promise<unknown>>(Promise.resolve());
-  const [displayedOutlet, setDisplayedOutlet] = useState(outlet);
-  const [covered, setCovered] = useState(false);
-  const [blocking, setBlocking] = useState(false);
-  const coveredRef = useRef(false);
-  const coverWaiter = useRef<(() => void) | null>(null);
+  const { data: showFpsCounter } = useQuery({
+    ...bootstrapQueryOptions,
+    select: (bootstrap) => bootstrap.config.showFpsCounter
+  });
+  const overlay = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLElement>(null);
-  const reducedMotion = useReducedMotion();
-  pendingOutlet.current = outlet;
-
-  const revealPending = useCallback(async () => {
-    await pendingRoute.current.catch(() => null);
-    startTransition(() => setDisplayedOutlet(pendingOutlet.current));
-  }, []);
-
-  useEffect(() => {
-    if (!coveredRef.current) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => setCovered(false)));
-  }, [displayedOutlet]);
-
-  const coverPage = useCallback(() => {
-    if (reducedMotion || coveredRef.current) return Promise.resolve();
-    coveredRef.current = true;
-    setBlocking(true);
-    setCovered(true);
-    return new Promise<void>((resolve) => {
-      coverWaiter.current = resolve;
-    });
-  }, [reducedMotion]);
-
-  useEffect(() => {
-    if (previousPath.current === location.pathname) return;
-    previousPath.current = location.pathname;
-    pendingRoute.current = preloadRoute(location.pathname);
-    if (reducedMotion || coveredRef.current) void revealPending();
-    else {
-      coveredRef.current = true;
-      setBlocking(true);
-      setCovered(true);
-    }
-  }, [location.pathname, reducedMotion, revealPending]);
+  const { content, shownPath, blocking, coverPage } =
+    usePageTransitions(overlay);
 
   useEffect(
     () => viewport.current?.focus({ preventScroll: true }),
-    [location.pathname]
+    [shownPath]
   );
 
   return (
     <PageTransitionContext.Provider value={coverPage}>
       <div className="flex h-full flex-col bg-background text-foreground select-none">
         <TitleBar />
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative isolate flex min-h-0 flex-1 overflow-hidden">
           <Sidebar />
           <main
             ref={viewport}
-            className="relative min-w-0 flex-1 overflow-auto bg-linear-to-br from-background to-secondary/20 outline-none"
+            className="relative isolate min-w-0 flex-1 overflow-auto bg-linear-to-br from-background to-secondary/20 outline-none"
             tabIndex={-1}
           >
             <div className="h-full">
-              <Suspense fallback={null}>{displayedOutlet}</Suspense>
+              <Suspense fallback={null}>{content}</Suspense>
             </div>
           </main>
           <div
+            ref={overlay}
             data-testid="page-transition"
-            className={`absolute inset-y-0 right-0 left-20 z-9999 bg-black transition-opacity duration-300 ease-in-out ${blocking ? 'pointer-events-auto' : 'pointer-events-none'} ${covered ? 'opacity-100' : 'opacity-0'}`}
+            className={`absolute inset-y-0 right-0 left-20 z-10 bg-black opacity-0 ${blocking ? 'pointer-events-auto' : 'pointer-events-none'}`}
             aria-hidden="true"
-            onTransitionEnd={(event) => {
-              if (event.propertyName !== 'opacity') return;
-              if (!covered) {
-                coveredRef.current = false;
-                setBlocking(false);
-                return;
-              }
-              if (coverWaiter.current) {
-                const resolve = coverWaiter.current;
-                coverWaiter.current = null;
-                resolve();
-                return;
-              }
-              void revealPending();
-            }}
           />
         </div>
         <Toaster position="bottom-right" offset={{ right: 16, bottom: 48 }} />
-        <FpsCounter />
+        {showFpsCounter && <FpsCounter />}
       </div>
     </PageTransitionContext.Provider>
   );

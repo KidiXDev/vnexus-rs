@@ -134,6 +134,8 @@ pub struct AppConfig {
     pub window: WindowConfig,
     #[serde(default)]
     pub legacy_prompt_dismissed: Option<String>,
+    #[serde(default)]
+    pub show_fps_counter: bool,
 }
 
 impl Default for AppConfig {
@@ -151,6 +153,7 @@ impl Default for AppConfig {
                 maximized: false,
             },
             legacy_prompt_dismissed: None,
+            show_fps_counter: false,
         }
     }
 }

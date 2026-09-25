@@ -1,4 +1,4 @@
-import { Home, Plus, Settings } from 'lucide-react';
+import { House, Plus, Settings } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import {
 import { cn } from '@/lib/utils';
 
 const links = [
-  { to: '/', label: 'Home', icon: Home },
+  { to: '/', label: 'Home', icon: House },
   { to: '/add', label: 'Add Game', icon: Plus },
   { to: '/settings', label: 'Settings', icon: Settings }
 ];
@@ -46,7 +46,10 @@ export function Sidebar() {
                     variant="ghost"
                     size="icon"
                     aria-label={label}
-                    onClick={() => navigate(to)}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => {
+                      if (location.pathname !== to) navigate(to);
+                    }}
                     className={cn(
                       'size-12 rounded-xl transition-all duration-200',
                       active
@@ -56,7 +59,7 @@ export function Sidebar() {
                   />
                 }
               >
-                <Icon className="size-5" />
+                <Icon className="size-4.5" />
               </TooltipTrigger>
               <TooltipContent side="right">{label}</TooltipContent>
             </Tooltip>
