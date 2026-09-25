@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
 import { gameInputFromDetail } from '@/lib/games';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
-import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type { GameInput, VndbOverview } from '@/types/models';
 import { GameForm } from './components/GameForm';
@@ -40,12 +40,10 @@ function inputFromVndb(current: GameInput, overview: VndbOverview): GameInput {
   };
 }
 
-// oxlint-disable-next-line max-lines-per-function -- One page owns the shared add/edit transaction.
 export default function GameEditorPage() {
   const { id } = useParams<{ id: string }>();
   const editMode = Boolean(id);
   const navigate = useNavigate();
-  const notify = useUiStore((state) => state.notify);
   const [input, setInput] = useState<GameInput>(emptyGame);
   const searchModal = useModal();
   const [initializedId, setInitializedId] = useState<string | null>(null);
@@ -82,13 +80,10 @@ export default function GameEditorPage() {
     onSuccess: async (saved) => {
       queryClient.setQueryData(queryKeys.game(saved.id), saved);
       await refreshGameQueries(saved.id);
-      notify(
-        'success',
-        `${saved.title} was ${editMode ? 'updated' : 'added'}.`
-      );
+      toast.success(`${saved.title} was ${editMode ? 'updated' : 'added'}.`);
       navigate(`/game/${saved.id}`, { replace: true });
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const refresh = useMutation({
     mutationFn: () => api.refreshGameFromVndb(id as string),
@@ -96,9 +91,9 @@ export default function GameEditorPage() {
       queryClient.setQueryData(queryKeys.game(updated.id), updated);
       void queryClient.invalidateQueries({ queryKey: ['vndb'] });
       setInput(gameInputFromDetail(updated));
-      notify('success', 'VNDB metadata refreshed.');
+      toast.success('VNDB metadata refreshed.');
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
 
   if (editMode && game.isPending) return <LoadingState label="Loading game…" />;

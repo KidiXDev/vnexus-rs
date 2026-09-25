@@ -9,7 +9,7 @@ export const GameCard = memo(function GameCard({
   game,
   handlers,
   eager,
-  displayWidth,
+  displayWidth
 }: {
   game: GameListItem;
   handlers: GameActionHandlers;

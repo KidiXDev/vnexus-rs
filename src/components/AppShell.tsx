@@ -10,9 +10,9 @@ import {
 } from 'react';
 import { useLocation, useOutlet } from 'react-router';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Notices } from '@/components/Notices';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
+import { Toaster } from '@/components/ui/sonner';
 import { preloadRoute } from '@/lib/routes';
 
 const PageTransitionContext = createContext<() => Promise<void>>(() =>
@@ -120,9 +120,7 @@ export function AppShell() {
 
   useEffect(() => {
     if (!coveredRef.current) return;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => setCovered(false))
-    );
+    requestAnimationFrame(() => requestAnimationFrame(() => setCovered(false)));
   }, [displayedOutlet]);
 
   const coverPage = useCallback(() => {
@@ -188,7 +186,11 @@ export function AppShell() {
             }}
           />
         </div>
-        <Notices />
+        <Toaster
+          position="bottom-right"
+          offset={{ right: 16, bottom: 48 }}
+          closeButton
+        />
         <FpsCounter />
       </div>
     </PageTransitionContext.Provider>

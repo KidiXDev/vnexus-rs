@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -36,10 +37,7 @@ function useResizeWidth(ref: React.RefObject<HTMLDivElement | null>) {
   return width;
 }
 
-function useScrollRestoration(
-  mode: 'grid' | 'list',
-  signature: string
-) {
+function useScrollRestoration(mode: 'grid' | 'list', signature: string) {
   const parent = useRef<HTMLDivElement>(null);
   const reset = useUiStore((state) => state.scrollReset);
   const offset = useRef(useUiStore.getState().scroll[mode]);
@@ -50,7 +48,8 @@ function useScrollRestoration(
     const element = parent.current;
     if (!element) return;
     const sameQuery =
-      previousSignature.current === signature && previousReset.current === reset;
+      previousSignature.current === signature &&
+      previousReset.current === reset;
     element.scrollTop = sameQuery ? offset.current : 0;
     if (!sameQuery) offset.current = 0;
     previousSignature.current = signature;
@@ -72,7 +71,6 @@ function useScrollRestoration(
   return { parent, onScroll, reset };
 }
 
-// oxlint-disable-next-line max-lines-per-function -- Virtualizer measurement and paging are one lifecycle.
 function GridBrowser({
   games,
   view,
@@ -256,7 +254,6 @@ export const LibraryBrowser = memo(function LibraryBrowser({
 }) {
   const navigate = useNavigate();
   const coverPage = usePageTransition();
-  const notify = useUiStore((state) => state.notify);
   const deleteModal = useModal<GameListItem>();
   const pendingDelete = deleteModal.data;
   const signature = JSON.stringify([
@@ -298,16 +295,16 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     mutationFn: (game: GameListItem) =>
       api.setFavorite(game.id, !game.favorite),
     onSuccess: (_, game) => void refreshGameQueries(game.id),
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const remove = useMutation({
     mutationFn: (game: GameListItem) => api.deleteGame(game.id),
     onSuccess: (_, game) => {
       deleteModal.close();
-      notify('success', `${game.title} was removed.`);
+      toast.success(`${game.title} was removed.`);
       void refreshGameQueries();
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const mutateFavorite = favorite.mutate;
   const fetchNextPage = query.fetchNextPage;
@@ -325,10 +322,10 @@ export const LibraryBrowser = memo(function LibraryBrowser({
       openFolder: (game) =>
         void api
           .openGameFolder(game.id)
-          .catch((error) => notify('error', errorMessage(error))),
+          .catch((error) => toast.error(errorMessage(error))),
       remove: deleteModal.show
     }),
-    [coverPage, deleteModal.show, mutateFavorite, navigate, notify]
+    [coverPage, deleteModal.show, mutateFavorite, navigate]
   );
 
   if (query.isPending) return <LoadingState label="Loading your library…" />;

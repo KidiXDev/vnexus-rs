@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   DatabaseBackup,
   FolderSearch,
@@ -100,7 +101,6 @@ function initialProgress(phase: string): TransferProgress {
 
 export default function SettingsPage() {
   const bootstrap = useQuery(bootstrapQueryOptions);
-  const notify = useUiStore((state) => state.notify);
   const setView = useUiStore((state) => state.setView);
   const confirmModal = useModal<'clear' | 'reset'>();
   const confirm = confirmModal.data;
@@ -122,7 +122,7 @@ export default function SettingsPage() {
     mutationFn: (config: AppConfig) => api.updateConfig(config),
     onError: (error) => {
       void bootstrap.refetch();
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     }
   });
 
@@ -137,9 +137,9 @@ export default function SettingsPage() {
       }
       setView(config.libraryView);
       confirmModal.close();
-      notify('success', 'Settings have been reset to default values.');
+      toast.success('Settings have been reset to default values.');
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
 
   const clear = useMutation({
@@ -147,9 +147,9 @@ export default function SettingsPage() {
     onSuccess: async () => {
       confirmModal.close();
       await refreshGameQueries();
-      notify('success', 'All games have been removed from your library.');
+      toast.success('All games have been removed from your library.');
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
 
   const importing = useMutation({
@@ -161,13 +161,11 @@ export default function SettingsPage() {
       setProgress(null);
       setActiveTransfer(null);
       await refreshGameQueries();
-      notify(
-        'success',
+      toast.success(
         `Successfully imported ${report.imported} game${report.imported === 1 ? '' : 's'}.`
       );
       if (report.warnings.length > 0) {
-        notify(
-          'info',
+        toast.info(
           `${report.warnings.length} import warning${report.warnings.length === 1 ? '' : 's'}.`
         );
       }
@@ -175,7 +173,7 @@ export default function SettingsPage() {
     onError: (error) => {
       setProgress(null);
       setActiveTransfer(null);
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     }
   });
 
@@ -184,12 +182,12 @@ export default function SettingsPage() {
     onSuccess: () => {
       setProgress(null);
       setActiveTransfer(null);
-      notify('success', 'Your library has been exported successfully.');
+      toast.success('Your library has been exported successfully.');
     },
     onError: (error) => {
       setProgress(null);
       setActiveTransfer(null);
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     }
   });
 
@@ -200,13 +198,11 @@ export default function SettingsPage() {
       setProgress(null);
       setActiveTransfer(null);
       await refreshGameQueries();
-      notify(
-        'success',
+      toast.success(
         `Migrated ${report.imported} game${report.imported === 1 ? '' : 's'}.`
       );
       if (report.warnings.length > 0) {
-        notify(
-          'info',
+        toast.info(
           `${report.warnings.length} migration warning${report.warnings.length === 1 ? '' : 's'}.`
         );
       }
@@ -214,7 +210,7 @@ export default function SettingsPage() {
     onError: (error) => {
       setProgress(null);
       setActiveTransfer(null);
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     }
   });
 
@@ -239,7 +235,7 @@ export default function SettingsPage() {
     } catch (error) {
       setPackagePath(null);
       packageModal.close();
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setInspectingPackage(false);
     }
@@ -255,7 +251,7 @@ export default function SettingsPage() {
         path.toLowerCase().endsWith('.vnxpkg') ? path : `${path}.vnxpkg`
       );
     } catch (error) {
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     }
   }
 
@@ -276,7 +272,7 @@ export default function SettingsPage() {
       const folder = await dialogs.migrationFolder();
       if (typeof folder === 'string') runMigration(folder);
     } catch (error) {
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setSelectingMigration(false);
     }
@@ -288,7 +284,7 @@ export default function SettingsPage() {
       const folder = await dialogs.migrationFolder();
       if (typeof folder === 'string') runMigration(folder);
     } catch (error) {
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setSelectingMigration(false);
     }

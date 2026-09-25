@@ -124,7 +124,9 @@ function CharacterCard({
       className="group w-full text-left [content-visibility:auto] [contain-intrinsic-size:220px_400px]"
       aria-label={`View ${character.name}`}
       onClick={onSelect}
-      onPointerEnter={() => image && void preloadImage(remoteImage(image, true))}
+      onPointerEnter={() =>
+        image && void preloadImage(remoteImage(image, true))
+      }
       onFocus={() => image && void preloadImage(remoteImage(image, true))}
     >
       <Card className="h-100 cursor-pointer gap-0 overflow-hidden border-border/30 bg-card p-0 transition-colors duration-150 group-hover:border-primary/40">

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useCallback, useEffect, useState } from 'react';
 import { useDebounce, useDebouncedCallback } from 'use-debounce';
 import { Page } from '@/components/Page';
@@ -9,14 +10,12 @@ import type { BootstrapData, LibraryViewConfig } from '@/types/models';
 import { LibraryBrowser } from './components/LibraryBrowser';
 import { LibraryToolbar } from './components/LibraryToolbar';
 
-// oxlint-disable-next-line max-lines-per-function -- Keyboard shortcuts persist through the page view model.
 export default function LibraryPage() {
   const bootstrap = useQuery(bootstrapQueryOptions);
   const view = useUiStore((state) => state.view);
   const search = useUiStore((state) => state.search);
   const setView = useUiStore((state) => state.setView);
   const setSearch = useUiStore((state) => state.setSearch);
-  const notify = useUiStore((state) => state.notify);
   const [debouncedSearch] = useDebounce(search.trim(), 250);
   const [count, setCount] = useState<number | null>(null);
   const persistView = useDebouncedCallback(
@@ -35,7 +34,7 @@ export default function LibraryPage() {
           config
         });
       } catch (error) {
-        notify('error', errorMessage(error));
+        toast.error(errorMessage(error));
       }
     },
     350

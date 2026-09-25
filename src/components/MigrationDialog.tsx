@@ -1,9 +1,9 @@
 import { Modal } from '@/components/Modal';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { api, errorMessage } from '@/lib/api';
 import { refreshGameQueries } from '@/lib/query';
-import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type { LegacyMigrationPreview, TransferProgress } from '@/types/models';
 import { HardDriveDownload } from 'lucide-react';
@@ -20,7 +20,6 @@ export function MigrationDialog({
   const modal = useModal();
   const finishAfterClose = useRef(false);
   const { close, show } = modal;
-  const notify = useUiStore((state) => state.notify);
   const open = preview.detected && !preview.completed && !preview.dismissed;
   useEffect(() => {
     if (open) show();
@@ -32,19 +31,17 @@ export function MigrationDialog({
     try {
       const report = await api.migrateLegacyLibrary(sourceDir, setProgress);
       await refreshGameQueries();
-      notify(
-        'success',
+      toast.success(
         `Migrated ${report.imported} game${report.imported === 1 ? '' : 's'}.`
       );
       if (report.warnings.length > 0)
-        notify(
-          'info',
+        toast.info(
           `${report.warnings.length} migration warning${report.warnings.length === 1 ? '' : 's'} recorded.`
         );
       finishAfterClose.current = true;
       modal.close();
     } catch (error) {
-      notify('error', errorMessage(error));
+      toast.error(errorMessage(error));
     } finally {
       setBusy(false);
       setProgress(null);

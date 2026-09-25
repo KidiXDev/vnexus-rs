@@ -24,16 +24,10 @@
       { "max": 800, "skipBlankLines": true, "skipComments": true }
     ]
   },
-  "overrides": [
-    {
-      "files": ["src/components/ui/**/*.tsx"],
-      "rules": {
-        "no-shadow": "off",
-        "no-underscore-dangle": "off",
-        "react/no-unstable-nested-components": "off",
-        "jsx-a11y/label-has-associated-control": "off"
-      }
-    }
-  ],
-  "ignorePatterns": ["dist", "src-tauri/target", "node_modules"]
+  "ignorePatterns": [
+    "dist",
+    "src-tauri/target",
+    "node_modules",
+    "src/components/ui"
+  ]
 }

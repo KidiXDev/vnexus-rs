@@ -8,7 +8,7 @@ import { GameActions, type GameActionHandlers } from './GameActions';
 export const GameListRow = memo(function GameListRow({
   game,
   handlers,
-  eager,
+  eager
 }: {
   game: GameListItem;
   handlers: GameActionHandlers;

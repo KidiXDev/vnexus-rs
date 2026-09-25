@@ -1,0 +1,70 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+VNexus is a local-first visual novel library/launcher: a Tauri 2 desktop app with a React 19 + Vite frontend (`src/`) and a Rust backend (`src-tauri/`). It targets Windows only (NSIS bundle, Win32 APIs); `#[cfg(not(windows))]` branches exist just so the crate compiles and tests run elsewhere. The package manager is **bun**.
+
+## Commands
+
+```bash
+bun run tauri dev          # full app (starts Vite on :1420 via beforeDevCommand)
+bun run dev                # frontend only, in a browser (no Tauri backend)
+bun run check              # full gate: typecheck, lint, line cap, vitest, cargo fmt/clippy/test, build
+bun run typecheck          # tsc -b
+bun run lint               # oxlint --deny-warnings (warnings fail)
+bun run check:lines        # enforces the 800-line cap on src/ and src-tauri/src/
+bun run test               # vitest (src/**/*.test.{ts,tsx})
+```
+
+Single tests:
+
+```bash
+bunx vitest run src/lib/frontend.test.tsx -t "test name"
+cargo test --manifest-path src-tauri/Cargo.toml session::tests
+```
+
+Clippy runs with `--all-targets -- -D warnings`. Formatting: `cargo fmt` for Rust, Prettier (`.prettierrc`: single quotes, no trailing commas, tailwind + organize-imports plugins) for TS.
+
+## Hard constraints
+
+- **800-line limit per `.ts`/`.tsx`/`.rs` file**, enforced by `scripts/check-lines.ts` and oxlint `max-lines`. Larger Rust modules keep their tests in sibling files wired with `#[cfg(test)] #[path = "x_tests.rs"] mod tests;` (see `db.rs`, `session.rs`, `migration.rs`). `session_process.rs` is likewise a `#[path]` submodule of `session.rs`, not a top-level module.
+- Vitest defaults to the node environment; component/hook tests need a `// @vitest-environment jsdom` first line.
+- The CSP in `src-tauri/tauri.conf.json` only allows images from `self`, `asset:`, `data:` and `https://*.vndb.org`, and the asset protocol is scoped to `$APPLOCALDATA/covers/**`. New remote image hosts or local file paths need both changed.
+
+## Architecture
+
+### IPC contract (touches several files per change)
+
+Adding or changing a backend command means updating, in lockstep:
+1. the `#[tauri::command]` in `src-tauri/src/commands.rs` (or `commands/transfer.rs`),
+2. its registration in `generate_handler![...]` in `src-tauri/src/lib.rs`,
+3. the typed wrapper in `src/lib/api.ts` (all calls go through `call()`, which rethrows as `BackendError`),
+4. the shapes in `src/types/models.ts`, a hand-maintained mirror of `src-tauri/src/models.rs` (serde `rename_all = "camelCase"`; no codegen).
+
+Errors cross the boundary as `AppError { code, message, field?, retryAfterMs? }` (`src-tauri/src/error.rs`). `From<rusqlite::Error>`/`From<io::Error>` log the detail and return a generic user-facing message.
+
+Long-running transfers (legacy migration, package import/export) stream progress over a Tauri `Channel<TransferProgress>`. Game session state is pushed as the global `game-session` event (`started` / `checkpoint` / `stopped` / `error`).
+
+### Backend (`src-tauri/src`)
+
+- `lib.rs` builds `AppState` in `setup`, manages the tray, single-instance, and window lifecycle. Closing the window **hides to tray**; real exit goes through the tray's Exit, which detaches running sessions after a final playtime save. Window geometry is persisted to config; `aspect.rs` enforces a 16:9 window on Windows.
+- `commands.rs` holds thin command handlers over `AppState`. Blocking work (SQLite, filesystem) runs through `commands::background` (`spawn_blocking`).
+- `library.rs` is the domain layer over `Database` + `AssetStore`: input validation (`validation.rs`), cover ingestion, and VNDB overview application.
+- `db.rs` / `db_query.rs` / `db_cache.rs` / `db_schema.rs` wrap SQLite (rusqlite, bundled). Each operation opens a fresh connection (WAL, 5s busy timeout). The schema version lives in `PRAGMA user_version`. Search is an FTS5 trigram table kept in sync by triggers. Listing uses **keyset pagination** with opaque cursors that encode sort key + id and must match the query's sort/direction.
+- `assets.rs` downloads/decodes covers and writes 320/640 variants under `covers/`, with size and pixel limits and staged promotion for imports.
+- `session.rs` + `session_process.rs` launch games as a tracked Win32 process tree (job objects plus descendant snapshotting, so launcher-spawned children still count), checkpoint playtime every 60s, and emit `game-session` events. "Launch in Japanese" downloads a pinned, SHA-256-verified Locale Emulator CLI into `locale-emulator/`.
+- `vndb.rs` is the client for `api.vndb.org/kana` with a client-side rate limiter (190 req / 5 min) and retry/backoff. Responses are cached per game in `vndb_cache` (sections `overview`, `screenshots`, `characters`; characters expire after 24h). Once a game is VNDB-linked, its title/developer/description/release date are VNDB-owned: `update_game` rejects changing the link and ignores edits to those fields.
+- `config.rs` stores `AppConfig` as a compressed `config.vnxcfg` with a backup and atomic replace, and reports recoverable problems via `config_warning`.
+- `migration.rs` imports the previous (Electron-era) VNexus library from `%APPDATA%/VNexus` (AES-256-CBC encrypted stores) and is idempotent via a fingerprint in `legacy_migrations`. `packages.rs` handles `.vnxpkg` zip export/import with conflict policies and strict size limits. `transfers.rs` fronts both.
+- `discord.rs` runs Rich Presence on its own thread; `commands::sync_discord` is re-run after config changes, game edits, and session start/stop.
+
+Data locations: `app_local_data_dir/{library.sqlite3, covers/, locale-emulator/}`, `app_config_dir/config.vnxcfg`.
+
+### Frontend (`src/`)
+
+- Routing: `HashRouter` in `App.tsx`. The library page is eager; detail, editor, and settings are `lazy` (loaders in `src/lib/routes.ts`, also used for hover preloading).
+- Server state lives in TanStack Query (`src/lib/query.ts`: `queryClient`, `queryKeys`). `bootstrap` loads once (`staleTime: Infinity`) and carries config, stats, running games, and legacy-migration status. The library list is an infinite query keyed `['library', ...]`.
+- Session events do not refetch. `applyGameSessionEvent` **patches cached queries in place** (library pages, game detail, bootstrap stats) and only invalidates library queries whose filter/sort depends on playtime or last-played. While any game runs, `App.tsx` also polls `list_running_games` every 2s to reconcile.
+- Client UI state (view mode/sort, search, scroll positions, running map) lives in the Zustand store `src/stores/ui-store.ts`. Toasts use sonner (`toast` from `sonner`, `<Toaster>` mounted in `AppShell`).
+- UI primitives in `src/components/ui/` are shadcn (`base-vega` style, built on `@base-ui/react`, not Radix). Styling is Tailwind v4 via `@tailwindcss/vite` with tokens in `src/index.css`.
+- Large libraries are virtualized with `@tanstack/react-virtual`.

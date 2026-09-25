@@ -71,9 +71,14 @@ export function ScreenshotsTab({
   useEffect(() => {
     if (selectedIndex === null) return;
     const adjacent = [-1, 0, 1]
-      .map((offset) => visible[(selectedIndex + offset + visible.length) % visible.length])
+      .map(
+        (offset) =>
+          visible[(selectedIndex + offset + visible.length) % visible.length]
+      )
       .filter(Boolean);
-    void Promise.all(adjacent.map(({ image }) => preloadImage(remoteImage(image, true))));
+    void Promise.all(
+      adjacent.map(({ image }) => preloadImage(remoteImage(image, true)))
+    );
     const move = (offset: number) =>
       showViewer((selectedIndex + offset + visible.length) % visible.length);
     const onKeyDown = (event: KeyboardEvent) => {

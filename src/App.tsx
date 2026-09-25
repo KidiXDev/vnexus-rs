@@ -1,4 +1,5 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { lazy, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
@@ -38,22 +39,19 @@ function RoutedApp() {
   const bootstrap = useQuery(bootstrapQueryOptions);
   const setView = useUiStore((state) => state.setView);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
-  const notify = useUiStore((state) => state.notify);
   const [migrationDismissed, setMigrationDismissed] = useState(false);
   const runningCount = useUiStore((state) => Object.keys(state.running).length);
 
   useEffect(() => {
-    if (bootstrap.data?.config)
-      setView(bootstrap.data.config.libraryView);
+    if (bootstrap.data?.config) setView(bootstrap.data.config.libraryView);
   }, [bootstrap.data?.config, setView]);
   useEffect(() => {
     if (bootstrap.data?.runningGames)
       setRunningGames(bootstrap.data.runningGames);
   }, [bootstrap.data?.runningGames, setRunningGames]);
   useEffect(() => {
-    if (bootstrap.data?.configWarning)
-      notify('info', bootstrap.data.configWarning);
-  }, [bootstrap.data?.configWarning, notify]);
+    if (bootstrap.data?.configWarning) toast.info(bootstrap.data.configWarning);
+  }, [bootstrap.data?.configWarning]);
 
   useEffect(() => {
     let disposed = false;
@@ -73,7 +71,10 @@ function RoutedApp() {
   useEffect(() => {
     if (runningCount === 0) return;
     const reconcile = () => {
-      void api.listRunningGames().then(reconcileRunningGames).catch(() => {});
+      void api
+        .listRunningGames()
+        .then(reconcileRunningGames)
+        .catch(() => {});
     };
     const interval = window.setInterval(reconcile, 2_000);
     reconcile();

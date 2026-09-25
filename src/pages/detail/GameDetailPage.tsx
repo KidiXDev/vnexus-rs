@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   ArrowLeft,
   Edit,
@@ -79,7 +80,6 @@ function DetailLoading() {
 export default function GameDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const notify = useUiStore((state) => state.notify);
   const running = useUiStore((state) => state.running);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
   const [tab, setTab] = useState<DetailTab>('overview');
@@ -97,7 +97,7 @@ export default function GameDetailPage() {
   const favorite = useMutation({
     mutationFn: () => api.setFavorite(id, !game.data?.favorite),
     onSuccess: () => void refreshGameQueries(id),
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const launch = useMutation({
     mutationFn: async () => {
@@ -114,9 +114,9 @@ export default function GameDetailPage() {
         (item) => item.gameId !== id
       );
       setRunningGames([...others, started]);
-      notify('success', `${started.title} started.`);
+      toast.success(`${started.title} started.`);
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const stop = useMutation({
     mutationFn: () => api.stopGame(id),
@@ -124,16 +124,16 @@ export default function GameDetailPage() {
       confirmModal.close();
       reconcileRunningGames(await api.listRunningGames());
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const remove = useMutation({
     mutationFn: () => api.deleteGame(id),
     onSuccess: async () => {
       await refreshGameQueries();
-      notify('success', `${game.data?.title ?? 'Game'} was removed.`);
+      toast.success(`${game.data?.title ?? 'Game'} was removed.`);
       navigate('/', { replace: true });
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const update = useMutation({
     mutationFn: (input: GameInput) => api.updateGame(id, input),
@@ -141,12 +141,12 @@ export default function GameDetailPage() {
       queryClient.setQueryData(queryKeys.game(id), updated);
       void refreshGameQueries(id);
     },
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
   const size = useMutation({
     mutationFn: () => api.refreshInstallSize(id),
     onSuccess: () => void refreshGameQueries(id),
-    onError: (error) => notify('error', errorMessage(error))
+    onError: (error) => toast.error(errorMessage(error))
   });
 
   if (game.isPending) return <DetailLoading />;
@@ -225,7 +225,7 @@ export default function GameDetailPage() {
                 onClick={() =>
                   void api
                     .openGameFolder(id)
-                    .catch((error) => notify('error', errorMessage(error)))
+                    .catch((error) => toast.error(errorMessage(error)))
                 }
               >
                 <FolderOpen /> Open Game Folder
@@ -386,7 +386,9 @@ export default function GameDetailPage() {
                           checked={data.launchInJapanese}
                           onCheckedChange={(checked) =>
                             update.mutate(
-                              gameInputFromDetail(data, { launchInJapanese: checked })
+                              gameInputFromDetail(data, {
+                                launchInJapanese: checked
+                              })
                             )
                           }
                         >
@@ -443,19 +445,19 @@ export default function GameDetailPage() {
           key={tab}
           className="animate-in fade-in slide-in-from-bottom-1 mt-8 duration-200 motion-reduce:animate-none"
         >
-            {tab === 'overview' && (
-              <OverviewTab
-                game={data}
-                refreshingSize={size.isPending}
-                onRefreshSize={() => size.mutate()}
-              />
-            )}
-            {tab === 'screenshots' && (
-              <ScreenshotsTab vndbId={data.vndbId} config={content} />
-            )}
-            {tab === 'characters' && (
-              <CharactersTab vndbId={data.vndbId} config={content} />
-            )}
+          {tab === 'overview' && (
+            <OverviewTab
+              game={data}
+              refreshingSize={size.isPending}
+              onRefreshSize={() => size.mutate()}
+            />
+          )}
+          {tab === 'screenshots' && (
+            <ScreenshotsTab vndbId={data.vndbId} config={content} />
+          )}
+          {tab === 'characters' && (
+            <CharactersTab vndbId={data.vndbId} config={content} />
+          )}
         </div>
       </div>
 

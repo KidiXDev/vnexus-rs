@@ -95,9 +95,7 @@ export function LibraryToolbar({
 
   return (
     <>
-      <div
-        className="glassmorphism shrink-0 rounded-xl border-border/20 p-4"
-      >
+      <div className="glassmorphism shrink-0 rounded-xl border-border/20 p-4">
         <div className="space-y-4">
           <div className="flex items-center gap-4">
             <div className="relative max-w-md flex-1">
@@ -290,9 +288,7 @@ export function LibraryToolbar({
         </div>
       </div>
       {hasActiveFilters && (
-        <div
-          className="animate-in fade-in slide-in-from-top-1 flex shrink-0 flex-wrap items-center gap-2 motion-reduce:animate-none"
-        >
+        <div className="animate-in fade-in slide-in-from-top-1 flex shrink-0 flex-wrap items-center gap-2 motion-reduce:animate-none">
           <span className="text-sm text-muted-foreground">Active filters:</span>
           {search && (
             <Badge

@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import {
   QueryClient,
   queryOptions,
@@ -63,9 +64,13 @@ export async function refreshGameQueries(gameId?: string) {
   }));
   queryClient.setQueriesData<InfiniteData<GamePage>>(
     { queryKey: queryKeys.library },
-    (data) => data && data.pages.length > 1
-      ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
-      : data
+    (data) =>
+      data && data.pages.length > 1
+        ? {
+            pages: data.pages.slice(0, 1),
+            pageParams: data.pageParams.slice(0, 1)
+          }
+        : data
   );
   await queryClient.invalidateQueries({ queryKey: queryKeys.library });
   if (gameId)
@@ -76,7 +81,9 @@ export async function refreshGameQueries(gameId?: string) {
 function patchGame<T extends GameListItem | GameDetail>(
   game: T,
   gameId: string,
-  values: Partial<Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>>
+  values: Partial<
+    Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>
+  >
 ) {
   if (game.id !== gameId) return game;
   const changed = Object.entries(values).some(
@@ -87,7 +94,9 @@ function patchGame<T extends GameListItem | GameDetail>(
 
 function patchCachedGame(
   gameId: string,
-  values: Partial<Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>>
+  values: Partial<
+    Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>
+  >
 ) {
   queryClient.setQueriesData<InfiniteData<GamePage>>(
     { queryKey: queryKeys.library },
@@ -144,11 +153,13 @@ function updateSessionCaches(
   const gameId = event.type === 'started' ? event.running.gameId : event.gameId;
   const current = useUiStore.getState().running[gameId];
   const nextRunning = runningAfterEvent(event, current);
-  const previousTotal = current?.totalPlaytimeSeconds ??
+  const previousTotal =
+    current?.totalPlaytimeSeconds ??
     (event.type === 'started' ? event.running.totalPlaytimeSeconds : 0);
-  const nextTotal = event.type === 'started'
-    ? event.running.totalPlaytimeSeconds
-    : event.totalPlaytimeSeconds;
+  const nextTotal =
+    event.type === 'started'
+      ? event.running.totalPlaytimeSeconds
+      : event.totalPlaytimeSeconds;
   const delta = nextTotal > previousTotal ? nextTotal - previousTotal : 0;
 
   useUiStore.setState((state) => {
@@ -158,15 +169,16 @@ function updateSessionCaches(
     return { running };
   });
 
-  const values = event.type === 'started'
-    ? { running: true }
-    : optimistic
-      ? {
-          running: event.type !== 'stopped',
-          playtimeSeconds: event.totalPlaytimeSeconds,
-          lastPlayedAt: event.lastPlayedAt
-        }
-      : { running: false };
+  const values =
+    event.type === 'started'
+      ? { running: true }
+      : optimistic
+        ? {
+            running: event.type !== 'stopped',
+            playtimeSeconds: event.totalPlaytimeSeconds,
+            lastPlayedAt: event.lastPlayedAt
+          }
+        : { running: false };
   patchCachedGame(gameId, values);
 
   queryClient.setQueryData<BootstrapData>(queryKeys.bootstrap, (bootstrap) => {
@@ -180,13 +192,13 @@ function updateSessionCaches(
     return {
       ...bootstrap,
       runningGames,
-      stats: optimistic && delta > 0
-        ? {
-            ...bootstrap.stats,
-            totalPlaytimeSeconds:
-              bootstrap.stats.totalPlaytimeSeconds + delta
-          }
-        : bootstrap.stats
+      stats:
+        optimistic && delta > 0
+          ? {
+              ...bootstrap.stats,
+              totalPlaytimeSeconds: bootstrap.stats.totalPlaytimeSeconds + delta
+            }
+          : bootstrap.stats
     };
   });
 }
@@ -215,17 +227,22 @@ async function refreshStoppedGame(gameId: string, force: boolean) {
       .findAll({ queryKey: queryKeys.library })
       .some((query) => activeLibraryQueryNeedsRefresh(query));
   if (!shouldRefresh) return;
-  const predicate = (query: Parameters<typeof activeLibraryQueryNeedsRefresh>[0]) =>
-    force || activeLibraryQueryNeedsRefresh(query);
+  const predicate = (
+    query: Parameters<typeof activeLibraryQueryNeedsRefresh>[0]
+  ) => force || activeLibraryQueryNeedsRefresh(query);
   useUiStore.setState((state) => ({
     scroll: { grid: 0, list: 0 },
     scrollReset: state.scrollReset + 1
   }));
   queryClient.setQueriesData<InfiniteData<GamePage>>(
     { queryKey: queryKeys.library, predicate },
-    (data) => data && data.pages.length > 1
-      ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
-      : data
+    (data) =>
+      data && data.pages.length > 1
+        ? {
+            pages: data.pages.slice(0, 1),
+            pageParams: data.pageParams.slice(0, 1)
+          }
+        : data
   );
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.library, predicate }),
@@ -237,10 +254,11 @@ async function refreshStoppedGame(gameId: string, force: boolean) {
 
 export async function applyGameSessionEvent(event: GameSessionEvent) {
   if (event.type === 'error') {
-    useUiStore.getState().notify('error', event.message);
+    toast.error(event.message);
     return;
   }
-  const persistFailed = event.type === 'stopped' && event.reason === 'persist_failed';
+  const persistFailed =
+    event.type === 'stopped' && event.reason === 'persist_failed';
   updateSessionCaches(event, !persistFailed);
   if (event.type === 'stopped')
     await refreshStoppedGame(event.gameId, persistFailed);
