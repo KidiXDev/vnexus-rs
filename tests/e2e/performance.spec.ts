@@ -26,6 +26,19 @@ test('virtualizes and incrementally pages a 10,000-game library', async ({
 
   const scroller = page.locator('.custom-scrollbar');
   await expect(scroller).toBeVisible();
+  await expect(scroller.locator('[data-index="0"]')).toHaveCSS(
+    'transform',
+    /matrix/u
+  );
+  await expect(scroller.locator(':scope > div')).not.toHaveCSS('height', '0px');
+  await page.keyboard.press('Control+l');
+  await expect(page.locator('.game-list-row').first()).toBeVisible();
+  await expect(scroller.locator('[data-index="0"]')).toHaveCSS(
+    'transform',
+    /matrix/u
+  );
+  await page.keyboard.press('Control+g');
+  await expect(page.locator('.game-card').first()).toBeVisible();
   let calls = await page.evaluate(() => window.vnexusTestStats.listCalls);
 
   while (calls < PAGE_COUNT) {

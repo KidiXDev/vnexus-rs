@@ -103,7 +103,8 @@ function GridBrowser({
     getScrollElement: () => parent.current,
     estimateSize: () => cardWidth * 1.5 + 16,
     overscan: 3,
-    getItemKey: (index) => games[index * columns]?.id ?? `loader-${index}`
+    getItemKey: (index) => games[index * columns]?.id ?? `loader-${index}`,
+    directDomUpdates: true
   });
   const virtualRows = virtualizer.getVirtualItems();
 
@@ -125,22 +126,20 @@ function GridBrowser({
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-auto"
-      style={{ contain: 'strict' }}
+      style={{ contain: 'strict', overflowAnchor: 'none' }}
       onScroll={onScroll}
     >
-      <div
-        className="relative w-full"
-        style={{ height: virtualizer.getTotalSize() }}
-      >
+      <div ref={virtualizer.containerRef} className="relative w-full">
         {virtualRows.map((row) => {
           const start = row.index * columns;
           const rowGames = games.slice(start, start + columns);
           return (
             <div
+              ref={virtualizer.measureElement}
               key={row.key}
+              data-index={row.index}
               className="absolute top-0 left-0 grid w-full gap-3 pb-4 md:gap-4"
               style={{
-                transform: `translateY(${row.start}px)`,
                 gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`
               }}
             >
@@ -193,7 +192,8 @@ function ListBrowser({
     getScrollElement: () => parent.current,
     estimateSize: () => 136,
     overscan: 3,
-    getItemKey: (index) => games[index]?.id ?? 'loader'
+    getItemKey: (index) => games[index]?.id ?? 'loader',
+    directDomUpdates: true
   });
   const rows = virtualizer.getVirtualItems();
 
@@ -211,18 +211,16 @@ function ListBrowser({
     <div
       ref={parent}
       className="custom-scrollbar h-full overflow-y-auto overflow-x-hidden"
-      style={{ contain: 'strict' }}
+      style={{ contain: 'strict', overflowAnchor: 'none' }}
       onScroll={onScroll}
     >
-      <div
-        className="relative w-full"
-        style={{ height: virtualizer.getTotalSize() }}
-      >
+      <div ref={virtualizer.containerRef} className="relative w-full">
         {rows.map((row) => (
           <div
+            ref={virtualizer.measureElement}
             key={row.key}
+            data-index={row.index}
             className="absolute top-0 left-0 w-full pb-2"
-            style={{ transform: `translateY(${row.start}px)` }}
           >
             {games[row.index] ? (
               <GameListRow

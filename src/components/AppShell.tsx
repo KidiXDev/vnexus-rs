@@ -1,5 +1,7 @@
 import {
   createContext,
+  startTransition,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -113,11 +115,15 @@ export function AppShell() {
 
   const revealPending = useCallback(async () => {
     await pendingRoute.current.catch(() => null);
-    setDisplayedOutlet(pendingOutlet.current);
+    startTransition(() => setDisplayedOutlet(pendingOutlet.current));
+  }, []);
+
+  useEffect(() => {
+    if (!coveredRef.current) return;
     requestAnimationFrame(() =>
       requestAnimationFrame(() => setCovered(false))
     );
-  }, []);
+  }, [displayedOutlet]);
 
   const coverPage = useCallback(() => {
     if (reducedMotion || coveredRef.current) return Promise.resolve();
@@ -133,13 +139,8 @@ export function AppShell() {
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
     pendingRoute.current = preloadRoute(location.pathname);
-    if (reducedMotion)
-      void pendingRoute.current
-        .catch(() => null)
-        .then(() => setDisplayedOutlet(pendingOutlet.current));
-    else if (coveredRef.current) {
-      void revealPending();
-    } else {
+    if (reducedMotion || coveredRef.current) void revealPending();
+    else {
       coveredRef.current = true;
       setBlocking(true);
       setCovered(true);
@@ -162,7 +163,9 @@ export function AppShell() {
             className="relative min-w-0 flex-1 overflow-auto bg-linear-to-br from-background to-secondary/20 outline-none"
             tabIndex={-1}
           >
-            <div className="h-full">{displayedOutlet}</div>
+            <div className="h-full">
+              <Suspense fallback={null}>{displayedOutlet}</Suspense>
+            </div>
           </main>
           <div
             data-testid="page-transition"

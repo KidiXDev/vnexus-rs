@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { MigrationDialog } from '@/components/MigrationDialog';
@@ -96,10 +96,10 @@ function RoutedApp() {
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<LibraryPage />} />
-          <Route path="add" element={<Suspense fallback={null}><GameEditorPage /></Suspense>} />
-          <Route path="game/:id" element={<Suspense fallback={null}><GameDetailPage /></Suspense>} />
-          <Route path="game/:id/edit" element={<Suspense fallback={null}><GameEditorPage /></Suspense>} />
-          <Route path="settings" element={<Suspense fallback={null}><SettingsPage /></Suspense>} />
+          <Route path="add" element={<GameEditorPage />} />
+          <Route path="game/:id" element={<GameDetailPage />} />
+          <Route path="game/:id/edit" element={<GameEditorPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

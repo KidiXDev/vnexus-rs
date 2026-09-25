@@ -131,7 +131,20 @@ test('keeps first-time lazy routes covered until ready', async ({ page }) => {
   await expect(transition).toHaveCSS('opacity', '1');
   await page.waitForTimeout(400);
   await expect(transition).toHaveCSS('opacity', '1');
+  const pageReadyWhenRevealed = transition.evaluate(
+    (cover) =>
+      new Promise<boolean>((resolve) => {
+        new MutationObserver((_, observer) => {
+          if (!cover.classList.contains('opacity-0')) return;
+          observer.disconnect();
+          resolve(
+            document.querySelector('main h1')?.textContent === 'Settings'
+          );
+        }).observe(cover, { attributeFilter: ['class'] });
+      })
+  );
   release?.();
+  expect(await pageReadyWhenRevealed).toBe(true);
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await expect(transition).toHaveCSS('opacity', '0');
 });
