@@ -5,7 +5,7 @@ use crate::models::{GameDetail, GameInput, GameListQuery, GamePage, LibraryStats
 use crate::validation::{
     MAX_ARGUMENTS, MAX_CUSTOM_TAGS, MAX_DESCRIPTION_BYTES, MAX_PATH_BYTES, MAX_SHORT_TEXT,
     valid_bounded_text, valid_path_text, valid_release_date, valid_string_list, valid_vndb_id,
-    validate_game_id,
+    valid_web_url, validate_game_id,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
@@ -455,6 +455,17 @@ pub fn validate_input(input: &GameInput) -> AppResult<()> {
             "Launch arguments are too large or contain a null byte",
         ));
     }
+    if input
+        .walkthrough_url
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|url| !url.is_empty() && !valid_web_url(url))
+    {
+        return Err(AppError::invalid(
+            "walkthroughUrl",
+            "Walkthrough link must be a valid HTTPS URL",
+        ));
+    }
     if !valid_string_list(&input.custom_tags, MAX_CUSTOM_TAGS) {
         return Err(AppError::invalid(
             "customTags",
@@ -523,6 +534,7 @@ mod tests {
             vndb_id: None,
             discord_disabled: false,
             discord_hide_cover: false,
+            walkthrough_url: None,
         }
     }
 
@@ -533,6 +545,27 @@ mod tests {
         assert!(!valid_vndb_id("v0"));
         assert!(!valid_vndb_id("V12"));
         assert!(!valid_vndb_id("v12x"));
+    }
+
+    #[test]
+    fn custom_walkthrough_links_are_stored_cleared_and_validated() {
+        let db = database();
+        let mut game = input("Guide");
+        game.walkthrough_url = Some(" https://example.com/guide ".into());
+        validate_input(&game).unwrap();
+        let created = db.create_game(&game).unwrap();
+        assert_eq!(
+            db.get_game(&created.id).unwrap().walkthrough_url.as_deref(),
+            Some("https://example.com/guide")
+        );
+        game.walkthrough_url = Some(String::new());
+        validate_input(&game).unwrap();
+        let cleared = db.update_game_with_cover(&created.id, &game, None).unwrap();
+        assert_eq!(cleared.walkthrough_url, None);
+        for rejected in ["http://example.com/guide", "javascript:alert(1)", "guide"] {
+            game.walkthrough_url = Some(rejected.into());
+            assert!(validate_input(&game).is_err(), "{rejected}");
+        }
     }
 
     #[test]

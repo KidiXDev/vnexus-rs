@@ -13,11 +13,6 @@ import { VndbText } from '@/components/VndbText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from '@/components/ui/tooltip';
 import { api, errorMessage } from '@/lib/api';
 import {
   formatBytes,
@@ -48,11 +43,12 @@ export function OverviewTab({
   const walkthrough = useQuery({
     queryKey: queryKeys.walkthrough(game.id, [game.title, game.alternateTitle]),
     queryFn: () => api.findWalkthrough(game.id),
+    enabled: !game.walkthroughUrl,
     staleTime: 12 * 60 * 60_000,
     retry: false
   });
   const links = overview.data?.externalLinks ?? [];
-  const guide = walkthrough.data;
+  const guideUrl = game.walkthroughUrl ?? walkthrough.data?.url;
   const tags = [...new Set([...game.customTags, ...game.remoteTags])];
 
   useEffect(() => {
@@ -171,24 +167,15 @@ export function OverviewTab({
             <CardTitle>External Resources</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {guide && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full justify-start"
-                      onClick={() => void api.openExternalUrl(guide.url)}
-                    />
-                  }
-                >
-                  <BookOpen /> View Walkthrough
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  Seiya Saiga: {guide.title}
-                </TooltipContent>
-              </Tooltip>
+            {guideUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void api.openExternalUrl(guideUrl)}
+              >
+                <BookOpen /> View Walkthrough
+              </Button>
             )}
             {game.vndbId ? (
               <>
@@ -220,8 +207,8 @@ export function OverviewTab({
                 )}
               </>
             ) : (
-              !guide &&
-              !walkthrough.isPending && (
+              !guideUrl &&
+              !walkthrough.isFetching && (
                 <p className="text-sm text-muted-foreground">
                   No external resources available.
                 </p>

@@ -179,6 +179,8 @@ pub struct GameInput {
     pub discord_disabled: bool,
     #[serde(default)]
     pub discord_hide_cover: bool,
+    #[serde(default)]
+    pub walkthrough_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -258,6 +260,8 @@ pub struct GameDetail {
     pub date_added_at: i64,
     pub updated_at: i64,
     pub install_size_bytes: Option<u64>,
+    #[serde(default)]
+    pub walkthrough_url: Option<String>,
     #[serde(default)]
     pub running: bool,
 }

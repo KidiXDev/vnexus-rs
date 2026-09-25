@@ -530,6 +530,7 @@ pub(crate) fn map_legacy_value_bytes(
         date_added_at,
         updated_at,
         install_size_bytes: text(object, "size").and_then(|value| parse_size(&value)),
+        walkthrough_url: None,
         running: false,
     };
     if let Some(name) = legacy_cover_name(value) {

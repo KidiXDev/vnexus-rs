@@ -25,7 +25,8 @@ const emptyGame: GameInput = {
   coverSource: null,
   vndbId: null,
   discordDisabled: false,
-  discordHideCover: false
+  discordHideCover: false,
+  walkthroughUrl: null
 };
 
 function inputFromVndb(current: GameInput, overview: VndbOverview): GameInput {
@@ -71,6 +72,7 @@ export default function GameEditorPage() {
         description: input.description.trim(),
         executablePath: input.executablePath?.trim() || null,
         coverSource: input.coverSource?.trim() || null,
+        walkthroughUrl: input.walkthroughUrl?.trim() || null,
         customTags: input.customTags.map((tag) => tag.trim()).filter(Boolean),
         launchArguments: input.launchArguments
           .map((argument) => argument.trim())

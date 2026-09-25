@@ -38,6 +38,7 @@ fn game(index: u128, title: impl Into<String>) -> GameDetail {
         date_added_at: timestamp,
         updated_at: timestamp,
         install_size_bytes: None,
+        walkthrough_url: None,
         running: false,
     }
 }
@@ -166,6 +167,20 @@ fn paging_inputs_and_inventory_are_bounded() {
         db.list_games(&request).unwrap_err().field.as_deref(),
         Some("cursor")
     );
+}
+
+#[test]
+fn opening_an_older_library_adds_the_walkthrough_column() {
+    let db = database();
+    insert_games(&db, [game(1, "Before walkthroughs")]);
+    db.connect()
+        .unwrap()
+        .execute("ALTER TABLE games DROP COLUMN walkthrough_url", [])
+        .unwrap();
+    let reopened = Database::open(db.path.clone()).unwrap();
+    let kept = reopened.get_game(&Uuid::from_u128(1).to_string()).unwrap();
+    assert_eq!(kept.title, "Before walkthroughs");
+    assert_eq!(kept.walkthrough_url, None);
 }
 
 #[test]

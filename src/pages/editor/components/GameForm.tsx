@@ -268,6 +268,23 @@ export function GameForm({
                 </Button>
               </div>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="game-walkthrough">Walkthrough Link</Label>
+              <Input
+                id="game-walkthrough"
+                inputMode="url"
+                value={value.walkthroughUrl ?? ''}
+                onChange={(event) =>
+                  set('walkthroughUrl', event.target.value || null)
+                }
+                placeholder="Automatic (Seiya Saiga)"
+                className="bg-background/50 text-sm focus-visible:ring-primary/50"
+              />
+              <p className="text-xs text-muted-foreground">
+                Paste an HTTPS link to use your own walkthrough, or leave empty
+                to find one on Seiya Saiga automatically.
+              </p>
+            </div>
             <div className="space-y-6 pt-2">
               <TokenInput
                 label="Launch Arguments"

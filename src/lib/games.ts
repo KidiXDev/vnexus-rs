@@ -18,6 +18,7 @@ export function gameInputFromDetail(
     vndbId: game.vndbId,
     discordDisabled: game.discordDisabled,
     discordHideCover: game.discordHideCover,
+    walkthroughUrl: game.walkthroughUrl,
     ...changes
   };
 }

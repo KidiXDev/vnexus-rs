@@ -107,6 +107,7 @@ impl Database {
             date_added_at: now,
             updated_at: now,
             install_size_bytes: None,
+            walkthrough_url: clean_optional(input.walkthrough_url.as_deref()),
             running: false,
         };
         self.insert_detail(&self.connect()?, &game)?;
@@ -131,7 +132,8 @@ impl Database {
              cover_provenance=CASE WHEN ?14 THEN ?16 ELSE cover_provenance END,
              cover_original=CASE WHEN ?14 THEN ?17 ELSE cover_original END,
              cover_320=CASE WHEN ?14 THEN ?18 ELSE cover_320 END,
-             cover_640=CASE WHEN ?14 THEN ?19 ELSE cover_640 END,updated_at=?20 WHERE id=?21",
+             cover_640=CASE WHEN ?14 THEN ?19 ELSE cover_640 END,updated_at=?20,
+             walkthrough_url=?22 WHERE id=?21",
             params![
                 input.vndb_id,
                 input.title.trim(),
@@ -154,6 +156,7 @@ impl Database {
                 cover.and_then(|cover| cover.cover_640.as_deref()),
                 OffsetDateTime::now_utc().unix_timestamp(),
                 id,
+                clean_optional(input.walkthrough_url.as_deref()),
             ],
         )?;
         if changed == 0 {
@@ -533,13 +536,14 @@ impl Database {
 
     fn insert_detail(&self, connection: &Connection, game: &GameDetail) -> AppResult<()> {
         connection.execute(&format!(
-            "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27)"
+            "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)"
         ), params![game.id,game.vndb_id,game.title,game.alternate_title,game.developer,game.description,
             game.release_date,game.executable_path,json(&game.launch_arguments)?,game.launch_in_japanese,
             json(&game.custom_tags)?,json(&game.remote_tags)?,json(&game.platforms)?,game.rating,
             game.cover_source,game.cover_provenance,game.cover_original,game.cover_320,game.cover_640,game.favorite,
             game.discord_disabled,game.discord_hide_cover,to_i64(game.playtime_seconds)?,game.last_played_at,
-            game.date_added_at,game.updated_at,game.install_size_bytes.map(to_i64).transpose()?])?;
+            game.date_added_at,game.updated_at,game.install_size_bytes.map(to_i64).transpose()?,
+            game.walkthrough_url])?;
         Ok(())
     }
 
@@ -597,7 +601,7 @@ impl Database {
     }
 }
 
-const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes";
+const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url";
 const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags";
 
 fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
@@ -629,6 +633,7 @@ fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
         date_added_at: row.get(24)?,
         updated_at: row.get(25)?,
         install_size_bytes: row.get::<_, Option<i64>>(26)?.map(|v| v as u64),
+        walkthrough_url: row.get(27)?,
         running: false,
     })
 }

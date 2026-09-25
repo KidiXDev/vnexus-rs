@@ -55,6 +55,7 @@ export interface GameInput {
   vndbId: string | null;
   discordDisabled: boolean;
   discordHideCover: boolean;
+  walkthroughUrl: string | null;
 }
 
 export interface GameListQuery {
@@ -116,6 +117,7 @@ export interface GameDetail {
   dateAddedAt: number;
   updatedAt: number;
   installSizeBytes: number | null;
+  walkthroughUrl: string | null;
   running: boolean;
 }
 

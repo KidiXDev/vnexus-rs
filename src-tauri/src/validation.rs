@@ -11,6 +11,7 @@ pub const MAX_CUSTOM_TAGS: usize = 100;
 pub const MAX_REMOTE_TAGS: usize = 500;
 pub const MAX_PLATFORMS: usize = 100;
 pub const MAX_LIST_ITEM_CHARS: usize = 100;
+pub const MAX_URL_BYTES: usize = 2_048;
 
 pub fn valid_vndb_id(id: &str) -> bool {
     let Some(number) = id.strip_prefix('v') else {
@@ -54,6 +55,12 @@ fn valid_persisted_date(value: &str) -> bool {
 pub fn valid_bounded_text(value: &str, max_chars: usize, allow_empty: bool) -> bool {
     let value = value.trim();
     (allow_empty || !value.is_empty()) && value.chars().count() <= max_chars
+}
+
+pub fn valid_web_url(value: &str) -> bool {
+    value.len() <= MAX_URL_BYTES
+        && reqwest::Url::parse(value)
+            .is_ok_and(|url| url.scheme() == "https" && url.host_str().is_some())
 }
 
 pub fn valid_path_text(value: &str) -> bool {
@@ -103,6 +110,7 @@ pub fn valid_game_detail(game: &GameDetail) -> bool {
             .as_deref()
             .is_none_or(valid_persisted_date)
         && game.vndb_id.as_deref().is_none_or(valid_vndb_id)
+        && game.walkthrough_url.as_deref().is_none_or(valid_web_url)
         && game
             .rating
             .is_none_or(|rating| rating.is_finite() && (0.0..=10.0).contains(&rating))

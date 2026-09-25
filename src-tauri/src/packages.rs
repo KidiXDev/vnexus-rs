@@ -718,6 +718,7 @@ mod tests {
             vndb_id: None,
             discord_disabled: false,
             discord_hide_cover: false,
+            walkthrough_url: None,
         })
         .unwrap()
     }

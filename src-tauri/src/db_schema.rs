@@ -35,7 +35,8 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             last_played_at INTEGER,
             date_added_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,
-            install_size_bytes INTEGER CHECK(install_size_bytes IS NULL OR install_size_bytes >= 0)
+            install_size_bytes INTEGER CHECK(install_size_bytes IS NULL OR install_size_bytes >= 0),
+            walkthrough_url TEXT
         );
         CREATE INDEX IF NOT EXISTS games_vndb_id ON games(vndb_id);
         CREATE INDEX IF NOT EXISTS games_title ON games(title COLLATE NOCASE, id);
@@ -79,17 +80,12 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             DELETE FROM games_fts WHERE rowid=old.rowid;
         END;",
     )?;
-    let has_provenance = connection
-        .query_row(
-            "SELECT 1 FROM pragma_table_info('games') WHERE name='cover_provenance'",
-            [],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some();
-    if !has_provenance {
-        connection.execute("ALTER TABLE games ADD COLUMN cover_provenance TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb'))", [])?;
-    }
+    add_missing_column(
+        connection,
+        "cover_provenance",
+        "TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb'))",
+    )?;
+    add_missing_column(connection, "walkthrough_url", "TEXT")?;
     if previous_version < SCHEMA_VERSION {
         connection.execute_batch(
             "BEGIN IMMEDIATE;
@@ -119,5 +115,23 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
         )?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    Ok(())
+}
+
+fn add_missing_column(connection: &Connection, name: &str, definition: &str) -> AppResult<()> {
+    let exists = connection
+        .query_row(
+            "SELECT 1 FROM pragma_table_info('games') WHERE name=?1",
+            [name],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    if !exists {
+        connection.execute(
+            &format!("ALTER TABLE games ADD COLUMN {name} {definition}"),
+            [],
+        )?;
+    }
     Ok(())
 }
