@@ -99,6 +99,13 @@ export default function GameEditorPage() {
     },
     onError: (error) => toast.error(errorMessage(error))
   });
+  const link = useMutation({
+    mutationFn: (vndbId: string) =>
+      withMinimumDuration(api.getVndbOverview(vndbId)),
+    onSuccess: (overview) =>
+      setInput((current) => inputFromVndb(current, overview)),
+    onError: (error) => toast.error(errorMessage(error))
+  });
 
   if (editMode && game.isPending) return <LoadingState label="Loading game…" />;
   if (editMode && game.isError)
@@ -123,7 +130,8 @@ export default function GameEditorPage() {
         preview320={game.data?.cover320 ?? null}
         preview640={game.data?.cover640 ?? null}
         linked={Boolean(input.vndbId)}
-        busy={save.isPending || refresh.isPending}
+        saving={save.isPending}
+        fetchingVndb={refresh.isPending || link.isPending}
         editMode={editMode}
         onChange={setInput}
         onVndb={() => searchModal.show()}
@@ -137,9 +145,7 @@ export default function GameEditorPage() {
       />
       <VndbSearchDialog
         {...searchModal.dialogProps}
-        onSelect={(overview) =>
-          setInput((current) => inputFromVndb(current, overview))
-        }
+        onSelect={(item) => link.mutate(item.vndbId)}
       />
     </Page>
   );

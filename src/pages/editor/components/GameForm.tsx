@@ -7,6 +7,7 @@ import {
   SearchIcon,
   Upload
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { CoverImage } from '@/components/CoverImage';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +19,8 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -26,16 +29,42 @@ import {
   TooltipTrigger
 } from '@/components/ui/tooltip';
 import { dialogs } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import type { GameInput } from '@/types/models';
 import { DatePicker } from './DatePicker';
 import { TokenInput } from './TokenInput';
+
+function VndbField({
+  loading,
+  className,
+  children
+}: {
+  loading: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative" aria-busy={loading || undefined}>
+      {children}
+      {loading && (
+        <Skeleton
+          className={cn(
+            'animate-in fade-in absolute inset-0 duration-200',
+            className
+          )}
+        />
+      )}
+    </div>
+  );
+}
 
 export function GameForm({
   value,
   preview320,
   preview640,
   linked,
-  busy,
+  saving,
+  fetchingVndb,
   editMode,
   onChange,
   onVndb,
@@ -47,7 +76,8 @@ export function GameForm({
   preview320: string | null;
   preview640: string | null;
   linked: boolean;
-  busy: boolean;
+  saving: boolean;
+  fetchingVndb: boolean;
   editMode: boolean;
   onChange: (value: GameInput) => void;
   onVndb: () => void;
@@ -55,6 +85,8 @@ export function GameForm({
   onSubmit: () => void;
   onCancel: () => void;
 }) {
+  const busy = saving || fetchingVndb;
+  const vndbLocked = linked || fetchingVndb;
   const set = <K extends keyof GameInput>(key: K, next: GameInput[K]) =>
     onChange({ ...value, [key]: next });
   const chooseExecutable = async () => {
@@ -90,8 +122,15 @@ export function GameForm({
                 <CardTitle className="text-2xl font-semibold">
                   Game Information
                 </CardTitle>
-                <CardDescription className="mt-1 text-sm">
-                  Enter the details of your visual novel
+                <CardDescription className="mt-1 flex items-center gap-2 text-sm">
+                  {fetchingVndb ? (
+                    <>
+                      <Spinner className="size-3.5 text-primary" />
+                      Fetching metadata from VNDB…
+                    </>
+                  ) : (
+                    'Enter the details of your visual novel'
+                  )}
                 </CardDescription>
               </div>
               <Tooltip>
@@ -112,7 +151,13 @@ export function GameForm({
                     />
                   }
                 >
-                  {editMode && linked ? <RefreshCcw /> : <SearchIcon />}
+                  {fetchingVndb ? (
+                    <Spinner />
+                  ) : editMode && linked ? (
+                    <RefreshCcw />
+                  ) : (
+                    <SearchIcon />
+                  )}
                 </TooltipTrigger>
                 <TooltipContent>
                   {editMode && linked
@@ -128,30 +173,34 @@ export function GameForm({
                 <Label htmlFor="game-title">
                   Title <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="game-title"
-                  required
-                  maxLength={300}
-                  disabled={linked}
-                  value={value.title}
-                  onChange={(event) => set('title', event.target.value)}
-                  placeholder="Visual Novel Title"
-                  className="bg-background/50 focus-visible:ring-primary/50"
-                />
+                <VndbField loading={fetchingVndb}>
+                  <Input
+                    id="game-title"
+                    required
+                    maxLength={300}
+                    disabled={vndbLocked}
+                    value={value.title}
+                    onChange={(event) => set('title', event.target.value)}
+                    placeholder="Visual Novel Title"
+                    className="bg-background/50 focus-visible:ring-primary/50"
+                  />
+                </VndbField>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="game-alt-title">Japanese Title</Label>
-                <Input
-                  id="game-alt-title"
-                  maxLength={300}
-                  disabled={linked}
-                  value={value.alternateTitle ?? ''}
-                  onChange={(event) =>
-                    set('alternateTitle', event.target.value || null)
-                  }
-                  placeholder="e.g. 日本語のタイトル"
-                  className="bg-background/50 focus-visible:ring-primary/50"
-                />
+                <VndbField loading={fetchingVndb}>
+                  <Input
+                    id="game-alt-title"
+                    maxLength={300}
+                    disabled={vndbLocked}
+                    value={value.alternateTitle ?? ''}
+                    onChange={(event) =>
+                      set('alternateTitle', event.target.value || null)
+                    }
+                    placeholder="e.g. 日本語のタイトル"
+                    className="bg-background/50 focus-visible:ring-primary/50"
+                  />
+                </VndbField>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -159,36 +208,42 @@ export function GameForm({
                 <Label htmlFor="game-developer">
                   Developer <span className="text-destructive">*</span>
                 </Label>
-                <Input
-                  id="game-developer"
-                  required
-                  maxLength={200}
-                  disabled={linked}
-                  value={value.developer}
-                  onChange={(event) => set('developer', event.target.value)}
-                  placeholder="Studio or Developer name"
-                  className="bg-background/50 focus-visible:ring-primary/50"
-                />
+                <VndbField loading={fetchingVndb}>
+                  <Input
+                    id="game-developer"
+                    required
+                    maxLength={200}
+                    disabled={vndbLocked}
+                    value={value.developer}
+                    onChange={(event) => set('developer', event.target.value)}
+                    placeholder="Studio or Developer name"
+                    className="bg-background/50 focus-visible:ring-primary/50"
+                  />
+                </VndbField>
               </div>
               <div className="space-y-2">
                 <Label>Release Date</Label>
-                <DatePicker
-                  value={value.releaseDate}
-                  onChange={(date) => set('releaseDate', date)}
-                  disabled={linked}
-                />
+                <VndbField loading={fetchingVndb}>
+                  <DatePicker
+                    value={value.releaseDate}
+                    onChange={(date) => set('releaseDate', date)}
+                    disabled={vndbLocked}
+                  />
+                </VndbField>
               </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="game-description">Description</Label>
-              <Textarea
-                id="game-description"
-                value={value.description}
-                onChange={(event) => set('description', event.target.value)}
-                placeholder="Synopsis or game description..."
-                className="min-h-30 resize-y bg-background/50 focus-visible:ring-primary/50"
-                disabled={linked}
-              />
+              <VndbField loading={fetchingVndb}>
+                <Textarea
+                  id="game-description"
+                  value={value.description}
+                  onChange={(event) => set('description', event.target.value)}
+                  placeholder="Synopsis or game description..."
+                  className="min-h-30 resize-y bg-background/50 focus-visible:ring-primary/50"
+                  disabled={vndbLocked}
+                />
+              </VndbField>
             </div>
             <div className="space-y-2">
               <Label htmlFor="game-executable">Executable Path</Label>
@@ -237,7 +292,7 @@ export function GameForm({
                   busy || !value.title.trim() || !value.developer.trim()
                 }
               >
-                <PendingLabel pending={busy}>
+                <PendingLabel pending={saving}>
                   {editMode ? 'Update Game' : 'Save Game'}
                 </PendingLabel>
               </Button>
@@ -263,42 +318,45 @@ export function GameForm({
             <CardDescription>Main artwork for the game</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <button
-              type="button"
-              onClick={() => void chooseCover()}
-              className="group relative flex aspect-2/3 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border/50 bg-muted/30 shadow-inner transition-all hover:border-primary/50 hover:bg-muted/50"
-            >
-              {selectedCover ? (
-                <>
-                  <CoverImage
-                    title={value.title || 'Game'}
-                    cover320={selectedCover}
-                    cover640={selectedCover640}
-                    eager
-                    displayWidth={380}
-                    className="h-full w-full object-cover transition-transform duration-700"
-                  />
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 backdrop-blur-sm transition-opacity duration-300 group-hover:opacity-100">
-                    <span className="flex flex-col items-center text-sm font-medium text-white">
-                      <Upload className="mb-2 size-8" />
-                      Change Cover
+            <VndbField loading={fetchingVndb} className="rounded-xl">
+              <button
+                type="button"
+                disabled={fetchingVndb}
+                onClick={() => void chooseCover()}
+                className="group relative flex aspect-2/3 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border/50 bg-muted/30 shadow-inner transition-all hover:border-primary/50 hover:bg-muted/50"
+              >
+                {selectedCover ? (
+                  <>
+                    <CoverImage
+                      title={value.title || 'Game'}
+                      cover320={selectedCover}
+                      cover640={selectedCover640}
+                      eager
+                      displayWidth={380}
+                      className="h-full w-full object-cover transition-transform duration-700"
+                    />
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 backdrop-blur-sm transition-opacity duration-300 group-hover:opacity-100">
+                      <span className="flex flex-col items-center text-sm font-medium text-white">
+                        <Upload className="mb-2 size-8" />
+                        Change Cover
+                      </span>
                     </span>
+                  </>
+                ) : (
+                  <span className="p-6 text-center text-muted-foreground transition-colors group-hover:text-foreground">
+                    <span className="mb-4 inline-flex rounded-full border border-border/20 bg-background/80 p-4 shadow-sm">
+                      <Upload className="size-6 text-primary" />
+                    </span>
+                    <strong className="block text-sm font-medium">
+                      Upload Cover Art
+                    </strong>
+                    <small className="mt-1 block opacity-70">
+                      Recommended: 2:3 ratio
+                    </small>
                   </span>
-                </>
-              ) : (
-                <span className="p-6 text-center text-muted-foreground transition-colors group-hover:text-foreground">
-                  <span className="mb-4 inline-flex rounded-full border border-border/20 bg-background/80 p-4 shadow-sm">
-                    <Upload className="size-6 text-primary" />
-                  </span>
-                  <strong className="block text-sm font-medium">
-                    Upload Cover Art
-                  </strong>
-                  <small className="mt-1 block opacity-70">
-                    Recommended: 2:3 ratio
-                  </small>
-                </span>
-              )}
-            </button>
+                )}
+              </button>
+            </VndbField>
             <div className="space-y-2">
               <Label
                 htmlFor="cover-source"

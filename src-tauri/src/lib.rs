@@ -17,6 +17,7 @@ mod shell;
 mod transfers;
 mod validation;
 mod vndb;
+mod walkthrough;
 
 use assets::AssetStore;
 use commands::AppState;
@@ -38,6 +39,7 @@ use tauri::{
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use transfers::Transfers;
 use vndb::VndbClient;
+use walkthrough::WalkthroughFinder;
 
 #[derive(Default)]
 struct LifecycleState {
@@ -75,6 +77,7 @@ pub fn run() {
             commands::list_running_games,
             commands::vndb_search,
             commands::vndb_get_overview,
+            commands::find_walkthrough,
             commands::vndb_get_screenshots,
             commands::vndb_get_characters,
             commands::refresh_game_from_vndb,
@@ -108,6 +111,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .timeout(Duration::from_secs(30))
         .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
         .build()?;
+    let walkthrough_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
+        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .build()?;
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
     let loaded = config_store.load()?;
@@ -127,6 +135,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             local_data.join("locale-emulator"),
         ),
         discord: DiscordService::new(),
+        walkthroughs: WalkthroughFinder::new(
+            walkthrough_client,
+            local_data.join("walkthroughs.json"),
+        ),
     };
     app.manage(state);
     app.manage(LifecycleState::default());

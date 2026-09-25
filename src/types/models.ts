@@ -148,6 +148,11 @@ export interface VndbExternalLink {
   url: string;
 }
 
+export interface Walkthrough {
+  title: string;
+  url: string;
+}
+
 export interface VndbOverview {
   vndbId: string;
   title: string;

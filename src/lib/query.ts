@@ -30,6 +30,8 @@ export const queryKeys = {
   game: (id: string) => ['game', id] as const,
   running: ['running-games'] as const,
   vndbOverview: (id: string) => ['vndb', 'overview', id] as const,
+  walkthrough: (id: string, titles: (string | null)[]) =>
+    ['walkthrough', id, ...titles] as const,
   vndbScreenshots: (id: string) => ['vndb', 'screenshots', id] as const,
   vndbCharacters: (id: string) => ['vndb', 'characters', id] as const
 };

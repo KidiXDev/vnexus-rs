@@ -121,7 +121,7 @@ export function AppShell() {
             aria-hidden="true"
           />
         </div>
-        <Toaster position="bottom-right" offset={{ right: 16, bottom: 48 }} />
+        <Toaster position="top-right" offset={{ top: 48, right: 16 }} />
         {showFpsCounter && <FpsCounter />}
       </div>
     </PageTransitionContext.Provider>

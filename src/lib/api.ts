@@ -19,7 +19,8 @@ import type {
   VndbCharacter,
   VndbOverview,
   VndbScreenshot,
-  VndbSearchItem
+  VndbSearchItem,
+  Walkthrough
 } from '@/types/models';
 
 export class BackendError extends Error implements AppError {
@@ -79,6 +80,8 @@ export const api = {
     call<VndbSearchItem[]>('vndb_search', { query }),
   getVndbOverview: (vndbId: string, refresh = false) =>
     call<VndbOverview>('vndb_get_overview', { vndbId, refresh }),
+  findWalkthrough: (gameId: string) =>
+    call<Walkthrough | null>('find_walkthrough', { gameId }),
   getVndbScreenshots: (vndbId: string, refresh = false) =>
     call<VndbScreenshot[]>('vndb_get_screenshots', { vndbId, refresh }),
   getVndbCharacters: (vndbId: string, refresh = false) =>

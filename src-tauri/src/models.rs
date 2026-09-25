@@ -299,6 +299,13 @@ pub struct VndbExternalLink {
     pub url: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Walkthrough {
+    pub title: String,
+    pub url: String,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VndbOverview {

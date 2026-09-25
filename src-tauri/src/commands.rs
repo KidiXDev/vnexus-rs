@@ -6,12 +6,13 @@ use crate::{
     models::{
         AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
         LegacyMigrationPreview, RunningGame, VndbCharacter, VndbOverview, VndbScreenshot,
-        VndbSearchItem,
+        VndbSearchItem, Walkthrough,
     },
     session::SessionManager,
     transfers::Transfers,
     validation::valid_vndb_id,
     vndb::VndbClient,
+    walkthrough::WalkthroughFinder,
 };
 use std::{path::PathBuf, sync::RwLock};
 use tauri::{AppHandle, Manager, State};
@@ -28,6 +29,7 @@ pub struct AppState {
     pub(crate) vndb: VndbClient,
     pub(crate) sessions: SessionManager,
     pub(crate) discord: DiscordService,
+    pub(crate) walkthroughs: WalkthroughFinder,
 }
 
 pub async fn background<T, F>(task: F) -> AppResult<T>
@@ -341,6 +343,20 @@ pub async fn vndb_get_overview(
         .cache_vndb(vndb_id, "overview", value.clone())
         .await?;
     Ok(value)
+}
+
+#[tauri::command]
+pub async fn find_walkthrough(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> AppResult<Option<Walkthrough>> {
+    let library = state.library.clone();
+    let game = background(move || library.get(&game_id)).await?;
+    let titles: Vec<&str> = [game.alternate_title.as_deref(), Some(game.title.as_str())]
+        .into_iter()
+        .flatten()
+        .collect();
+    state.walkthroughs.find(&titles).await
 }
 
 #[tauri::command]

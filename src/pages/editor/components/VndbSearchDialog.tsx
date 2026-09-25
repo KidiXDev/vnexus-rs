@@ -1,4 +1,3 @@
-import { withMinimumDuration } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Database, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -17,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { remoteImage } from '@/lib/covers';
 import { useModal } from '@/hooks/use-modal';
-import type { VndbOverview, VndbSearchItem } from '@/types/models';
+import type { VndbSearchItem } from '@/types/models';
 
 export function VndbSearchDialog({
   open,
@@ -28,13 +27,11 @@ export function VndbSearchDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpenChangeComplete: (open: boolean) => void;
-  onSelect: (overview: VndbOverview) => void;
+  onSelect: (item: VndbSearchItem) => void;
 }) {
   const [search, setSearch] = useState('');
   const [submitted, setSubmitted] = useState('');
   const pending = useModal<VndbSearchItem>();
-  const [selecting, setSelecting] = useState(false);
-  const [selectError, setSelectError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['vndb', 'search', submitted],
     queryFn: () => api.searchVndb(submitted),
@@ -46,23 +43,11 @@ export function VndbSearchDialog({
     if (clean.length >= 2) setSubmitted(clean);
   };
 
-  async function confirmSelection() {
+  function confirmSelection() {
     if (!pending.data) return;
-    setSelecting(true);
-    setSelectError(null);
-    try {
-      onSelect(
-        await withMinimumDuration(api.getVndbOverview(pending.data.vndbId))
-      );
-      pending.close();
-      onOpenChange(false);
-    } catch (error) {
-      setSelectError(errorMessage(error));
-      pending.close();
-      onOpenChange(true);
-    } finally {
-      setSelecting(false);
-    }
+    onSelect(pending.data);
+    pending.close();
+    onOpenChange(false);
   }
 
   return (
@@ -102,9 +87,6 @@ export function VndbSearchDialog({
                 Showing {query.data.length} result
                 {query.data.length === 1 ? '' : 's'}
               </p>
-            )}
-            {selectError && (
-              <p className="text-sm text-destructive">{selectError}</p>
             )}
             <ScrollArea className="h-96 pr-6">
               {query.isFetching && (
@@ -207,8 +189,7 @@ export function VndbSearchDialog({
         title="Link to VNDB?"
         description="Selecting this visual novel will overwrite the current game data and lock it to VNDB. This action cannot be undone. Do you want to continue?"
         confirmLabel="Yes"
-        busy={selecting}
-        onConfirm={() => void confirmSelection()}
+        onConfirm={confirmSelection}
         onClose={() => {
           pending.close();
           onOpenChange(true);
