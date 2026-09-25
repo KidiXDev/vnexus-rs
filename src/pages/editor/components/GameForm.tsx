@@ -1,3 +1,4 @@
+import { PendingLabel } from '@/components/PendingLabel';
 import {
   Folder,
   LockIcon,
@@ -236,7 +237,9 @@ export function GameForm({
                   busy || !value.title.trim() || !value.developer.trim()
                 }
               >
-                {busy ? 'Saving…' : editMode ? 'Update Game' : 'Save Game'}
+                <PendingLabel pending={busy}>
+                  {editMode ? 'Update Game' : 'Save Game'}
+                </PendingLabel>
               </Button>
               <Button
                 type="button"

@@ -7,6 +7,16 @@ export function formatPlaytime(totalSeconds: number): string {
   return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
 }
 
+export function formatSessionDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = String(Math.floor((seconds % 3600) / 60));
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours
+    ? `${hours}:${minutes.padStart(2, '0')}:${rest}`
+    : `${minutes}:${rest}`;
+}
+
 export function formatDate(timestamp: number | null): string {
   if (!timestamp) return 'Never';
   const milliseconds =

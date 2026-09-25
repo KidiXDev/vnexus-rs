@@ -1,9 +1,11 @@
 import { Modal } from '@/components/Modal';
+import { PendingLabel } from '@/components/PendingLabel';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { api, errorMessage } from '@/lib/api';
 import { refreshGameQueries } from '@/lib/query';
+import { withMinimumDuration } from '@/lib/utils';
 import { useModal } from '@/hooks/use-modal';
 import type { LegacyMigrationPreview, TransferProgress } from '@/types/models';
 import { HardDriveDownload } from 'lucide-react';
@@ -29,7 +31,9 @@ export function MigrationDialog({
   async function migrate(sourceDir?: string) {
     setBusy(true);
     try {
-      const report = await api.migrateLegacyLibrary(sourceDir, setProgress);
+      const report = await withMinimumDuration(
+        api.migrateLegacyLibrary(sourceDir, setProgress)
+      );
       await refreshGameQueries();
       toast.success(
         `Migrated ${report.imported} game${report.imported === 1 ? '' : 's'}.`
@@ -109,7 +113,7 @@ export function MigrationDialog({
           Later
         </Button>
         <Button onClick={() => void migrate()} disabled={busy}>
-          {busy ? 'Migrating…' : 'Migrate now'}
+          <PendingLabel pending={busy}>Migrate now</PendingLabel>
         </Button>
       </div>
     </Modal>

@@ -1,3 +1,4 @@
+import { PendingLabel } from '@/components/PendingLabel';
 import { AlertTriangle, PackageOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -175,7 +176,7 @@ export function PackageImportDialog({
             Cancel
           </Button>
           <Button onClick={() => onImport(policy)} disabled={busy || !preview}>
-            {busy ? 'Importing...' : 'Import Package'}
+            <PendingLabel pending={busy}>Import Package</PendingLabel>
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { withMinimumDuration } from '@/lib/utils';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
@@ -75,7 +76,9 @@ export default function GameEditorPage() {
           .map((argument) => argument.trim())
           .filter(Boolean)
       };
-      return id ? api.updateGame(id, clean) : api.createGame(clean);
+      return withMinimumDuration(
+        id ? api.updateGame(id, clean) : api.createGame(clean)
+      );
     },
     onSuccess: async (saved) => {
       queryClient.setQueryData(queryKeys.game(saved.id), saved);
@@ -86,7 +89,8 @@ export default function GameEditorPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
   const refresh = useMutation({
-    mutationFn: () => api.refreshGameFromVndb(id as string),
+    mutationFn: () =>
+      withMinimumDuration(api.refreshGameFromVndb(id as string)),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.game(updated.id), updated);
       void queryClient.invalidateQueries({ queryKey: ['vndb'] });

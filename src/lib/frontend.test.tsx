@@ -1,14 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { VndbText } from '@/components/VndbText';
 import { plainVndbText } from '@/components/VndbText';
-import { formatBytes, formatPlaytime, formatReleaseDate } from '@/lib/format';
+import {
+  formatBytes,
+  formatPlaytime,
+  formatReleaseDate,
+  formatSessionDuration
+} from '@/lib/format';
 import {
   applyGameSessionEvent,
   queryClient,
   queryKeys,
   reconcileRunningGames
 } from '@/lib/query';
+import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 import type { BootstrapData, GameListItem, GamePage } from '@/types/models';
 import type { InfiniteData } from '@tanstack/react-query';
@@ -38,6 +44,9 @@ describe('frontend trust-boundary helpers', () => {
     expect(formatReleaseDate('2009-10-15')).toBe('15 Oct, 2009');
     expect(formatReleaseDate('2026-04')).toBe('Apr, 2026');
     expect(formatReleaseDate('2026')).toBe('2026');
+    expect(formatSessionDuration(-5)).toBe('0:00');
+    expect(formatSessionDuration(65)).toBe('1:05');
+    expect(formatSessionDuration(3_661)).toBe('1:01:01');
   });
 
   it('renders supported VNDB markup without activating unsafe links', () => {
@@ -143,5 +152,22 @@ describe('frontend trust-boundary helpers', () => {
       queryClient.getQueryData<InfiniteData<GamePage>>(libraryKey)?.pages[0]
         .items[0].running
     ).toBe(false);
+  });
+});
+
+describe('withMinimumDuration', () => {
+  it('holds both results and failures until the minimum elapses', async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    const done = withMinimumDuration(Promise.reject(new Error('boom')), 500)
+      .catch((error: Error) => error.message)
+      .finally(() => {
+        settled = true;
+      });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await done).toBe('boom');
+    vi.useRealTimers();
   });
 });

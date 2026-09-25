@@ -6,22 +6,22 @@ import {
   FolderOpen,
   Heart,
   Languages,
-  Loader2,
   MoreVertical,
   Play,
   Settings,
-  Square,
   Star,
   Trash2
 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { CoverImage } from '@/components/CoverImage';
+import { PendingLabel } from '@/components/PendingLabel';
 import { RemoteImage } from '@/components/RemoteImage';
 import { ConfirmDialog } from '@/components/Modal';
 import { ErrorState } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -36,6 +36,7 @@ import { api, dialogs, errorMessage } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
 import { formatReleaseDate } from '@/lib/format';
 import { gameInputFromDetail } from '@/lib/games';
+import { withMinimumDuration } from '@/lib/utils';
 import {
   queryClient,
   queryKeys,
@@ -47,6 +48,7 @@ import { useModal } from '@/hooks/use-modal';
 import type { BootstrapData, GameInput } from '@/types/models';
 import { CharactersTab } from './components/CharactersTab';
 import { OverviewTab } from './components/OverviewTab';
+import { PlayingControls } from './components/PlayingControls';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
 
 type DetailTab = 'overview' | 'screenshots' | 'characters';
@@ -100,15 +102,7 @@ export default function GameDetailPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
   const launch = useMutation({
-    mutationFn: async () => {
-      const [started] = await Promise.all([
-        api.launchGame(id),
-        new Promise((resolve) => {
-          window.setTimeout(resolve, MIN_LAUNCHING_MS);
-        })
-      ]);
-      return started;
-    },
+    mutationFn: () => withMinimumDuration(api.launchGame(id), MIN_LAUNCHING_MS),
     onSuccess: (started) => {
       const others = Object.values(useUiStore.getState().running).filter(
         (item) => item.gameId !== id
@@ -119,7 +113,7 @@ export default function GameDetailPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
   const stop = useMutation({
-    mutationFn: () => api.stopGame(id),
+    mutationFn: () => withMinimumDuration(api.stopGame(id)),
     onSuccess: async () => {
       confirmModal.close();
       reconcileRunningGames(await api.listRunningGames());
@@ -127,7 +121,7 @@ export default function GameDetailPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
   const remove = useMutation({
-    mutationFn: () => api.deleteGame(id),
+    mutationFn: () => withMinimumDuration(api.deleteGame(id)),
     onSuccess: async () => {
       await refreshGameQueries();
       toast.success(`${game.data?.title ?? 'Game'} was removed.`);
@@ -159,7 +153,8 @@ export default function GameDetailPage() {
     );
 
   const data = game.data;
-  const isRunning = Boolean(running[id]);
+  const session = running[id];
+  const isRunning = Boolean(session);
   const hero = coverSources(data.cover320, data.cover640).large;
   const tags = [...data.customTags, ...data.remoteTags];
   const navStyle = scrolled
@@ -333,45 +328,31 @@ export default function GameDetailPage() {
                 )}
               </div>
               <div className="flex flex-wrap gap-3">
-                {launch.isPending ? (
-                  <Button size="lg" disabled className="shadow-lg">
-                    <Loader2 className="animate-spin" /> Launching…
-                  </Button>
-                ) : isRunning ? (
-                  <>
-                    <Button
-                      size="lg"
-                      className="bg-green-600 text-white shadow-lg hover:bg-green-600/90"
-                      disabled
-                    >
-                      <i className="size-2 animate-pulse rounded-full bg-green-300" />{' '}
-                      Playing
-                    </Button>
-                    <Button
-                      size="lg"
-                      variant="destructive"
-                      className="shadow-lg"
-                      disabled={stop.isPending}
-                      onClick={() => confirmModal.show('stop')}
-                    >
-                      <Square /> {stop.isPending ? 'Stopping…' : 'Stop'}
-                    </Button>
-                  </>
+                {session ? (
+                  <PlayingControls
+                    startedAt={session.startedAt}
+                    stopping={stop.isPending}
+                    onStop={() => confirmModal.show('stop')}
+                  />
                 ) : data.executablePath ? (
-                  <div className="flex overflow-hidden rounded-md shadow-lg">
+                  <ButtonGroup className="rounded-md shadow-lg">
                     <Button
                       size="lg"
-                      className="rounded-r-none border-r border-primary-foreground/20 shadow-none"
+                      className="border-r-primary-foreground/20 bg-clip-border"
+                      disabled={launch.isPending}
                       onClick={() => launch.mutate()}
                     >
-                      <Play /> Play Game
+                      <PendingLabel pending={launch.isPending}>
+                        <Play /> Play Game
+                      </PendingLabel>
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
                           <Button
                             size="lg"
-                            className="rounded-l-none px-2 shadow-none"
+                            className="bg-clip-border px-2"
+                            disabled={launch.isPending}
                             aria-label="Launch options"
                           />
                         }
@@ -396,7 +377,7 @@ export default function GameDetailPage() {
                         </DropdownMenuCheckboxItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </div>
+                  </ButtonGroup>
                 ) : (
                   <Button
                     size="lg"

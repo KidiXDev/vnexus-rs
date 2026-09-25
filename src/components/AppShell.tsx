@@ -186,11 +186,7 @@ export function AppShell() {
             }}
           />
         </div>
-        <Toaster
-          position="bottom-right"
-          offset={{ right: 16, bottom: 48 }}
-          closeButton
-        />
+        <Toaster position="bottom-right" offset={{ right: 16, bottom: 48 }} />
         <FpsCounter />
       </div>
     </PageTransitionContext.Provider>

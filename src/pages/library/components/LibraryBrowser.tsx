@@ -1,3 +1,4 @@
+import { withMinimumDuration } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
   keepPreviousData,
@@ -298,7 +299,8 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     onError: (error) => toast.error(errorMessage(error))
   });
   const remove = useMutation({
-    mutationFn: (game: GameListItem) => api.deleteGame(game.id),
+    mutationFn: (game: GameListItem) =>
+      withMinimumDuration(api.deleteGame(game.id)),
     onSuccess: (_, game) => {
       deleteModal.close();
       toast.success(`${game.title} was removed.`);

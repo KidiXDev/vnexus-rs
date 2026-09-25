@@ -1,3 +1,4 @@
+import { withMinimumDuration } from '@/lib/utils';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -127,7 +128,7 @@ export default function SettingsPage() {
   });
 
   const reset = useMutation({
-    mutationFn: api.resetConfig,
+    mutationFn: () => withMinimumDuration(api.resetConfig()),
     onSuccess: (config) => {
       if (bootstrap.data) {
         queryClient.setQueryData(queryKeys.bootstrap, {
@@ -143,7 +144,7 @@ export default function SettingsPage() {
   });
 
   const clear = useMutation({
-    mutationFn: api.clearLibrary,
+    mutationFn: () => withMinimumDuration(api.clearLibrary()),
     onSuccess: async () => {
       confirmModal.close();
       await refreshGameQueries();
@@ -154,7 +155,7 @@ export default function SettingsPage() {
 
   const importing = useMutation({
     mutationFn: ({ path, policy }: { path: string; policy: ConflictPolicy }) =>
-      api.importLibraryPackage(path, policy, setProgress),
+      withMinimumDuration(api.importLibraryPackage(path, policy, setProgress)),
     onSuccess: async (report) => {
       packageModal.close();
       setPackagePath(null);
@@ -178,7 +179,8 @@ export default function SettingsPage() {
   });
 
   const exporting = useMutation({
-    mutationFn: (path: string) => api.exportLibraryPackage(path, setProgress),
+    mutationFn: (path: string) =>
+      withMinimumDuration(api.exportLibraryPackage(path, setProgress)),
     onSuccess: () => {
       setProgress(null);
       setActiveTransfer(null);
@@ -193,7 +195,9 @@ export default function SettingsPage() {
 
   const migration = useMutation({
     mutationFn: (sourceDir: string | null) =>
-      api.migrateLegacyLibrary(sourceDir ?? undefined, setProgress),
+      withMinimumDuration(
+        api.migrateLegacyLibrary(sourceDir ?? undefined, setProgress)
+      ),
     onSuccess: async (report) => {
       setProgress(null);
       setActiveTransfer(null);

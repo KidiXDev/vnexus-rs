@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog';
+import { PendingLabel } from '@/components/PendingLabel';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -109,7 +110,7 @@ export function ConfirmDialog({
               />
             }
           >
-            {busy ? 'Working…' : confirmLabel}
+            <PendingLabel pending={busy}>{confirmLabel}</PendingLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

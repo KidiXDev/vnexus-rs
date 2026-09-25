@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { PendingLabel } from '@/components/PendingLabel';
 import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,15 +16,6 @@ interface SettingsInfoPanelProps {
   onImport: () => void;
   onReset: () => void;
   onClearLibrary: () => void;
-}
-
-function PendingLabel({ label }: { label: string }) {
-  return (
-    <>
-      <Loader2 className="mr-2 size-4 animate-spin" />
-      {label}
-    </>
-  );
 }
 
 function AboutCard({
@@ -98,11 +89,9 @@ function TransferCard(
           onClick={props.onExport}
           disabled={props.transferBusy}
         >
-          {props.isExporting ? (
-            <PendingLabel label="Exporting..." />
-          ) : (
-            'Export Library'
-          )}
+          <PendingLabel pending={props.isExporting}>
+            Export Library
+          </PendingLabel>
         </Button>
         <Button
           variant="outline"
@@ -110,11 +99,9 @@ function TransferCard(
           onClick={props.onImport}
           disabled={props.transferBusy}
         >
-          {props.isImporting ? (
-            <PendingLabel label="Importing..." />
-          ) : (
-            'Import Library'
-          )}
+          <PendingLabel pending={props.isImporting}>
+            Import Library
+          </PendingLabel>
         </Button>
         <Button variant="outline" className="w-full" onClick={props.onReset}>
           Reset Settings

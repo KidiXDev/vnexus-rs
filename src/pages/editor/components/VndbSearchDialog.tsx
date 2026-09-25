@@ -1,3 +1,4 @@
+import { withMinimumDuration } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Database, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -50,7 +51,9 @@ export function VndbSearchDialog({
     setSelecting(true);
     setSelectError(null);
     try {
-      onSelect(await api.getVndbOverview(pending.data.vndbId));
+      onSelect(
+        await withMinimumDuration(api.getVndbOverview(pending.data.vndbId))
+      );
       pending.close();
       onOpenChange(false);
     } catch (error) {
@@ -203,7 +206,7 @@ export function VndbSearchDialog({
         open={pending.open}
         title="Link to VNDB?"
         description="Selecting this visual novel will overwrite the current game data and lock it to VNDB. This action cannot be undone. Do you want to continue?"
-        confirmLabel={selecting ? 'Linking…' : 'Yes'}
+        confirmLabel="Yes"
         busy={selecting}
         onConfirm={() => void confirmSelection()}
         onClose={() => {
