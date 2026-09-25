@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
+  BookOpen,
   Edit,
   FolderOpen,
   Heart,
@@ -48,6 +49,8 @@ import { useModal } from '@/hooks/use-modal';
 import type { BootstrapData, GameInput } from '@/types/models';
 import { CharactersTab } from './components/CharactersTab';
 import { OverviewTab } from './components/OverviewTab';
+import { WalkthroughDialog } from './components/WalkthroughDialog';
+import { useGameWalkthrough } from './use-game-walkthrough';
 import { PlayingControls } from './components/PlayingControls';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
 
@@ -59,8 +62,8 @@ function DetailLoading() {
     <div className="h-full overflow-hidden">
       <div className="relative h-[60vh] min-h-96 bg-muted/20">
         <div className="absolute right-6 top-4 flex gap-2">
-          <Skeleton className="h-8 w-8" />
-          <Skeleton className="h-8 w-8" />
+          <Skeleton className="size-9" />
+          <Skeleton className="size-9" />
         </div>
         <div className="absolute inset-x-6 bottom-6 mx-auto flex max-w-7xl items-end gap-6">
           <Skeleton className="aspect-2/3 w-48 rounded-xl" />
@@ -92,6 +95,7 @@ export default function GameDetailPage() {
     queryKey: queryKeys.game(id),
     queryFn: () => api.getGame(id)
   });
+  const walkthrough = useGameWalkthrough(game.data);
   const bootstrap = queryClient.getQueryData<BootstrapData>(
     queryKeys.bootstrap
   );
@@ -195,12 +199,23 @@ export default function GameDetailPage() {
           <span className="font-medium">Back to Library</span>
         </Button>
         <div className="flex gap-2">
+          {walkthrough.url && (
+            <Button
+              variant={scrolled ? 'ghost' : 'default'}
+              size="icon"
+              className={navStyle}
+              aria-label="View walkthrough"
+              onClick={walkthrough.show}
+            >
+              <BookOpen />
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
                 <Button
                   variant={scrolled ? 'ghost' : 'default'}
-                  size="icon-sm"
+                  size="icon"
                   className={navStyle}
                   aria-label="Game actions"
                 />
@@ -235,7 +250,7 @@ export default function GameDetailPage() {
           </DropdownMenu>
           <Button
             variant={scrolled ? 'ghost' : 'default'}
-            size="icon-sm"
+            size="icon"
             className={navStyle}
             aria-label={
               data.favorite ? 'Remove from favorites' : 'Add to favorites'
@@ -429,8 +444,11 @@ export default function GameDetailPage() {
           {tab === 'overview' && (
             <OverviewTab
               game={data}
+              walkthroughUrl={walkthrough.url}
+              searchingWalkthrough={walkthrough.searching}
               refreshingSize={size.isPending}
               onRefreshSize={() => size.mutate()}
+              onOpenWalkthrough={walkthrough.show}
             />
           )}
           {tab === 'screenshots' && (
@@ -442,6 +460,12 @@ export default function GameDetailPage() {
         </div>
       </div>
 
+      {walkthrough.reader && (
+        <WalkthroughDialog
+          key={walkthrough.reader.url}
+          {...walkthrough.reader}
+        />
+      )}
       <ConfirmDialog
         open={confirmModal.open}
         title={confirm === 'stop' ? 'Force stop game' : 'Delete game'}

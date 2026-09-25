@@ -25,12 +25,18 @@ import type { GameDetail } from '@/types/models';
 
 export function OverviewTab({
   game,
+  walkthroughUrl,
+  searchingWalkthrough,
   refreshingSize,
-  onRefreshSize
+  onRefreshSize,
+  onOpenWalkthrough
 }: {
   game: GameDetail;
+  walkthroughUrl: string | null;
+  searchingWalkthrough: boolean;
   refreshingSize: boolean;
   onRefreshSize: () => void;
+  onOpenWalkthrough: () => void;
 }) {
   const side = useRef<HTMLDivElement>(null);
   const [sideHeight, setSideHeight] = useState(0);
@@ -40,15 +46,7 @@ export function OverviewTab({
     enabled: Boolean(game.vndbId),
     staleTime: 24 * 60 * 60_000
   });
-  const walkthrough = useQuery({
-    queryKey: queryKeys.walkthrough(game.id, [game.title, game.alternateTitle]),
-    queryFn: () => api.findWalkthrough(game.id),
-    enabled: !game.walkthroughUrl,
-    staleTime: 12 * 60 * 60_000,
-    retry: false
-  });
   const links = overview.data?.externalLinks ?? [];
-  const guideUrl = game.walkthroughUrl ?? walkthrough.data?.url;
   const tags = [...new Set([...game.customTags, ...game.remoteTags])];
 
   useEffect(() => {
@@ -167,12 +165,12 @@ export function OverviewTab({
             <CardTitle>External Resources</CardTitle>
           </CardHeader>
           <CardContent>
-            {guideUrl && (
+            {walkthroughUrl && (
               <Button
                 variant="outline"
                 size="sm"
                 className="w-full justify-start"
-                onClick={() => void api.openExternalUrl(guideUrl)}
+                onClick={onOpenWalkthrough}
               >
                 <BookOpen /> View Walkthrough
               </Button>
@@ -207,8 +205,8 @@ export function OverviewTab({
                 )}
               </>
             ) : (
-              !guideUrl &&
-              !walkthrough.isFetching && (
+              !walkthroughUrl &&
+              !searchingWalkthrough && (
                 <p className="text-sm text-muted-foreground">
                   No external resources available.
                 </p>

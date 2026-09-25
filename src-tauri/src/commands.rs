@@ -6,7 +6,7 @@ use crate::{
     models::{
         AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
         LegacyMigrationPreview, RunningGame, VndbCharacter, VndbOverview, VndbScreenshot,
-        VndbSearchItem, Walkthrough,
+        VndbSearchItem, Walkthrough, WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -357,6 +357,14 @@ pub async fn find_walkthrough(
         .flatten()
         .collect();
     state.walkthroughs.find(&titles).await
+}
+
+#[tauri::command]
+pub async fn get_walkthrough_page(
+    state: State<'_, AppState>,
+    url: String,
+) -> AppResult<WalkthroughPage> {
+    state.walkthroughs.page(&url).await
 }
 
 #[tauri::command]

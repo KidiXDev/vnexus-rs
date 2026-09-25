@@ -204,6 +204,15 @@
   }
 }
 
+:is(
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option']
+):not([aria-disabled='true'], [data-disabled]) {
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

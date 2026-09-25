@@ -20,7 +20,8 @@ import type {
   VndbOverview,
   VndbScreenshot,
   VndbSearchItem,
-  Walkthrough
+  Walkthrough,
+  WalkthroughPage
 } from '@/types/models';
 
 export class BackendError extends Error implements AppError {
@@ -82,6 +83,8 @@ export const api = {
     call<VndbOverview>('vndb_get_overview', { vndbId, refresh }),
   findWalkthrough: (gameId: string) =>
     call<Walkthrough | null>('find_walkthrough', { gameId }),
+  getWalkthroughPage: (url: string) =>
+    call<WalkthroughPage>('get_walkthrough_page', { url }),
   getVndbScreenshots: (vndbId: string, refresh = false) =>
     call<VndbScreenshot[]>('vndb_get_screenshots', { vndbId, refresh }),
   getVndbCharacters: (vndbId: string, refresh = false) =>

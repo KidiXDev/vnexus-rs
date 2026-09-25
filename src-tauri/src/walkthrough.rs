@@ -1,6 +1,7 @@
 use crate::{
     error::{AppError, AppResult},
-    models::Walkthrough,
+    models::{Walkthrough, WalkthroughPage},
+    walkthrough_page,
 };
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,16 @@ impl WalkthroughFinder {
         Ok(best_match(&catalog, titles).cloned())
     }
 
+    pub async fn page(&self, url: &str) -> AppResult<WalkthroughPage> {
+        let page = Url::parse(url).ok().filter(is_seiya_page).ok_or_else(|| {
+            AppError::invalid("url", "Only Seiya Saiga walkthrough pages open in VNexus")
+        })?;
+        let html = self.fetch_html(&page).await?;
+        tokio::task::spawn_blocking(move || walkthrough_page::parse(&html, &page))
+            .await
+            .map_err(|_| AppError::new("io", "The walkthrough page could not be read"))
+    }
+
     async fn catalog(&self) -> AppResult<Arc<Catalog>> {
         let mut slot = self.catalog.lock().await;
         if slot.is_none() {
@@ -129,7 +140,8 @@ impl WalkthroughFinder {
 
     async fn download(&self) -> AppResult<Vec<Walkthrough>> {
         let pages =
-            futures_util::future::join_all(SOURCES.iter().map(|source| self.fetch(source))).await;
+            futures_util::future::join_all(SOURCES.iter().map(|source| self.fetch_links(source)))
+                .await;
         let mut seen = HashSet::new();
         let mut links = Vec::new();
         for (index, page) in pages.into_iter().enumerate() {
@@ -148,9 +160,14 @@ impl WalkthroughFinder {
         Ok(links)
     }
 
-    async fn fetch(&self, source: &str) -> AppResult<Vec<Walkthrough>> {
+    async fn fetch_links(&self, source: &str) -> AppResult<Vec<Walkthrough>> {
+        let page = Url::parse(source)
+            .map_err(|_| AppError::new("network", "Seiya Saiga could not be reached"))?;
+        Ok(extract_links(&self.fetch_html(&page).await?, &page))
+    }
+
+    async fn fetch_html(&self, page: &Url) -> AppResult<String> {
         let unreachable = || AppError::new("network", "Seiya Saiga could not be reached");
-        let page = Url::parse(source).map_err(|_| unreachable())?;
         let response = self
             .http
             .get(page.clone())
@@ -158,9 +175,14 @@ impl WalkthroughFinder {
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| {
-                log::warn!("walkthrough request failed for {source}: {error}");
+                log::warn!("walkthrough request failed for {page}: {error}");
                 unreachable()
             })?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         let bytes = response.bytes().await.map_err(|_| unreachable())?;
         if bytes.len() > MAX_PAGE_BYTES {
             return Err(AppError::new(
@@ -168,8 +190,7 @@ impl WalkthroughFinder {
                 "Seiya Saiga returned an oversized page",
             ));
         }
-        let (html, _, _) = encoding_rs::SHIFT_JIS.decode(&bytes);
-        Ok(extract_links(&html, &page))
+        Ok(walkthrough_page::decode(&bytes, content_type.as_deref()))
     }
 }
 
@@ -381,23 +402,26 @@ fn href(tag: &str) -> Option<&str> {
 
 fn walkthrough_url(page: &Url, href: &str) -> Option<String> {
     let mut url = page.join(href.trim()).ok()?;
-    let host = url.host_str()?;
-    let on_site = host == "seiya-saiga.com" || host.ends_with(".seiya-saiga.com");
-    let segments = url
-        .path_segments()?
-        .filter(|segment| !segment.is_empty())
-        .count();
-    if !matches!(url.scheme(), "http" | "https")
-        || !on_site
-        || !url.path().starts_with("/game/")
-        || !url.path().ends_with(".html")
-        || segments < 3
-    {
+    if !is_seiya_page(&url) {
         return None;
     }
     url.set_scheme("https").ok()?;
     url.set_fragment(None);
     Some(url.into())
+}
+
+fn is_seiya_page(url: &Url) -> bool {
+    let on_site = url
+        .host_str()
+        .is_some_and(|host| host == "seiya-saiga.com" || host.ends_with(".seiya-saiga.com"));
+    let segments = url.path_segments().map_or(0, |segments| {
+        segments.filter(|segment| !segment.is_empty()).count()
+    });
+    matches!(url.scheme(), "http" | "https")
+        && on_site
+        && url.path().starts_with("/game/")
+        && url.path().ends_with(".html")
+        && segments >= 3
 }
 
 fn decode_entities(text: &str) -> String {

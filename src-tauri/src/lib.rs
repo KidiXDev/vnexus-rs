@@ -18,6 +18,7 @@ mod transfers;
 mod validation;
 mod vndb;
 mod walkthrough;
+mod walkthrough_page;
 
 use assets::AssetStore;
 use commands::AppState;
@@ -78,6 +79,7 @@ pub fn run() {
             commands::vndb_search,
             commands::vndb_get_overview,
             commands::find_walkthrough,
+            commands::get_walkthrough_page,
             commands::vndb_get_screenshots,
             commands::vndb_get_characters,
             commands::refresh_game_from_vndb,

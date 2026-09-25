@@ -155,6 +155,47 @@ export interface Walkthrough {
   url: string;
 }
 
+export type WalkthroughTone =
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'cyan'
+  | 'blue'
+  | 'purple'
+  | 'pink'
+  | 'muted';
+
+export interface WalkthroughSpan {
+  text: string;
+  bold: boolean;
+  tone: WalkthroughTone | null;
+  href: string | null;
+}
+
+export type WalkthroughLine =
+  | { kind: 'text'; spans: WalkthroughSpan[]; choice: boolean }
+  | { kind: 'gap' }
+  | { kind: 'rule' };
+
+export interface WalkthroughCell {
+  header: boolean;
+  centered: boolean;
+  colSpan: number;
+  rowSpan: number;
+  lines: WalkthroughLine[];
+}
+
+export interface WalkthroughTable {
+  rows: WalkthroughCell[][];
+}
+
+export interface WalkthroughPage {
+  url: string;
+  title: string;
+  tables: WalkthroughTable[];
+}
+
 export interface VndbOverview {
   vndbId: string;
   title: string;
