@@ -348,15 +348,25 @@ impl Database {
     pub fn update_playtime(
         &self,
         id: &str,
+        session_started_at: i64,
         delta_seconds: u64,
         last_played_at: i64,
     ) -> AppResult<u64> {
         let delta = to_i64(delta_seconds)?;
-        self.connect()?.query_row(
+        let mut connection = self.connect()?;
+        let transaction = connection.transaction()?;
+        let total = transaction.query_row(
             "UPDATE games SET playtime_seconds=playtime_seconds+?1,last_played_at=?2,updated_at=?2 WHERE id=?3 RETURNING playtime_seconds",
             params![delta, last_played_at, id],
             |row| row.get::<_, i64>(0),
-        ).optional()?.map(|value| value as u64).ok_or_else(|| AppError::not_found("Game"))
+        ).optional()?.map(|value| value as u64).ok_or_else(|| AppError::not_found("Game"))?;
+        transaction.execute(
+            "INSERT INTO play_sessions(game_id,started_at,ended_at,seconds) VALUES(?1,?2,?3,?4)
+             ON CONFLICT(game_id,started_at) DO UPDATE SET ended_at=excluded.ended_at,seconds=seconds+excluded.seconds",
+            params![id, session_started_at, last_played_at, delta],
+        )?;
+        transaction.commit()?;
+        Ok(total)
     }
 
     pub fn apply_vndb_overview_with_cover(

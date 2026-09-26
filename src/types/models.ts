@@ -127,6 +127,47 @@ export interface LibraryStats {
   totalPlaytimeSeconds: number;
 }
 
+export interface Statistics {
+  gameCount: number;
+  playedCount: number;
+  totalPlaytimeSeconds: number;
+  sessionCount: number;
+  trackedSeconds: number;
+  longestSessionSeconds: number;
+  daily: DailyPlaytime[];
+  byWeekday: number[];
+  byHour: number[];
+  topGames: GamePlaytime[];
+  topTags: TagPlaytime[];
+  recentSessions: PlaySession[];
+}
+
+export interface DailyPlaytime {
+  date: string;
+  seconds: number;
+}
+
+export interface GamePlaytime {
+  gameId: string;
+  title: string;
+  cover320: string | null;
+  playtimeSeconds: number;
+}
+
+export interface TagPlaytime {
+  tag: string;
+  gameCount: number;
+  playtimeSeconds: number;
+}
+
+export interface PlaySession {
+  gameId: string;
+  title: string;
+  cover320: string | null;
+  startedAt: number;
+  seconds: number;
+}
+
 export interface VndbImage {
   url: string;
   thumbnailUrl: string | null;

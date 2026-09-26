@@ -35,7 +35,8 @@ export const queryKeys = {
   walkthroughPage: (url: string) => ['walkthrough-page', url] as const,
   vndbScreenshots: (id: string) => ['vndb', 'screenshots', id] as const,
   screenshotThumbnail: (url: string) => ['screenshot-thumbnail', url] as const,
-  vndbCharacters: (id: string) => ['vndb', 'characters', id] as const
+  vndbCharacters: (id: string) => ['vndb', 'characters', id] as const,
+  statistics: ['statistics'] as const
 };
 
 export const bootstrapQueryOptions = queryOptions({
@@ -264,6 +265,8 @@ export async function applyGameSessionEvent(event: GameSessionEvent) {
   const persistFailed =
     event.type === 'stopped' && event.reason === 'persist_failed';
   updateSessionCaches(event, !persistFailed);
+  if (event.type !== 'started')
+    void queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
   if (event.type === 'stopped')
     await refreshStoppedGame(event.gameId, persistFailed);
 }

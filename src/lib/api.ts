@@ -14,6 +14,7 @@ import type {
   LegacyMigrationPreview,
   PackagePreview,
   RunningGame,
+  Statistics,
   TransferProgress,
   TransferReport,
   VndbCharacter,
@@ -61,6 +62,7 @@ export const api = {
 
   listGames: (query: GameListQuery) => call<GamePage>('list_games', { query }),
   getGame: (gameId: string) => call<GameDetail>('get_game', { gameId }),
+  getStatistics: () => call<Statistics>('get_statistics'),
   createGame: (input: GameInput) => call<GameDetail>('create_game', { input }),
   updateGame: (gameId: string, input: GameInput) =>
     call<GameDetail>('update_game', { gameId, input }),

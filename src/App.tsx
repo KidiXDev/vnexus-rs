@@ -19,12 +19,14 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   loadGameDetailPage,
   loadGameEditorPage,
-  loadSettingsPage
+  loadSettingsPage,
+  loadStatisticsPage
 } from '@/lib/routes';
 
 const GameDetailPage = lazy(loadGameDetailPage);
 const GameEditorPage = lazy(loadGameEditorPage);
 const SettingsPage = lazy(loadSettingsPage);
+const StatisticsPage = lazy(loadStatisticsPage);
 
 function StartupLoading() {
   return (
@@ -100,6 +102,7 @@ function RoutedApp() {
           <Route path="add" element={<GameEditorPage />} />
           <Route path="game/:id" element={<GameDetailPage />} />
           <Route path="game/:id/edit" element={<GameEditorPage />} />
+          <Route path="stats" element={<StatisticsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

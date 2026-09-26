@@ -5,8 +5,8 @@ use crate::{
     library::Library,
     models::{
         AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
-        LegacyMigrationPreview, RunningGame, VndbCharacter, VndbOverview, VndbScreenshot,
-        VndbSearchItem, Walkthrough, WalkthroughPage,
+        LegacyMigrationPreview, RunningGame, Statistics, VndbCharacter, VndbOverview,
+        VndbScreenshot, VndbSearchItem, Walkthrough, WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -122,6 +122,14 @@ pub async fn get_game(state: State<'_, AppState>, game_id: String) -> AppResult<
     let mut game = background(move || library.get(&lookup_id).map(with_executable_check)).await?;
     game.running = state.sessions.is_running(&game_id);
     Ok(game)
+}
+
+#[tauri::command]
+pub async fn get_statistics(state: State<'_, AppState>) -> AppResult<Statistics> {
+    const DAILY_HISTORY_SECONDS: i64 = 366 * 24 * 60 * 60;
+    let library = state.library.clone();
+    let since = time::OffsetDateTime::now_utc().unix_timestamp() - DAILY_HISTORY_SECONDS;
+    background(move || library.statistics(since)).await
 }
 
 fn with_executable_check(mut game: GameDetail) -> GameDetail {

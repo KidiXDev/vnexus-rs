@@ -7,6 +7,7 @@ mod db;
 mod db_cache;
 mod db_query;
 mod db_schema;
+mod db_stats;
 mod discord;
 mod error;
 mod library;
@@ -67,6 +68,7 @@ pub fn run() {
             commands::reset_config,
             commands::list_games,
             commands::get_game,
+            commands::get_statistics,
             commands::create_game,
             commands::update_game,
             commands::delete_game,

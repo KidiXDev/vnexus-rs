@@ -1,7 +1,9 @@
 use crate::assets::AssetStore;
 use crate::db::{CoverRecord, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{GameDetail, GameInput, GameListQuery, GamePage, LibraryStats, VndbOverview};
+use crate::models::{
+    GameDetail, GameInput, GameListQuery, GamePage, LibraryStats, Statistics, VndbOverview,
+};
 use crate::validation::{
     MAX_ARGUMENTS, MAX_CUSTOM_TAGS, MAX_DESCRIPTION_BYTES, MAX_PATH_BYTES, MAX_SHORT_TEXT,
     valid_bounded_text, valid_path_text, valid_release_date, valid_string_list, valid_vndb_id,
@@ -250,6 +252,10 @@ impl Library {
 
     pub fn stats(&self) -> AppResult<LibraryStats> {
         self.db.stats()
+    }
+
+    pub fn statistics(&self, daily_since: i64) -> AppResult<Statistics> {
+        self.db.statistics(daily_since)
     }
 
     pub async fn cached_vndb<T>(
@@ -604,8 +610,25 @@ mod tests {
     #[test]
     fn playtime_update_is_additive() {
         let db = database();
-        let game = db.create_game(&input("Game")).unwrap();
-        assert_eq!(db.update_playtime(&game.id, 12, 123).unwrap(), 12);
-        assert_eq!(db.update_playtime(&game.id, 8, 124).unwrap(), 20);
+        let game = db
+            .create_game(&GameInput {
+                custom_tags: vec!["Romance".into(), "Drama".into()],
+                ..input("Game")
+            })
+            .unwrap();
+        assert_eq!(db.update_playtime(&game.id, 100, 12, 123).unwrap(), 12);
+        assert_eq!(db.update_playtime(&game.id, 100, 8, 124).unwrap(), 20);
+        assert_eq!(db.update_playtime(&game.id, 5000, 30, 5030).unwrap(), 50);
+        let stats = db.statistics(0).unwrap();
+        assert_eq!(stats.session_count, 2);
+        assert_eq!(stats.tracked_seconds, 50);
+        assert_eq!(stats.longest_session_seconds, 30);
+        assert_eq!(stats.played_count, 1);
+        assert_eq!(stats.by_hour.iter().sum::<u64>(), 50);
+        assert_eq!(stats.by_weekday.iter().sum::<u64>(), 50);
+        assert_eq!(stats.daily.iter().map(|day| day.seconds).sum::<u64>(), 50);
+        assert_eq!(stats.top_tags.len(), 2);
+        assert!(stats.top_tags.iter().all(|tag| tag.playtime_seconds == 50));
+        assert_eq!(stats.recent_sessions[0].started_at, 5000);
     }
 }

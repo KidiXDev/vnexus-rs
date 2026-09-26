@@ -316,8 +316,9 @@ impl SessionManager {
         let last_played_at = unix_now();
         let db = self.db.clone();
         let update_id = game_id.clone();
+        let started_at = session.running.started_at;
         let total = tokio::task::spawn_blocking(move || {
-            db.update_playtime(&update_id, delta, last_played_at)
+            db.update_playtime(&update_id, started_at, delta, last_played_at)
         })
         .await
         .map_err(join_error)??;

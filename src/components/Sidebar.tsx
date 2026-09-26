@@ -1,4 +1,4 @@
-import { House, Plus, Settings } from 'lucide-react';
+import { ChartColumn, House, Plus, Settings } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 
 const links = [
   { to: '/', label: 'Home', icon: House },
+  { to: '/stats', label: 'Statistics', icon: ChartColumn },
   { to: '/add', label: 'Add Game', icon: Plus },
   { to: '/settings', label: 'Settings', icon: Settings }
 ];

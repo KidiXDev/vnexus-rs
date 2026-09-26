@@ -54,6 +54,14 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             fetched_at INTEGER NOT NULL,
             PRIMARY KEY(game_id, section)
         );
+        CREATE TABLE IF NOT EXISTS play_sessions (
+            game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+            started_at INTEGER NOT NULL,
+            ended_at INTEGER NOT NULL,
+            seconds INTEGER NOT NULL CHECK(seconds >= 0),
+            PRIMARY KEY(game_id, started_at)
+        );
+        CREATE INDEX IF NOT EXISTS play_sessions_started ON play_sessions(started_at);
         CREATE TABLE IF NOT EXISTS legacy_migrations (
             fingerprint TEXT PRIMARY KEY,
             source TEXT NOT NULL,
