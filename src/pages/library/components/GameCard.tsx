@@ -31,7 +31,7 @@ export const GameCard = memo(function GameCard({
       onClick={() => handlers.open(game)}
       aria-label={`Open ${game.title}`}
     >
-      <div className="relative h-full w-full overflow-hidden rounded-md border border-border/30 bg-card transition-shadow duration-200 group-hover:shadow-md">
+      <div className="relative h-full w-full overflow-hidden rounded-md border border-border/30 bg-card transition-[box-shadow,scale] duration-200 ease-out group-hover:shadow-md group-active:scale-[0.96] group-active:duration-100">
         <CoverImage
           title={game.title}
           cover320={game.cover320}
