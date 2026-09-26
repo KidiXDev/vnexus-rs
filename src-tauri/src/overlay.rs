@@ -5,6 +5,7 @@ use tauri::{
 };
 
 pub const LABEL: &str = "overlay";
+const MIN_HEIGHT: f64 = 80.0;
 
 pub fn show(app: &AppHandle, config: &OverlayConfig) {
     let window = match app.get_webview_window(LABEL) {
@@ -18,16 +19,40 @@ pub fn show(app: &AppHandle, config: &OverlayConfig) {
         },
     };
     apply_bounds(&window, config);
-    let _ = window.set_always_on_top(config.always_on_top);
-    let _ = window.set_ignore_cursor_events(config.click_through);
     platform::show_without_activating(&window);
     platform::start_tick(app.clone());
 }
 
 pub fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.hide();
+        platform::hide(&window);
     }
+}
+
+pub fn toggle(app: &AppHandle, can_show: bool) {
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        platform::hide(&window);
+    } else if can_show {
+        platform::show_without_activating(&window);
+    }
+}
+
+pub fn fit_height(app: &AppHandle, height: f64) {
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let max = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| f64::from(monitor.size().height) * 0.6)
+        .unwrap_or(f64::MAX);
+    let target = (height * scale).clamp(MIN_HEIGHT * scale, max.max(MIN_HEIGHT * scale));
+    platform::animate_height(&window, target.round() as i32);
 }
 
 fn create(app: &AppHandle, config: &OverlayConfig) -> tauri::Result<WebviewWindow> {
@@ -71,19 +96,24 @@ fn overlay_config(app: &AppHandle) -> OverlayConfig {
         .clone()
 }
 
+// Win32 window control
 #[cfg(windows)]
 mod platform {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Duration;
     use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetCursorPos, GetWindowRect, HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, SetWindowPos, ShowWindow,
+        GWL_EXSTYLE, GetCursorPos, GetWindowLongW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST,
+        SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SetWindowLongW, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_TRANSPARENT,
     };
 
     static TICKING: AtomicBool = AtomicBool::new(false);
-    const TOOLBAR_STRIP: i32 = 44;
+    static ANIMATION: AtomicU64 = AtomicU64::new(0);
+    const TOOLBAR_HEIGHT: f64 = 36.0;
+    const ANIMATION_STEPS: i32 = 14;
+    const ANIMATION_FRAME: Duration = Duration::from_millis(12);
 
     fn hwnd_of(window: &WebviewWindow) -> Option<HWND> {
         window.hwnd().ok().map(|handle| HWND(handle.0 as _))
@@ -92,9 +122,53 @@ mod platform {
     pub fn show_without_activating(window: &WebviewWindow) {
         if let Some(hwnd) = hwnd_of(window) {
             let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
-        } else {
-            let _ = window.show();
         }
+    }
+
+    pub fn hide(window: &WebviewWindow) {
+        if let Some(hwnd) = hwnd_of(window) {
+            let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
+        }
+    }
+
+    pub fn animate_height(window: &WebviewWindow, target: i32) {
+        let Some(hwnd) = hwnd_of(window) else {
+            return;
+        };
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+            return;
+        }
+        let start = rect.bottom - rect.top;
+        if start == target {
+            return;
+        }
+        let width = rect.right - rect.left;
+        let generation = ANIMATION.fetch_add(1, Ordering::AcqRel) + 1;
+        let raw = hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let hwnd = HWND(raw as _);
+            for step in 1..=ANIMATION_STEPS {
+                if ANIMATION.load(Ordering::Acquire) != generation {
+                    return;
+                }
+                let progress = f64::from(step) / f64::from(ANIMATION_STEPS);
+                let eased = 1.0 - (1.0 - progress).powi(3);
+                let height = start + (f64::from(target - start) * eased).round() as i32;
+                let _ = unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        None,
+                        0,
+                        0,
+                        width,
+                        height,
+                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                };
+                std::thread::sleep(ANIMATION_FRAME);
+            }
+        });
     }
 
     pub fn start_tick(app: AppHandle) {
@@ -105,6 +179,7 @@ mod platform {
             .name("vnexus-overlay".into())
             .spawn(move || {
                 let mut last_game = RECT::default();
+                let mut last_topmost = None;
                 loop {
                     std::thread::sleep(Duration::from_millis(100));
                     let Some(window) = app.get_webview_window(LABEL) else {
@@ -117,25 +192,36 @@ mod platform {
                         continue;
                     };
                     let config = overlay_config(&app);
-                    if config.always_on_top {
-                        let _ = unsafe {
-                            SetWindowPos(
-                                overlay,
-                                Some(HWND_TOPMOST),
-                                0,
-                                0,
-                                0,
-                                0,
-                                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
-                            )
-                        };
-                    }
+                    keep_on_top(overlay, config.always_on_top, &mut last_topmost);
                     follow(&app, &window, overlay, &mut last_game, &config);
                     click_through(&window, overlay, &config);
                 }
                 TICKING.store(false, Ordering::Release);
             })
             .ok();
+    }
+
+    fn keep_on_top(overlay: HWND, always_on_top: bool, last: &mut Option<bool>) {
+        if !always_on_top && *last == Some(false) {
+            return;
+        }
+        *last = Some(always_on_top);
+        let after = if always_on_top {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
+        let _ = unsafe {
+            SetWindowPos(
+                overlay,
+                Some(after),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )
+        };
     }
 
     fn follow(
@@ -178,22 +264,36 @@ mod platform {
     }
 
     fn click_through(window: &WebviewWindow, overlay: HWND, config: &OverlayConfig) {
-        if !config.click_through {
-            return;
-        }
+        let pass_through = config.click_through && !cursor_over_toolbar(window, overlay);
+        set_pass_through(overlay, pass_through);
+    }
+
+    fn cursor_over_toolbar(window: &WebviewWindow, overlay: HWND) -> bool {
         let mut cursor = POINT::default();
-        if unsafe { GetCursorPos(&mut cursor) }.is_err() {
-            return;
-        }
         let mut rect = RECT::default();
-        if unsafe { GetWindowRect(overlay, &mut rect) }.is_err() {
-            return;
+        if unsafe { GetCursorPos(&mut cursor) }.is_err()
+            || unsafe { GetWindowRect(overlay, &mut rect) }.is_err()
+        {
+            return false;
         }
-        let over_toolbar = cursor.x >= rect.left
+        let strip = (TOOLBAR_HEIGHT * window.scale_factor().unwrap_or(1.0)).round() as i32;
+        cursor.x >= rect.left
             && cursor.x <= rect.right
             && cursor.y >= rect.top
-            && cursor.y <= rect.top + TOOLBAR_STRIP;
-        let _ = window.set_ignore_cursor_events(!over_toolbar);
+            && cursor.y <= rect.top + strip
+    }
+
+    fn set_pass_through(overlay: HWND, enabled: bool) {
+        let style = unsafe { GetWindowLongW(overlay, GWL_EXSTYLE) };
+        let transparent = WS_EX_TRANSPARENT.0 as i32;
+        let next = if enabled {
+            style | transparent | WS_EX_LAYERED.0 as i32
+        } else {
+            style & !transparent
+        };
+        if next != style {
+            unsafe { SetWindowLongW(overlay, GWL_EXSTYLE, next) };
+        }
     }
 }
 
@@ -203,6 +303,16 @@ mod platform {
 
     pub fn show_without_activating(window: &WebviewWindow) {
         let _ = window.show();
+    }
+
+    pub fn hide(window: &WebviewWindow) {
+        let _ = window.hide();
+    }
+
+    pub fn animate_height(window: &WebviewWindow, target: i32) {
+        if let Ok(size) = window.outer_size() {
+            let _ = window.set_size(tauri::PhysicalSize::new(size.width, target.max(0) as u32));
+        }
     }
 
     pub fn start_tick(_app: AppHandle) {}

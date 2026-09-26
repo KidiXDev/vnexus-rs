@@ -14,6 +14,7 @@ import {
   queryClient,
   reconcileRunningGames
 } from '@/lib/query';
+import { useTranslatorSync } from '@/pages/translator/use-translator-settings';
 import { useUiStore } from '@/stores/ui-store';
 import LibraryPage from '@/pages/library/LibraryPage';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -31,6 +32,9 @@ const StatisticsPage = lazy(loadStatisticsPage);
 const TranslatorPage = lazy(() => import('@/pages/translator/TranslatorPage'));
 const OverlayApp = lazy(() => import('@/overlay/OverlayApp'));
 const PanelApp = lazy(() => import('@/translator-panel/PanelApp'));
+const SettingsWindowApp = lazy(
+  () => import('@/translator-settings/SettingsWindowApp')
+);
 
 function windowLabel(): string {
   try {
@@ -55,6 +59,7 @@ function RoutedApp() {
   const setRunningGames = useUiStore((state) => state.setRunningGames);
   const [migrationDismissed, setMigrationDismissed] = useState(false);
   const runningCount = useUiStore((state) => Object.keys(state.running).length);
+  useTranslatorSync();
 
   useEffect(() => {
     if (bootstrap.data?.config) setView(bootstrap.data.config.libraryView);
@@ -136,6 +141,13 @@ export default function App() {
     return (
       <Suspense fallback={null}>
         <OverlayApp />
+      </Suspense>
+    );
+  }
+  if (label === 'translator-settings') {
+    return (
+      <Suspense fallback={null}>
+        <SettingsWindowApp />
       </Suspense>
     );
   }

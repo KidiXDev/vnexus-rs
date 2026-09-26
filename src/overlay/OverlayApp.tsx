@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   api,
   onTranslatorAction,
+  onTranslatorConfig,
   onTranslatorLine,
   onTranslatorResult,
   onTranslatorStatus
@@ -21,6 +22,10 @@ import {
   translationStyle
 } from '@/overlay/overlay-style';
 
+const OVERLAY_LABEL = 'overlay';
+const TOOLBAR_HEIGHT = 36;
+const PANEL_PADDING = 24;
+
 interface ProviderView {
   id: string;
   name: string;
@@ -38,6 +43,7 @@ export default function OverlayApp() {
   const [hovering, setHovering] = useState(false);
   const [hidden, setHidden] = useState(false);
   const hideTimer = useRef<number>(0);
+  const contentRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<TranslatorLine | null>(null);
 
   useEffect(() => {
@@ -46,18 +52,33 @@ export default function OverlayApp() {
     return () => root?.classList.remove('overlay-root');
   }, []);
 
-  const refreshConfig = useCallback(() => {
+  useEffect(() => {
     void api.getTranslatorConfig().then(setConfig);
     void api.translatorStatus().then(setStatus);
-  }, []);
-
-  useEffect(() => {
-    refreshConfig();
-    const unlisten = getCurrentWindow().onFocusChanged(({ payload }) => {
-      if (payload) refreshConfig();
+    const unlisten = onTranslatorConfig(({ source, config: next }) => {
+      if (source !== OVERLAY_LABEL) setConfig(next);
     });
     return () => void unlisten.then((fn) => fn());
-  }, [refreshConfig]);
+  }, []);
+
+  const autoHeight = config?.overlay.autoHeight ?? false;
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!autoHeight || !content) return;
+    let requested = 0;
+    const fit = () => {
+      const height = Math.ceil(
+        TOOLBAR_HEIGHT + PANEL_PADDING + content.offsetHeight
+      );
+      if (Math.abs(height - requested) < 2) return;
+      requested = height;
+      void api.overlayFitHeight(height).catch(() => {});
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(content);
+    fit();
+    return () => observer.disconnect();
+  }, [autoHeight]);
 
   useEffect(() => {
     const disposers: Promise<() => void>[] = [
@@ -84,9 +105,6 @@ export default function OverlayApp() {
     setConfig((current) => {
       if (!current) return current;
       const overlay = { ...current.overlay, ...patch };
-      if ('clickThrough' in patch) {
-        void getCurrentWindow().setIgnoreCursorEvents(overlay.clickThrough);
-      }
       const next = { ...current, overlay };
       void api.updateTranslatorConfig(next).catch(() => {});
       return next;
@@ -109,13 +127,6 @@ export default function OverlayApp() {
           break;
         case 'toggleLock':
           patchOverlay({ lockToolbar: !config?.overlay.lockToolbar });
-          break;
-        case 'toggleOverlay':
-          void getCurrentWindow()
-            .isVisible()
-            .then((visible) =>
-              visible ? getCurrentWindow().hide() : getCurrentWindow().show()
-            );
           break;
         case 'copyOriginal':
           copyOriginal();
@@ -199,13 +210,12 @@ export default function OverlayApp() {
 
   return (
     <div
-      className="relative flex h-full w-full flex-col overflow-hidden rounded-lg"
-      style={panelStyle(overlay)}
+      className="flex h-full w-full flex-col"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >
       <div
-        className={`absolute inset-x-0 top-0 z-10 flex justify-center p-1 transition-opacity ${
+        className={`flex h-9 shrink-0 items-center justify-center transition-opacity ${
           toolbarVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -216,27 +226,34 @@ export default function OverlayApp() {
           onCopy={copyOriginal}
         />
       </div>
-      <div className="flex-1 space-y-1 overflow-auto px-4 py-3">
-        {hidden ? null : line ? (
-          body
-        ) : (
-          <p
-            className="m-0 text-sm text-white/50"
-            style={{ textAlign: overlay.centered ? 'center' : 'left' }}
-          >
-            {status?.hasSelection
-              ? 'Waiting for text…'
-              : 'Select a text thread from the overlay toolbar.'}
-          </p>
-        )}
-      </div>
       <div
-        aria-hidden
-        onMouseDown={() =>
-          void getCurrentWindow().startResizeDragging('SouthEast')
-        }
-        className="absolute bottom-0 right-0 size-4 cursor-nwse-resize"
-      />
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg"
+        style={panelStyle(overlay)}
+      >
+        <div className="flex-1 overflow-auto px-4 py-3">
+          <div ref={contentRef} className="space-y-1">
+            {hidden ? null : line ? (
+              body
+            ) : (
+              <p
+                className="m-0 text-sm text-white/50"
+                style={{ textAlign: overlay.centered ? 'center' : 'left' }}
+              >
+                {status?.hasSelection
+                  ? 'Waiting for text…'
+                  : 'Select a text thread from the overlay toolbar.'}
+              </p>
+            )}
+          </div>
+        </div>
+        <div
+          aria-hidden
+          onMouseDown={() =>
+            void getCurrentWindow().startResizeDragging('SouthEast')
+          }
+          className="absolute bottom-0 right-0 size-4 cursor-nwse-resize"
+        />
+      </div>
     </div>
   );
 }

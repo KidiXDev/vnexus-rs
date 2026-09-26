@@ -34,7 +34,8 @@ type OverlayToggle =
   | 'alwaysOnTop'
   | 'followWindow'
   | 'clickThrough'
-  | 'lockToolbar';
+  | 'lockToolbar'
+  | 'autoHeight';
 
 const BEHAVIOR_TOGGLES: [OverlayToggle, string, string][] = [
   ['showOriginal', 'Show original text', 'Display the hooked line.'],
@@ -44,7 +45,8 @@ const BEHAVIOR_TOGGLES: [OverlayToggle, string, string][] = [
   ['alwaysOnTop', 'Always on top', 'Keep above the game window.'],
   ['followWindow', 'Follow game window', 'Move along with the game.'],
   ['clickThrough', 'Click-through', 'Clicks pass to the game.'],
-  ['lockToolbar', 'Pin toolbar', 'Show it without hovering.']
+  ['lockToolbar', 'Pin toolbar', 'Show it without hovering.'],
+  ['autoHeight', 'Auto height', 'Grow and shrink with the text.']
 ];
 
 const EFFECT_OPTIONS: ReadonlyArray<readonly [TextEffect, string]> = [

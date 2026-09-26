@@ -11,6 +11,8 @@ import {
   Play,
   RefreshCw,
   ScanText,
+  Settings,
+  SlidersHorizontal,
   SquareMousePointer,
   X
 } from 'lucide-react';
@@ -31,6 +33,7 @@ interface ToolButton {
   label: string;
   icon: ComponentType<{ className?: string }>;
   active?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -95,6 +98,19 @@ export function OverlayToolbar({
       onClick: () => void api.openTranslatorPanel('history')
     },
     {
+      key: 'game-settings',
+      label: 'Game translator settings',
+      icon: SlidersHorizontal,
+      disabled: !status?.gameId,
+      onClick: () => void api.openTranslatorSettings(status?.gameId ?? null)
+    },
+    {
+      key: 'settings',
+      label: 'Translator settings',
+      icon: Settings,
+      onClick: () => void api.openTranslatorSettings(null)
+    },
+    {
       key: 'magpie',
       label: 'Magpie scale',
       icon: Maximize2,
@@ -104,7 +120,7 @@ export function OverlayToolbar({
       key: 'hide',
       label: 'Hide overlay',
       icon: X,
-      onClick: () => void getCurrentWindow().hide()
+      onClick: () => void api.translatorAction('toggleOverlay')
     }
   ];
 
@@ -124,8 +140,9 @@ export function OverlayToolbar({
           type="button"
           aria-label={button.label}
           title={button.label}
+          disabled={button.disabled}
           onClick={button.onClick}
-          className={`flex size-7 items-center justify-center rounded hover:bg-white/10 ${
+          className={`flex size-7 items-center justify-center rounded hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent ${
             button.active ? 'text-primary' : 'text-white/70'
           }`}
         >

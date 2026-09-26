@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "translator",
   "description": "Capability for the translation overlay and panel windows",
-  "windows": ["overlay", "translator"],
+  "windows": ["overlay", "translator", "translator-settings"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

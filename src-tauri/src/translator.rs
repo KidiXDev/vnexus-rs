@@ -181,6 +181,9 @@ impl TranslatorService {
         match action {
             TranslatorAction::Retranslate => self.send(Control::Retranslate),
             TranslatorAction::ResetContext => self.send(Control::ResetContext),
+            TranslatorAction::ToggleOverlay => {
+                crate::overlay::toggle(&self.inner.app, self.game_hwnd().is_some());
+            }
             TranslatorAction::TogglePause => {
                 let paused = self.read().status.paused;
                 self.send(Control::SetPaused(!paused));

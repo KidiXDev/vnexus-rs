@@ -378,6 +378,7 @@ pub struct OverlayConfig {
     pub click_through: bool,
     pub lock_toolbar: bool,
     pub auto_hide_seconds: u16,
+    pub auto_height: bool,
 }
 
 impl Default for OverlayConfig {
@@ -404,6 +405,7 @@ impl Default for OverlayConfig {
             click_through: false,
             lock_toolbar: false,
             auto_hide_seconds: 0,
+            auto_height: true,
         }
     }
 }

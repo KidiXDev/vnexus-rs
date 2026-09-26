@@ -12,11 +12,14 @@ import {
   type TranslatorConfig
 } from '@/types/translator';
 
-const LANGUAGE_OPTIONS = TRANSLATOR_LANGUAGES.map(
+export const LANGUAGE_OPTIONS = TRANSLATOR_LANGUAGES.map(
   ({ code, name }) => [code, name] as const
 );
 
-const SOURCE_OPTIONS = [['auto', 'Auto-detect'] as const, ...LANGUAGE_OPTIONS];
+export const SOURCE_OPTIONS = [
+  ['auto', 'Auto-detect'] as const,
+  ...LANGUAGE_OPTIONS
+];
 
 const CODEPAGE_OPTIONS = [
   ['932', 'Shift-JIS (Japanese)'],

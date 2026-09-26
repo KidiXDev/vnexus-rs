@@ -6,6 +6,7 @@ use crate::{
     luna_components::LUNA_ARCHIVE,
     magpie,
     models::TransferProgress,
+    overlay,
     translate::{self, LlmInput},
     translator_models::{
         AttachCandidate, GameTranslatorSettings, HookThread, NounEntry, ProviderKeyStatus,
@@ -48,6 +49,7 @@ pub async fn get_translator_config(state: State<'_, AppState>) -> AppResult<Tran
 #[tauri::command]
 pub async fn update_translator_config(
     app: AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
     config: TranslatorConfig,
 ) -> AppResult<TranslatorConfig> {
@@ -56,6 +58,7 @@ pub async fn update_translator_config(
     let saved = save_config(&state, app_config).await?;
     hotkeys::apply(&app, &saved.translator.hotkeys);
     state.translator.config_changed();
+    emit_translator_config(&app, Some(window.label()), &saved.translator);
     Ok(saved.translator)
 }
 
@@ -70,10 +73,12 @@ pub async fn get_game_translator(
 
 #[tauri::command]
 pub async fn update_game_translator(
+    app: AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
     game_id: String,
-    settings: GameTranslatorSettings,
-) -> AppResult<()> {
+    mut settings: GameTranslatorSettings,
+) -> AppResult<GameTranslatorSettings> {
     let library = state.library.clone();
     let id = game_id.clone();
     let previous = background({
@@ -83,8 +88,11 @@ pub async fn update_game_translator(
     })
     .await
     .unwrap_or_default();
+    settings.hook = previous.hook.clone();
     let enabled = settings.enabled;
+    let saved = settings.clone();
     background(move || library.set_game_translator(&id, &settings)).await?;
+    emit_game_translator(&app, Some(window.label()), &game_id, &saved);
     if state.sessions.is_running(&game_id) {
         let title = state
             .sessions
@@ -99,8 +107,92 @@ pub async fn update_game_translator(
             _ => state.translator.config_changed(),
         }
     }
+    Ok(saved)
+}
+
+#[tauri::command]
+pub async fn clear_game_hooks(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game_id: String,
+) -> AppResult<GameTranslatorSettings> {
+    let library = state.library.clone();
+    let id = game_id.clone();
+    let saved = background(move || {
+        let mut settings = library.game_translator(&id)?;
+        settings.hook = Default::default();
+        library.set_game_translator(&id, &settings)?;
+        Ok(settings)
+    })
+    .await?;
+    emit_game_translator(&app, None, &game_id, &saved);
+    Ok(saved)
+}
+
+pub fn emit_translator_config(app: &AppHandle, source: Option<&str>, config: &TranslatorConfig) {
+    let _ = app.emit(
+        "translator-config",
+        serde_json::json!({ "source": source, "config": config }),
+    );
+}
+
+fn emit_game_translator(
+    app: &AppHandle,
+    source: Option<&str>,
+    game_id: &str,
+    settings: &GameTranslatorSettings,
+) {
+    let _ = app.emit(
+        "game-translator",
+        serde_json::json!({ "source": source, "gameId": game_id, "settings": settings }),
+    );
+}
+
+#[tauri::command]
+pub async fn overlay_fit_height(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    height: f64,
+) -> AppResult<()> {
+    let auto_height = state
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .translator
+        .overlay
+        .auto_height;
+    if auto_height && height.is_finite() {
+        overlay::fit_height(&app, height);
+    }
     Ok(())
 }
+
+#[tauri::command]
+pub async fn open_translator_settings(app: AppHandle, game_id: Option<String>) -> AppResult<()> {
+    let view = serde_json::json!({ "gameId": game_id });
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = window.emit_to(SETTINGS_LABEL, "translator-settings-view", &view);
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
+        .title("VNexus Translator Settings")
+        .initialization_script(format!("window.__VNX_SETTINGS_VIEW__ = {view};"))
+        .inner_size(1120.0, 780.0)
+        .min_inner_size(860.0, 560.0)
+        .build()
+        .map_err(|error| {
+            AppError::new(
+                "io",
+                format!("The translator settings could not open: {error}"),
+            )
+        })?;
+    Ok(())
+}
+
+const SETTINGS_LABEL: &str = "translator-settings";
 
 #[tauri::command]
 pub async fn install_translator_components(

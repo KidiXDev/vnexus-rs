@@ -102,6 +102,7 @@ pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResu
         .inspect(|saved| {
             crate::hotkeys::apply(&app, &saved.translator.hotkeys);
             state.translator.config_changed();
+            emit_translator_config(&app, None, &saved.translator);
             tauri::async_runtime::spawn(sync_discord(app));
         })
 }

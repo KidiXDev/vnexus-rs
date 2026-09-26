@@ -157,7 +157,16 @@ export const api = {
   getGameTranslator: (gameId: string) =>
     call<GameTranslatorSettings>('get_game_translator', { gameId }),
   updateGameTranslator: (gameId: string, settings: GameTranslatorSettings) =>
-    call<void>('update_game_translator', { gameId, settings }),
+    call<GameTranslatorSettings>('update_game_translator', {
+      gameId,
+      settings
+    }),
+  clearGameHooks: (gameId: string) =>
+    call<GameTranslatorSettings>('clear_game_hooks', { gameId }),
+  overlayFitHeight: (height: number) =>
+    call<void>('overlay_fit_height', { height }),
+  openTranslatorSettings: (gameId: string | null) =>
+    call<void>('open_translator_settings', { gameId }),
   installTranslatorComponents: (
     onProgress?: (progress: TransferProgress) => void
   ) => {
@@ -169,8 +178,7 @@ export const api = {
     call<void>('select_hook_threads', { keys }),
   insertHookCode: (hookCode: string) =>
     call<void>('insert_hook_code', { hookCode }),
-  listAttachCandidates: () =>
-    call<AttachCandidate[]>('list_attach_candidates'),
+  listAttachCandidates: () => call<AttachCandidate[]>('list_attach_candidates'),
   attachProcess: (pid: number) => call<void>('attach_process', { pid }),
   translatorAction: (action: TranslatorAction) =>
     call<void>('translator_action', { action }),
@@ -184,6 +192,33 @@ export const api = {
   importVndbNouns: (gameId: string) =>
     call<NounEntry[]>('import_vndb_nouns', { gameId })
 };
+
+export interface TranslatorConfigEvent {
+  source: string | null;
+  config: TranslatorConfig;
+}
+
+export interface GameTranslatorEvent {
+  source: string | null;
+  gameId: string;
+  settings: GameTranslatorSettings;
+}
+
+export function onTranslatorConfig(
+  handler: (event: TranslatorConfigEvent) => void
+) {
+  return listen<TranslatorConfigEvent>('translator-config', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onGameTranslator(
+  handler: (event: GameTranslatorEvent) => void
+) {
+  return listen<GameTranslatorEvent>('game-translator', ({ payload }) =>
+    handler(payload)
+  );
+}
 
 export function onTranslatorLine(
   handler: (line: TranslatorLine) => void

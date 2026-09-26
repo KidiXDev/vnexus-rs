@@ -119,6 +119,7 @@ export interface OverlayConfig {
   clickThrough: boolean;
   lockToolbar: boolean;
   autoHideSeconds: number;
+  autoHeight: boolean;
 }
 
 export interface MagpieConfig {
