@@ -2,6 +2,7 @@ mod aspect;
 mod assets;
 mod commands;
 mod config;
+mod cover_protocol;
 mod db;
 mod db_cache;
 mod db_query;
@@ -92,6 +93,19 @@ pub fn run() {
             commands::export_library_package,
             shell::open_external_url,
         ])
+        .register_asynchronous_uri_scheme_protocol(
+            cover_protocol::SCHEME,
+            |context, request, responder| {
+                let app = context.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let response = app.path().app_local_data_dir().map_or_else(
+                        |_| cover_protocol::not_found(),
+                        |local_data| cover_protocol::respond(&local_data.join("covers"), &request),
+                    );
+                    responder.respond(response);
+                });
+            },
+        )
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished && webview.window().label() == "main" {
                 let window = webview.window();

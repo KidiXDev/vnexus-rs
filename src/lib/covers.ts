@@ -15,15 +15,14 @@ export function imageAllowed(image: VndbImage, config: VndbContentConfig) {
   );
 }
 
+export function localImage(path: string): string {
+  return convertFileSrc(path, 'cover');
+}
+
 function toUrl(value: string | null): string | undefined {
   if (!value) return undefined;
-  if (
-    /^https:\/\//iu.test(value) ||
-    value.startsWith('asset:') ||
-    value.startsWith('data:')
-  )
-    return value;
-  return convertFileSrc(value);
+  if (/^https:\/\//iu.test(value) || value.startsWith('data:')) return value;
+  return localImage(value);
 }
 
 export function coverSources(cover320: string | null, cover640: string | null) {

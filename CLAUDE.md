@@ -29,7 +29,7 @@ Clippy runs with `--all-targets -- -D warnings`. Formatting: `cargo fmt` for Rus
 
 - **800-line limit per `.ts`/`.tsx`/`.rs` file**, enforced by `scripts/check-lines.ts` and oxlint `max-lines`. Larger Rust modules keep their tests in sibling files wired with `#[cfg(test)] #[path = "x_tests.rs"] mod tests;` (see `db.rs`, `session.rs`, `migration.rs`). `session_process.rs` is likewise a `#[path]` submodule of `session.rs`, not a top-level module.
 - Vitest defaults to the node environment; component/hook tests need a `// @vitest-environment jsdom` first line.
-- The CSP in `src-tauri/tauri.conf.json` only allows images from `self`, `asset:`, `data:` and `https://*.vndb.org`, and the asset protocol is scoped to `$APPLOCALDATA/covers/**`. New remote image hosts or local file paths need both changed.
+- The CSP in `src-tauri/tauri.conf.json` only allows images from `self`, `cover:` (`http://cover.localhost`), `data:` and `https://*.vndb.org`. Local images are served by the custom async `cover` protocol (`cover_protocol.rs`, frontend `localImage()` in `src/lib/covers.ts`), which only serves files under `app_local_data_dir/covers/` with immutable caching; Tauri's `asset` protocol is disabled because it reads files on the WebView2 UI thread and stalls scrolling. New remote image hosts need a CSP change; new local image locations must live under `covers/` with content-addressed names.
 
 ## Architecture
 

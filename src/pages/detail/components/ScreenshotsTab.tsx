@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { ErrorState } from '@/components/Page';
@@ -9,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { imageAllowed, remoteImage } from '@/lib/covers';
+import { imageAllowed, localImage, remoteImage } from '@/lib/covers';
 import { queryKeys } from '@/lib/query';
 import { staggerStyle } from '@/lib/utils';
 import { useModal } from '@/hooks/use-modal';
@@ -48,7 +47,7 @@ function ScreenshotThumbnail({
     return <Skeleton className="size-full animate-none rounded-none" />;
   return (
     <RemoteImage
-      src={thumbnail.data ? convertFileSrc(thumbnail.data) : remoteImage(image)}
+      src={thumbnail.data ? localImage(thumbnail.data) : remoteImage(image)}
       alt={`Screenshot ${index + 1}`}
       decoding="async"
       width={image.width ?? 640}

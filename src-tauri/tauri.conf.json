@@ -27,11 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost https://*.vndb.org data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'self'",
-      "assetProtocol": {
-        "enable": true,
-        "scope": ["$APPLOCALDATA/covers/**"]
-      }
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' cover: http://cover.localhost https://*.vndb.org data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {
