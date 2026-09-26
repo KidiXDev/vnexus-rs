@@ -2,23 +2,30 @@ import { memo } from 'react';
 import { CoverImage } from '@/components/CoverImage';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, formatPlaytime } from '@/lib/format';
+import { cn, staggerStyle } from '@/lib/utils';
 import type { GameListItem } from '@/types/models';
 import type { GameActionHandlers } from './GameActions';
 
 export const GameListRow = memo(function GameListRow({
   game,
   handlers,
-  eager
+  eager,
+  intro
 }: {
   game: GameListItem;
   handlers: GameActionHandlers;
   eager: boolean;
+  intro: number | null;
 }) {
   return (
     <button
       type="button"
       data-game-id={game.id}
-      className="game-list-row group h-32 w-full cursor-pointer rounded-xl border border-border/30 bg-card p-4 text-left transition-colors duration-150 hover:border-primary/30"
+      className={cn(
+        'game-list-row group h-32 w-full cursor-pointer rounded-xl border border-border/30 bg-card p-4 text-left transition-colors duration-150 hover:border-primary/30',
+        intro !== null && 'stagger-in'
+      )}
+      style={staggerStyle(intro ?? 0)}
       onClick={() => handlers.open(game)}
       aria-label={`Open ${game.title}`}
     >
@@ -30,7 +37,7 @@ export const GameListRow = memo(function GameListRow({
             cover640={game.cover640}
             eager={eager}
             displayWidth={64}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-110"
           />
           {game.running && (
             <i className="absolute top-1 right-1 size-3 animate-pulse rounded-full bg-green-500" />

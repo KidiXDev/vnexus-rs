@@ -74,10 +74,27 @@ function useScrollRestoration(mode: 'grid' | 'list', signature: string) {
   return { parent, onScroll };
 }
 
+const INTRO_MS = 900;
+
+function useIntro(key: string | null) {
+  const [state, setState] = useState({ key, done: false });
+  if (key !== null && state.key !== key) setState({ key, done: false });
+  useEffect(() => {
+    if (state.done) return;
+    const timer = setTimeout(
+      () => setState((current) => ({ ...current, done: true })),
+      INTRO_MS
+    );
+    return () => clearTimeout(timer);
+  }, [state]);
+  return key !== null && state.key === key && !state.done;
+}
+
 interface BrowserProps {
   games: GameListItem[];
   total: number;
   signature: string;
+  intro: boolean;
   hasNext: boolean;
   fetching: boolean;
   fetchNext: () => void;
@@ -112,6 +129,7 @@ function GridBrowser({
   total,
   view,
   signature,
+  intro,
   hasNext,
   fetching,
   fetchNext,
@@ -185,6 +203,9 @@ function GridBrowser({
                   handlers={handlers}
                   eager={start + index < columns}
                   displayWidth={displayWidth}
+                  intro={
+                    intro ? row.index - virtualRows[0].index + index : null
+                  }
                 />
               ))}
               {Array.from({ length: Math.max(0, placeholders) }, (_, index) => (
@@ -202,6 +223,7 @@ function ListBrowser({
   games,
   total,
   signature,
+  intro,
   hasNext,
   fetching,
   fetchNext,
@@ -252,6 +274,7 @@ function ListBrowser({
                 game={games[row.index]}
                 handlers={handlers}
                 eager={row.index < 5}
+                intro={intro ? row.index - rows[0].index : null}
               />
             ) : (
               <RowPlaceholder />
@@ -314,6 +337,9 @@ export const LibraryBrowser = memo(function LibraryBrowser({
   const count = query.data?.pages[0]?.filteredCount ?? null;
   const hasNext = query.hasNextPage && !query.isPlaceholderData;
   const total = hasNext ? Math.max(count ?? 0, games.length) : games.length;
+  const intro = useIntro(
+    query.isPlaceholderData ? null : `${view.mode}:${signature}`
+  );
 
   useEffect(() => onCount(count), [count, onCount]);
 
@@ -437,6 +463,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
             total={total}
             view={view}
             signature={signature}
+            intro={intro}
             hasNext={hasNext}
             fetching={query.isFetching}
             fetchNext={fetchNext}
@@ -447,6 +474,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
             games={games}
             total={total}
             signature={signature}
+            intro={intro}
             hasNext={hasNext}
             fetching={query.isFetching}
             fetchNext={fetchNext}
