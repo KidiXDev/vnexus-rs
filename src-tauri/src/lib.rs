@@ -8,15 +8,28 @@ mod db_cache;
 mod db_query;
 mod db_schema;
 mod db_stats;
+mod db_translator;
 mod discord;
 mod error;
+mod game_window;
+mod hotkeys;
+mod installer;
 mod library;
+mod luna_components;
+mod magpie;
 mod migration;
 mod models;
+mod overlay;
 mod packages;
+mod secrets;
 mod session;
 mod shell;
+mod texthook;
+mod textproc;
 mod transfers;
+mod translate;
+mod translator;
+mod translator_models;
 mod validation;
 mod vndb;
 mod walkthrough;
@@ -62,6 +75,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::update_config,
@@ -93,6 +107,24 @@ pub fn run() {
             commands::inspect_library_package,
             commands::import_library_package,
             commands::export_library_package,
+            commands::translator_status,
+            commands::translator_threads,
+            commands::translator_history,
+            commands::get_translator_config,
+            commands::update_translator_config,
+            commands::get_game_translator,
+            commands::update_game_translator,
+            commands::install_translator_components,
+            commands::select_hook_threads,
+            commands::insert_hook_code,
+            commands::list_attach_candidates,
+            commands::attach_process,
+            commands::translator_action,
+            commands::open_translator_panel,
+            commands::set_provider_key,
+            commands::provider_key_status,
+            commands::test_provider,
+            commands::import_vndb_nouns,
             shell::open_external_url,
         ])
         .register_asynchronous_uri_scheme_protocol(
@@ -141,6 +173,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let legacy = LegacyPaths::from_root(app.path().config_dir()?.join("VNexus"));
     let library = Library::new(database.clone(), assets.clone());
     let transfers = Transfers::new(database.clone(), assets, config_store.clone(), legacy);
+    let translator_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(60))
+        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    let translator = translator::TranslatorService::new(
+        app.handle().clone(),
+        local_data.join("luna"),
+        translator_client,
+        secrets::SecretStore::new(config_dir.join("translator-keys.bin")),
+    );
     let state = AppState {
         library,
         config_store,
@@ -158,21 +201,44 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             walkthrough_client,
             local_data.join("walkthroughs.json"),
         ),
+        translator,
     };
+    let translator_hotkeys = state
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .translator
+        .hotkeys
+        .clone();
     app.manage(state);
     app.manage(LifecycleState::default());
+    app.manage(hotkeys::Hotkeys::default());
+    hotkeys::apply(app.handle(), &translator_hotkeys);
 
     aspect::install(app.get_webview_window("main").as_ref())?;
     restore_window(app.handle());
     create_tray(app)?;
     let handle = app.handle().clone();
     app.listen("game-session", move |event| {
-        if serde_json::from_str::<models::GameSessionEvent>(event.payload()).is_ok_and(|event| {
-            matches!(
-                event,
-                models::GameSessionEvent::Started { .. } | models::GameSessionEvent::Stopped { .. }
-            )
-        }) {
+        let Ok(session) = serde_json::from_str::<models::GameSessionEvent>(event.payload()) else {
+            return;
+        };
+        match &session {
+            models::GameSessionEvent::Started { running } => {
+                handle
+                    .state::<AppState>()
+                    .translator
+                    .on_session_started(running.game_id.clone(), running.title.clone());
+            }
+            models::GameSessionEvent::Stopped { .. } => {
+                handle.state::<AppState>().translator.on_session_stopped();
+            }
+            _ => {}
+        }
+        if matches!(
+            session,
+            models::GameSessionEvent::Started { .. } | models::GameSessionEvent::Stopped { .. }
+        ) {
             tauri::async_runtime::spawn(commands::sync_discord(handle.clone()));
         }
     });
@@ -396,6 +462,7 @@ fn finish_exit(app: AppHandle) {
     let state = app.state::<AppState>();
     let sessions = state.sessions.clone();
     let discord = state.discord.clone();
+    let translator = state.translator.clone();
     let store = state.config_store.clone();
     let config = state.config.read().expect("config lock poisoned").clone();
     tauri::async_runtime::spawn(async move {
@@ -418,11 +485,12 @@ fn finish_exit(app: AppHandle) {
         }
         if let Err(error) = commands::background(move || {
             discord.shutdown();
+            translator.shutdown();
             Ok(())
         })
         .await
         {
-            log::warn!("Discord shutdown could not finish cleanly: {error}");
+            log::warn!("shutdown could not finish cleanly: {error}");
         }
         app.exit(0);
     });

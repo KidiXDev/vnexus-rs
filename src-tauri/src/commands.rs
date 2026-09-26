@@ -10,6 +10,7 @@ use crate::{
     },
     session::SessionManager,
     transfers::Transfers,
+    translator::TranslatorService,
     validation::valid_vndb_id,
     vndb::VndbClient,
     walkthrough::WalkthroughFinder,
@@ -22,6 +23,8 @@ use tauri::{AppHandle, Manager, State};
 
 mod transfer;
 pub use transfer::*;
+mod translator;
+pub use translator::*;
 
 pub struct AppState {
     pub(crate) library: Library,
@@ -33,6 +36,7 @@ pub struct AppState {
     pub(crate) sessions: SessionManager,
     pub(crate) discord: DiscordService,
     pub(crate) walkthroughs: WalkthroughFinder,
+    pub(crate) translator: TranslatorService,
 }
 
 pub async fn background<T, F>(task: F) -> AppResult<T>
@@ -78,8 +82,14 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
 pub async fn update_config(
     app: AppHandle,
     state: State<'_, AppState>,
-    config: AppConfig,
+    mut config: AppConfig,
 ) -> AppResult<AppConfig> {
+    config.translator = state
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .translator
+        .clone();
     save_config(&state, config).await.inspect(|_| {
         tauri::async_runtime::spawn(sync_discord(app));
     })
@@ -89,7 +99,9 @@ pub async fn update_config(
 pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResult<AppConfig> {
     save_config(&state, AppConfig::default())
         .await
-        .inspect(|_| {
+        .inspect(|saved| {
+            crate::hotkeys::apply(&app, &saved.translator.hotkeys);
+            state.translator.config_changed();
             tauri::async_runtime::spawn(sync_discord(app));
         })
 }

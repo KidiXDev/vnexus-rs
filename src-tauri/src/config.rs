@@ -234,6 +234,7 @@ fn normalize(config: &mut AppConfig) {
     config.library_view.grid_size = config.library_view.grid_size.clamp(100, 300);
     config.window.width = config.window.width.clamp(800, 7680);
     config.window.height = config.window.height.clamp(450, 4320);
+    config.translator.normalize();
 }
 
 #[cfg(windows)]
@@ -336,6 +337,25 @@ mod tests {
         saved.as_object_mut().unwrap().remove("showFpsCounter");
         let config: AppConfig = serde_json::from_value(saved).unwrap();
         assert!(!config.show_fps_counter);
+    }
+
+    #[test]
+    fn configs_saved_before_the_translator_still_load() {
+        let mut saved = serde_json::to_value(AppConfig::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("translator");
+        let config: AppConfig = serde_json::from_value(saved).unwrap();
+        assert_eq!(config.translator.target_lang, "en");
+        assert_eq!(config.translator.processors.len(), 17);
+    }
+
+    #[test]
+    fn translator_processors_are_completed_and_deduplicated() {
+        let mut config = AppConfig::default();
+        let first = config.translator.processors[0].clone();
+        config.translator.processors = vec![first.clone(), first];
+        normalize(&mut config);
+        assert_eq!(config.translator.processors.len(), 17);
+        assert!(config.translator.processors[0].enabled);
     }
 
     #[test]

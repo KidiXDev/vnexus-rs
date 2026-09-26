@@ -24,6 +24,18 @@ import type {
   Walkthrough,
   WalkthroughPage
 } from '@/types/models';
+import type {
+  AttachCandidate,
+  GameTranslatorSettings,
+  HookThread,
+  NounEntry,
+  ProviderKeyStatus,
+  ProviderResult,
+  TranslatorAction,
+  TranslatorConfig,
+  TranslatorLine,
+  TranslatorStatus
+} from '@/types/translator';
 
 export class BackendError extends Error implements AppError {
   code: string;
@@ -134,8 +146,84 @@ export const api = {
     progress.onmessage = onProgress ?? (() => null);
     return call<void>('export_library_package', { path, progress });
   },
-  openExternalUrl: (url: string) => call<void>('open_external_url', { url })
+  openExternalUrl: (url: string) => call<void>('open_external_url', { url }),
+
+  translatorStatus: () => call<TranslatorStatus>('translator_status'),
+  translatorThreads: () => call<HookThread[]>('translator_threads'),
+  translatorHistory: () => call<TranslatorLine[]>('translator_history'),
+  getTranslatorConfig: () => call<TranslatorConfig>('get_translator_config'),
+  updateTranslatorConfig: (config: TranslatorConfig) =>
+    call<TranslatorConfig>('update_translator_config', { config }),
+  getGameTranslator: (gameId: string) =>
+    call<GameTranslatorSettings>('get_game_translator', { gameId }),
+  updateGameTranslator: (gameId: string, settings: GameTranslatorSettings) =>
+    call<void>('update_game_translator', { gameId, settings }),
+  installTranslatorComponents: (
+    onProgress?: (progress: TransferProgress) => void
+  ) => {
+    const progress = new Channel<TransferProgress>();
+    progress.onmessage = onProgress ?? (() => null);
+    return call<void>('install_translator_components', { progress });
+  },
+  selectHookThreads: (keys: string[]) =>
+    call<void>('select_hook_threads', { keys }),
+  insertHookCode: (hookCode: string) =>
+    call<void>('insert_hook_code', { hookCode }),
+  listAttachCandidates: () =>
+    call<AttachCandidate[]>('list_attach_candidates'),
+  attachProcess: (pid: number) => call<void>('attach_process', { pid }),
+  translatorAction: (action: TranslatorAction) =>
+    call<void>('translator_action', { action }),
+  openTranslatorPanel: (tab: string) =>
+    call<void>('open_translator_panel', { tab }),
+  setProviderKey: (providerId: string, key: string | null) =>
+    call<void>('set_provider_key', { providerId, key }),
+  providerKeyStatus: () => call<ProviderKeyStatus[]>('provider_key_status'),
+  testProvider: (providerId: string) =>
+    call<string>('test_provider', { providerId }),
+  importVndbNouns: (gameId: string) =>
+    call<NounEntry[]>('import_vndb_nouns', { gameId })
 };
+
+export function onTranslatorLine(
+  handler: (line: TranslatorLine) => void
+): Promise<UnlistenFn> {
+  return listen<TranslatorLine>('translator-line', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onTranslatorResult(
+  handler: (result: ProviderResult) => void
+): Promise<UnlistenFn> {
+  return listen<ProviderResult>('translator-result', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onTranslatorStatus(
+  handler: (status: TranslatorStatus) => void
+): Promise<UnlistenFn> {
+  return listen<TranslatorStatus>('translator-status', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onTranslatorThreads(
+  handler: (threads: HookThread[]) => void
+): Promise<UnlistenFn> {
+  return listen<HookThread[]>('translator-threads', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onTranslatorAction(
+  handler: (action: TranslatorAction) => void
+): Promise<UnlistenFn> {
+  return listen<TranslatorAction>('translator-action', ({ payload }) =>
+    handler(payload)
+  );
+}
 
 export const dialogs = {
   executable: () =>

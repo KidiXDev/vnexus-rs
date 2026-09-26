@@ -317,6 +317,23 @@ impl Library {
         self.db.set_favorite(id, favorite)
     }
 
+    pub fn game_translator(
+        &self,
+        id: &str,
+    ) -> AppResult<crate::translator_models::GameTranslatorSettings> {
+        validate_game_id(id)?;
+        self.db.game_translator(id)
+    }
+
+    pub fn set_game_translator(
+        &self,
+        id: &str,
+        settings: &crate::translator_models::GameTranslatorSettings,
+    ) -> AppResult<()> {
+        validate_game_id(id)?;
+        self.db.set_game_translator(id, settings)
+    }
+
     pub async fn screenshot_thumbnail(&self, url: &str) -> AppResult<String> {
         self.assets.screenshot_thumbnail(url).await
     }

@@ -1,3 +1,5 @@
+import type { TranslatorConfig } from '@/types/translator';
+
 export type LibraryFilter = 'all' | 'recent' | 'favorite' | 'highPlaytime';
 export type GameSort =
   'lastPlayed' | 'title' | 'playtime' | 'dateAdded' | 'releaseDate';
@@ -39,6 +41,7 @@ export interface AppConfig {
   window: WindowConfig;
   legacyPromptDismissed: string | null;
   showFpsCounter: boolean;
+  translator: TranslatorConfig;
 }
 
 export interface GameInput {

@@ -138,6 +138,11 @@
     border: 0;
     border-radius: 0;
   }
+  #root.overlay-root {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
   :is(
     button,
     [role='button'],

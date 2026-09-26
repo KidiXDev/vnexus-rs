@@ -1,3 +1,4 @@
+use crate::translator_models::TranslatorConfig;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
@@ -136,6 +137,8 @@ pub struct AppConfig {
     pub legacy_prompt_dismissed: Option<String>,
     #[serde(default)]
     pub show_fps_counter: bool,
+    #[serde(default)]
+    pub translator: TranslatorConfig,
 }
 
 impl Default for AppConfig {
@@ -154,6 +157,7 @@ impl Default for AppConfig {
             },
             legacy_prompt_dismissed: None,
             show_fps_counter: false,
+            translator: TranslatorConfig::default(),
         }
     }
 }

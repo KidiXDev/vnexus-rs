@@ -16,7 +16,12 @@ import {
 } from '@/lib/query';
 import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
-import type { BootstrapData, GameListItem, GamePage } from '@/types/models';
+import type {
+  AppConfig,
+  BootstrapData,
+  GameListItem,
+  GamePage
+} from '@/types/models';
 import type { InfiniteData } from '@tanstack/react-query';
 
 function listItem(id: string): GameListItem {
@@ -102,7 +107,8 @@ describe('frontend trust-boundary helpers', () => {
           maximized: false
         },
         legacyPromptDismissed: null,
-        showFpsCounter: false
+        showFpsCounter: false,
+        translator: {} as AppConfig['translator']
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

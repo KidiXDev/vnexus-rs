@@ -1,7 +1,8 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { lazy, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { MigrationDialog } from '@/components/MigrationDialog';
@@ -27,6 +28,17 @@ const GameDetailPage = lazy(loadGameDetailPage);
 const GameEditorPage = lazy(loadGameEditorPage);
 const SettingsPage = lazy(loadSettingsPage);
 const StatisticsPage = lazy(loadStatisticsPage);
+const TranslatorPage = lazy(() => import('@/pages/translator/TranslatorPage'));
+const OverlayApp = lazy(() => import('@/overlay/OverlayApp'));
+const PanelApp = lazy(() => import('@/translator-panel/PanelApp'));
+
+function windowLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return 'main';
+  }
+}
 
 function StartupLoading() {
   return (
@@ -104,6 +116,7 @@ function RoutedApp() {
           <Route path="game/:id/edit" element={<GameEditorPage />} />
           <Route path="stats" element={<StatisticsPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="translator" element={<TranslatorPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
@@ -118,6 +131,21 @@ function RoutedApp() {
 }
 
 export default function App() {
+  const label = windowLabel();
+  if (label === 'overlay') {
+    return (
+      <Suspense fallback={null}>
+        <OverlayApp />
+      </Suspense>
+    );
+  }
+  if (label === 'translator') {
+    return (
+      <Suspense fallback={null}>
+        <PanelApp />
+      </Suspense>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   BookOpen,
+  Captions,
   CircleSlash,
   Edit,
   FolderOpen,
@@ -11,6 +12,7 @@ import {
   MoreVertical,
   Play,
   Settings,
+  SlidersHorizontal,
   Star,
   Trash2
 } from 'lucide-react';
@@ -48,7 +50,9 @@ import {
 import { useUiStore } from '@/stores/ui-store';
 import { useModal } from '@/hooks/use-modal';
 import type { BootstrapData, GameInput } from '@/types/models';
+import type { GameTranslatorSettings } from '@/types/translator';
 import { CharactersTab } from './components/CharactersTab';
+import { GameTranslatorDialog } from './components/GameTranslatorDialog';
 import { OverviewTab } from './components/OverviewTab';
 import { WalkthroughDialog } from './components/WalkthroughDialog';
 import { useGameWalkthrough } from './use-game-walkthrough';
@@ -90,6 +94,7 @@ export default function GameDetailPage() {
   const setRunningGames = useUiStore((state) => state.setRunningGames);
   const [tab, setTab] = useState<DetailTab>('overview');
   const [scrolled, setScrolled] = useState(false);
+  const [translatorOpen, setTranslatorOpen] = useState(false);
   const confirmModal = useModal<'delete' | 'stop'>();
   const confirm = confirmModal.data;
   const game = useQuery({
@@ -104,6 +109,20 @@ export default function GameDetailPage() {
   const favorite = useMutation({
     mutationFn: () => api.setFavorite(id, !game.data?.favorite),
     onSuccess: () => void refreshGameQueries(id),
+    onError: (error) => toast.error(errorMessage(error))
+  });
+  const gameTranslator = useQuery({
+    queryKey: ['game-translator', id],
+    queryFn: () => api.getGameTranslator(id)
+  });
+  const setTranslatorEnabled = useMutation({
+    mutationFn: (enabled: boolean) =>
+      api.updateGameTranslator(id, {
+        ...(gameTranslator.data as GameTranslatorSettings),
+        enabled
+      }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ['game-translator', id] }),
     onError: (error) => toast.error(errorMessage(error))
   });
   const launch = useMutation({
@@ -391,6 +410,18 @@ export default function GameDetailPage() {
                         >
                           <Languages /> Use Japanese Locale
                         </DropdownMenuCheckboxItem>
+                        <DropdownMenuCheckboxItem
+                          checked={gameTranslator.data?.enabled ?? false}
+                          disabled={!gameTranslator.data}
+                          onCheckedChange={(checked) =>
+                            setTranslatorEnabled.mutate(checked === true)
+                          }
+                        >
+                          <Captions /> Use LunaTranslator
+                        </DropdownMenuCheckboxItem>
+                        <DropdownMenuItem onClick={() => setTranslatorOpen(true)}>
+                          <SlidersHorizontal /> Translator settings…
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </ButtonGroup>
@@ -488,6 +519,12 @@ export default function GameDetailPage() {
         onClose={confirmModal.close}
         onOpenChangeComplete={confirmModal.dialogProps.onOpenChangeComplete}
         onConfirm={() => (confirm === 'stop' ? stop.mutate() : remove.mutate())}
+      />
+      <GameTranslatorDialog
+        gameId={id}
+        vndbLinked={!!data.vndbId}
+        open={translatorOpen}
+        onOpenChange={setTranslatorOpen}
       />
     </article>
   );

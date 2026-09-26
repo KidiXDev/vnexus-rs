@@ -62,6 +62,12 @@ mod platform {
         stopped: AtomicBool,
     }
 
+    impl ProcessTree {
+        pub fn pids(&self) -> Vec<u32> {
+            tracked_pids(self)
+        }
+    }
+
     struct OwnedHandle(HANDLE);
 
     unsafe impl Send for OwnedHandle {}

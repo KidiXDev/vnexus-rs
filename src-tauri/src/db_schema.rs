@@ -62,6 +62,10 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             PRIMARY KEY(game_id, started_at)
         );
         CREATE INDEX IF NOT EXISTS play_sessions_started ON play_sessions(started_at);
+        CREATE TABLE IF NOT EXISTS game_translator (
+            game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+            settings TEXT NOT NULL CHECK(json_valid(settings))
+        );
         CREATE TABLE IF NOT EXISTS legacy_migrations (
             fingerprint TEXT PRIMARY KEY,
             source TEXT NOT NULL,

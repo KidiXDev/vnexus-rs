@@ -1,17 +1,14 @@
 use crate::{
     db::Database,
     error::{AppError, AppResult},
+    installer::PinnedArchive,
     models::{GameSessionEvent, RunningGame},
     validation::validate_game_id,
 };
-use futures_util::StreamExt;
-use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    fs::File,
     future::Future,
-    io::Read,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -19,8 +16,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter};
-use tokio::{io::AsyncWriteExt, sync::Notify};
-use uuid::Uuid;
+use tokio::sync::Notify;
 
 #[path = "session_process.rs"]
 mod process;
@@ -32,12 +28,16 @@ use process::{ProcessTree, start_process_tree, stop_process_tree, wait_for_proce
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
 const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
     [Duration::from_millis(100), Duration::from_millis(300)];
-const LOCALE_URL: &str =
-    "https://github.com/KidiXDev/Locale-Emulator/releases/download/v1.0.0/Locale-Emulator-CLI.zip";
-const LOCALE_ARCHIVE_SHA256: &str =
-    "bd67f7f3ee312f53ad2a4634399ce276ab5ba5e348a678afc8f5bda4dd0af0d9";
-const MAX_LOCALE_ARCHIVE: u64 = 128 * 1024 * 1024;
-const MAX_LOCALE_UNPACKED: u64 = 256 * 1024 * 1024;
+const LOCALE_EMULATOR: PinnedArchive = PinnedArchive {
+    label: "Locale Emulator",
+    url: "https://github.com/KidiXDev/Locale-Emulator/releases/download/v1.0.0/Locale-Emulator-CLI.zip",
+    sha256: "bd67f7f3ee312f53ad2a4634399ce276ab5ba5e348a678afc8f5bda4dd0af0d9",
+    max_archive: 128 * 1024 * 1024,
+    max_unpacked: 256 * 1024 * 1024,
+    entries: &[("", "")],
+    verify_files: &["LEProc.exe"],
+    marker: ".leproc.sha256",
+};
 
 #[derive(Clone)]
 pub struct SessionManager {
@@ -126,6 +126,18 @@ impl SessionManager {
             .lock()
             .expect("session lock poisoned")
             .contains_key(game_id)
+    }
+
+    pub fn process_ids(&self, game_id: &str) -> Vec<u32> {
+        match self
+            .slots
+            .lock()
+            .expect("session lock poisoned")
+            .get(game_id)
+        {
+            Some(Slot::Running(session)) => session.process.pids(),
+            _ => Vec::new(),
+        }
     }
 
     pub fn has_busy_sessions(&self) -> bool {
@@ -388,36 +400,8 @@ impl SessionManager {
 
     async fn ensure_locale_emulator(&self) -> AppResult<PathBuf> {
         let _guard = self.locale_lock.lock().await;
-        let executable = self.locale_dir.join("LEProc.exe");
-        let validation_dir = self.locale_dir.clone();
-        if tokio::task::spawn_blocking(move || locale_install_valid(&validation_dir))
-            .await
-            .map_err(join_error)??
-        {
-            return Ok(executable);
-        }
-
-        let parent = self
-            .locale_dir
-            .parent()
-            .ok_or_else(|| AppError::new("io", "Locale Emulator folder has no parent directory"))?;
-        tokio::fs::create_dir_all(parent).await?;
-        let archive = parent.join(format!(".locale-{}.zip.part", Uuid::new_v4()));
-        if let Err(error) = download_locale_archive(&archive).await {
-            let _ = tokio::fs::remove_file(&archive).await;
-            return Err(error);
-        }
-
-        let install_dir = self.locale_dir.clone();
-        let archive_for_install = archive.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            install_locale_archive(&archive_for_install, &install_dir)
-        })
-        .await
-        .map_err(join_error)?;
-        let _ = tokio::fs::remove_file(archive).await;
-        result?;
-        Ok(executable)
+        LOCALE_EMULATOR.ensure(&self.locale_dir, None).await?;
+        Ok(self.locale_dir.join("LEProc.exe"))
     }
 }
 
@@ -475,169 +459,6 @@ fn unix_now() -> i64 {
         .unwrap_or_default()
         .as_secs()
         .min(i64::MAX as u64) as i64
-}
-
-async fn download_locale_archive(path: &Path) -> AppResult<()> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(60))
-        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|_| AppError::new("network", "Locale Emulator download could not start"))?;
-    let response = client
-        .get(LOCALE_URL)
-        .send()
-        .await
-        .map_err(|_| AppError::new("network", "Locale Emulator download failed"))?
-        .error_for_status()
-        .map_err(|_| AppError::new("network", "Locale Emulator download was rejected"))?;
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_LOCALE_ARCHIVE)
-    {
-        return Err(AppError::new(
-            "network",
-            "Locale Emulator archive is unexpectedly large",
-        ));
-    }
-
-    let mut output = tokio::fs::File::create(path).await?;
-    let mut stream = response.bytes_stream();
-    let mut hasher = Sha256::new();
-    let mut size = 0_u64;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk
-            .map_err(|_| AppError::new("network", "Locale Emulator download was interrupted"))?;
-        size = size.saturating_add(chunk.len() as u64);
-        if size > MAX_LOCALE_ARCHIVE {
-            return Err(AppError::new(
-                "network",
-                "Locale Emulator archive is unexpectedly large",
-            ));
-        }
-        hasher.update(&chunk);
-        output.write_all(&chunk).await?;
-    }
-    output.sync_all().await?;
-    let actual = hex::encode(hasher.finalize());
-    if actual != LOCALE_ARCHIVE_SHA256 {
-        return Err(AppError::new(
-            "network",
-            "Locale Emulator archive failed integrity verification",
-        ));
-    }
-    Ok(())
-}
-
-fn install_locale_archive(archive: &Path, destination: &Path) -> AppResult<()> {
-    let parent = destination
-        .parent()
-        .ok_or_else(|| AppError::new("io", "Locale Emulator folder is invalid"))?;
-    let staging = parent.join(format!(".locale-{}.staging", Uuid::new_v4()));
-    std::fs::create_dir_all(&staging)?;
-    let result = extract_locale_archive(archive, &staging).and_then(|_| {
-        let executable = staging.join("LEProc.exe");
-        if !executable.is_file() {
-            return Err(AppError::new(
-                "io",
-                "Locale Emulator archive does not contain LEProc.exe",
-            ));
-        }
-        let executable_hash = hash_file(&executable)?;
-        std::fs::write(staging.join(".leproc.sha256"), executable_hash)?;
-        replace_directory(&staging, destination)
-    });
-    if staging.exists() {
-        let _ = std::fs::remove_dir_all(&staging);
-    }
-    result
-}
-
-fn extract_locale_archive(archive: &Path, destination: &Path) -> AppResult<()> {
-    let mut zip = zip::ZipArchive::new(File::open(archive)?)
-        .map_err(|_| AppError::new("io", "Locale Emulator archive is invalid"))?;
-    let mut total = 0_u64;
-    for index in 0..zip.len() {
-        let mut entry = zip
-            .by_index(index)
-            .map_err(|_| AppError::new("io", "Locale Emulator archive is invalid"))?;
-        let relative = entry.enclosed_name().ok_or_else(|| {
-            AppError::new("io", "Locale Emulator archive contains an unsafe path")
-        })?;
-        if entry
-            .unix_mode()
-            .is_some_and(|mode| mode & 0o170000 == 0o120000)
-        {
-            return Err(AppError::new(
-                "io",
-                "Locale Emulator archive contains a symbolic link",
-            ));
-        }
-        total = total.saturating_add(entry.size());
-        if total > MAX_LOCALE_UNPACKED {
-            return Err(AppError::new(
-                "io",
-                "Locale Emulator archive expands beyond its size limit",
-            ));
-        }
-        let target = destination.join(relative);
-        if entry.is_dir() {
-            std::fs::create_dir_all(&target)?;
-            continue;
-        }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut output = File::create(target)?;
-        std::io::copy(&mut entry, &mut output)?;
-        output.sync_all()?;
-    }
-    Ok(())
-}
-
-fn replace_directory(staging: &Path, destination: &Path) -> AppResult<()> {
-    let backup = destination.with_extension(format!("old-{}", Uuid::new_v4()));
-    if destination.exists() {
-        std::fs::rename(destination, &backup)?;
-    }
-    if let Err(error) = std::fs::rename(staging, destination) {
-        if backup.exists() {
-            let _ = std::fs::rename(&backup, destination);
-        }
-        return Err(error.into());
-    }
-    if backup.exists() {
-        let _ = std::fs::remove_dir_all(backup);
-    }
-    Ok(())
-}
-
-fn locale_install_valid(directory: &Path) -> AppResult<bool> {
-    let executable = directory.join("LEProc.exe");
-    let marker = directory.join(".leproc.sha256");
-    if !executable.is_file() || !marker.is_file() {
-        return Ok(false);
-    }
-    let expected = match std::fs::read_to_string(marker) {
-        Ok(expected) => expected,
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    Ok(expected.trim() == hash_file(&executable)?)
-}
-
-fn hash_file(path: &Path) -> AppResult<String> {
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(hex::encode(hasher.finalize()))
 }
 
 #[cfg(test)]
