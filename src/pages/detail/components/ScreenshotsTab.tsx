@@ -16,6 +16,7 @@ import type { VndbContentConfig, VndbImage } from '@/types/models';
 
 const explicitLimit = { safe: 0, suggestive: 1, explicit: 2 } as const;
 const violenceLimit = { safe: 0, mild: 1, graphic: 2 } as const;
+const arrowOffset: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
 function imageBlur(image: VndbImage, config: VndbContentConfig): string {
   if (image.sexual > explicitLimit[config.explicit] && image.sexual > 1)
@@ -111,21 +112,14 @@ export function ScreenshotsTab({
     void Promise.all(
       adjacent.map(({ image }) => preloadImage(remoteImage(image, true)))
     );
-    const move = (offset: number) =>
-      showViewer((selectedIndex + offset + visible.length) % visible.length);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        move(1);
-      }
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        move(-1);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedIndex, showViewer, visible]);
+  }, [selectedIndex, visible]);
+
+  const onViewerKeyDown = (event: React.KeyboardEvent) => {
+    const offset = arrowOffset[event.key];
+    if (selectedIndex === null || offset === undefined) return;
+    event.preventDefault();
+    showViewer((selectedIndex + offset + visible.length) % visible.length);
+  };
 
   if (!vndbId) {
     return (
@@ -187,6 +181,7 @@ export function ScreenshotsTab({
           showCloseButton={false}
           overlayClassName="bg-black/80 backdrop-blur-sm duration-200"
           className="w-auto border-0 bg-transparent p-0 shadow-none ring-0 duration-200 sm:max-w-none"
+          onKeyDown={onViewerKeyDown}
           style={
             selectedAspect
               ? {
