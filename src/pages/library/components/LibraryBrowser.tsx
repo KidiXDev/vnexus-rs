@@ -152,7 +152,8 @@ function GridBrowser({
     overscan: 2,
     getItemKey: (index) => games[index * columns]?.id ?? `placeholder-${index}`,
     useCachedMeasurements: true,
-    directDomUpdates: true
+    directDomUpdates: true,
+    directDomUpdatesMode: 'position'
   });
   const virtualRows = virtualizer.getVirtualItems();
 
@@ -237,7 +238,8 @@ function ListBrowser({
     overscan: 4,
     getItemKey: (index) => games[index]?.id ?? `placeholder-${index}`,
     useCachedMeasurements: true,
-    directDomUpdates: true
+    directDomUpdates: true,
+    directDomUpdatesMode: 'position'
   });
   const rows = virtualizer.getVirtualItems();
 
