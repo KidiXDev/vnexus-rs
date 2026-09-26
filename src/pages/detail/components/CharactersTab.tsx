@@ -36,6 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { imageAllowed, remoteImage } from '@/lib/covers';
 import { queryKeys } from '@/lib/query';
+import { staggerStyle } from '@/lib/utils';
 import { useModal } from '@/hooks/use-modal';
 import type {
   SpoilerLevel,
@@ -108,10 +109,12 @@ function CharacterSkeleton() {
 
 function CharacterCard({
   character,
+  index,
   config,
   onSelect
 }: {
   character: VndbCharacter;
+  index: number;
   config: VndbContentConfig;
   onSelect: () => void;
 }) {
@@ -122,7 +125,8 @@ function CharacterCard({
   return (
     <button
       type="button"
-      className="group w-full text-left [content-visibility:auto] [contain-intrinsic-size:220px_400px]"
+      className="stagger-in group w-full text-left [content-visibility:auto] [contain-intrinsic-size:220px_400px]"
+      style={staggerStyle(index)}
       aria-label={`View ${character.name}`}
       onClick={onSelect}
       onPointerEnter={() =>
@@ -140,7 +144,7 @@ function CharacterCard({
                 loading="lazy"
                 decoding="async"
                 className="h-full w-full"
-                imageClassName="h-full w-full object-cover"
+                imageClassName="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
             ) : (
               <span className="flex h-full w-full items-center justify-center bg-muted/20 text-muted-foreground">
@@ -391,7 +395,10 @@ function CharacterDialog({
           )}
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col gap-8 p-6 md:flex-row">
+          <div
+            key={character.vndbId}
+            className="animate-in fade-in slide-in-from-bottom-2 flex flex-col gap-8 p-6 duration-300 md:flex-row"
+          >
             <aside className="mx-auto w-64 shrink-0 md:mx-0 md:w-72 lg:w-80">
               <div className="relative aspect-4/5 overflow-hidden rounded-xl border border-border/50 bg-muted/20 shadow-xl">
                 {image ? (
@@ -637,10 +644,11 @@ export function CharactersTab({
             <p className="mb-4 text-sm text-destructive">{refreshError}</p>
           )}
           <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-            {items.map((character) => (
+            {items.map((character, index) => (
               <CharacterCard
                 key={character.vndbId}
                 character={character}
+                index={index}
                 config={config}
                 onSelect={() => characterModal.show(character)}
               />

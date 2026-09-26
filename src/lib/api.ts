@@ -87,6 +87,8 @@ export const api = {
     call<WalkthroughPage>('get_walkthrough_page', { url }),
   getVndbScreenshots: (vndbId: string, refresh = false) =>
     call<VndbScreenshot[]>('vndb_get_screenshots', { vndbId, refresh }),
+  getScreenshotThumbnail: (url: string) =>
+    call<string>('vndb_screenshot_thumbnail', { url }),
   getVndbCharacters: (vndbId: string, refresh = false) =>
     call<VndbCharacter[]>('vndb_get_characters', { vndbId, refresh }),
   refreshGameFromVndb: (gameId: string) =>

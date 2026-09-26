@@ -34,6 +34,7 @@ export const queryKeys = {
     ['walkthrough', id, ...titles] as const,
   walkthroughPage: (url: string) => ['walkthrough-page', url] as const,
   vndbScreenshots: (id: string) => ['vndb', 'screenshots', id] as const,
+  screenshotThumbnail: (url: string) => ['screenshot-thumbnail', url] as const,
   vndbCharacters: (id: string) => ['vndb', 'characters', id] as const
 };
 

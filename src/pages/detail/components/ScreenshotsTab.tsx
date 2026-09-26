@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { ErrorState } from '@/components/Page';
@@ -10,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { imageAllowed, remoteImage } from '@/lib/covers';
 import { queryKeys } from '@/lib/query';
+import { staggerStyle } from '@/lib/utils';
 import { useModal } from '@/hooks/use-modal';
 import type { VndbContentConfig, VndbImage } from '@/types/models';
 
@@ -25,6 +27,36 @@ function imageBlur(image: VndbImage, config: VndbContentConfig): string {
   )
     return 'blur-sm';
   return '';
+}
+
+function ScreenshotThumbnail({
+  image,
+  index,
+  blur
+}: {
+  image: VndbImage;
+  index: number;
+  blur: string;
+}) {
+  const thumbnail = useQuery({
+    queryKey: queryKeys.screenshotThumbnail(image.url),
+    queryFn: () => api.getScreenshotThumbnail(image.url),
+    staleTime: Infinity,
+    retry: false
+  });
+  if (thumbnail.isPending)
+    return <Skeleton className="size-full animate-none rounded-none" />;
+  return (
+    <RemoteImage
+      src={thumbnail.data ? convertFileSrc(thumbnail.data) : remoteImage(image)}
+      alt={`Screenshot ${index + 1}`}
+      decoding="async"
+      width={image.width ?? 640}
+      height={image.height ?? 360}
+      className="h-full w-full"
+      imageClassName={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${blur}`}
+    />
+  );
 }
 
 function ScreenshotSkeleton() {
@@ -123,23 +155,15 @@ export function ScreenshotsTab({
             <button
               type="button"
               key={image.url}
-              className="group cursor-pointer text-left [content-visibility:auto] [contain-intrinsic-size:240px_135px]"
+              className="stagger-in group cursor-pointer text-left [content-visibility:auto] [contain-intrinsic-size:240px_135px]"
+              style={staggerStyle(index)}
               aria-label={`Open screenshot ${index + 1}`}
               onClick={() => viewer.show(index)}
               onPointerEnter={() => void preloadImage(remoteImage(image, true))}
               onFocus={() => void preloadImage(remoteImage(image, true))}
             >
               <span className="relative block aspect-video overflow-hidden rounded-lg border border-border/30 bg-card transition-colors group-hover:border-primary/30">
-                <RemoteImage
-                  src={remoteImage(image)}
-                  alt={`Screenshot ${index + 1}`}
-                  loading="lazy"
-                  decoding="async"
-                  width={image.width ?? 640}
-                  height={image.height ?? 360}
-                  className="h-full w-full"
-                  imageClassName={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${blur}`}
-                />
+                <ScreenshotThumbnail image={image} index={index} blur={blur} />
                 {image.sexual > 0 && (
                   <Badge className="absolute right-3 top-3 z-10 bg-red-500 text-white shadow-lg hover:bg-red-600">
                     {image.sexual > 1 ? 'NSFW' : 'Suggestive'}
@@ -179,11 +203,12 @@ export function ScreenshotsTab({
           </DialogTitle>
           {selected && (
             <RemoteImage
+              key={selected.url}
               src={remoteImage(selected, true)}
               alt={`Screenshot ${(selectedIndex ?? 0) + 1}`}
               width={selected.width ?? undefined}
               height={selected.height ?? undefined}
-              className="size-full rounded-lg shadow-2xl"
+              className="animate-in fade-in zoom-in-98 size-full rounded-lg shadow-2xl duration-200"
               imageClassName="size-full object-contain"
             />
           )}

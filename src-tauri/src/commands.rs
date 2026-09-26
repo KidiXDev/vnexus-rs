@@ -391,6 +391,14 @@ pub async fn vndb_get_screenshots(
 }
 
 #[tauri::command]
+pub async fn vndb_screenshot_thumbnail(
+    state: State<'_, AppState>,
+    url: String,
+) -> AppResult<String> {
+    state.library.screenshot_thumbnail(&url).await
+}
+
+#[tauri::command]
 pub async fn vndb_get_characters(
     state: State<'_, AppState>,
     vndb_id: String,

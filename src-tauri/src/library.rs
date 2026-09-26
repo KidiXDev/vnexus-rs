@@ -311,6 +311,10 @@ impl Library {
         self.db.set_favorite(id, favorite)
     }
 
+    pub async fn screenshot_thumbnail(&self, url: &str) -> AppResult<String> {
+        self.assets.screenshot_thumbnail(url).await
+    }
+
     pub fn delete(&self, id: &str) -> AppResult<()> {
         validate_game_id(id)?;
         self.db.delete_game(id)?;

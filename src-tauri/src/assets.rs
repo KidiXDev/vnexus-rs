@@ -14,6 +14,8 @@ const MAX_COVER_BYTES: usize = 32 * 1024 * 1024;
 const MAX_COVER_DIMENSION: u32 = 8_192;
 const MAX_COVER_PIXELS: u64 = 25_000_000;
 const MAX_DECODE_ALLOC: u64 = 128 * 1024 * 1024;
+const SCREENSHOT_DIRECTORY: &str = "screenshots";
+const SCREENSHOT_THUMBNAIL_WIDTH: u32 = 640;
 
 #[derive(Clone, Debug)]
 pub struct AssetStore {
@@ -246,38 +248,7 @@ impl AssetStore {
         bytes: &[u8],
     ) -> AppResult<ProcessedCover> {
         validate_game_id(game_id)?;
-        if bytes.is_empty() || bytes.len() > MAX_COVER_BYTES {
-            return Err(AppError::invalid(
-                "coverSource",
-                "The cover must be between 1 byte and 32 MiB",
-            ));
-        }
-        let format = image::guess_format(bytes)
-            .map_err(|_| AppError::invalid("coverSource", "The file is not a supported image"))?;
-        let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-        let (width, height) = reader
-            .into_dimensions()
-            .map_err(|_| AppError::invalid("coverSource", "The image header is invalid"))?;
-        if width == 0
-            || height == 0
-            || width > MAX_COVER_DIMENSION
-            || height > MAX_COVER_DIMENSION
-            || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS
-        {
-            return Err(AppError::invalid(
-                "coverSource",
-                "The cover dimensions are unsafe",
-            ));
-        }
-        let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-        let mut limits = Limits::default();
-        limits.max_image_width = Some(MAX_COVER_DIMENSION);
-        limits.max_image_height = Some(MAX_COVER_DIMENSION);
-        limits.max_alloc = Some(MAX_DECODE_ALLOC);
-        reader.limits(limits);
-        let image = reader
-            .decode()
-            .map_err(|_| AppError::invalid("coverSource", "The image could not be decoded"))?;
+        let (format, image) = decode_bounded(bytes)?;
         let digest = hex::encode(Sha256::digest(bytes));
         let directory = self.root.join(game_id);
         std::fs::create_dir_all(&directory)?;
@@ -295,6 +266,32 @@ impl AssetStore {
             cover_320: path_string(&cover_320),
             cover_640: path_string(&cover_640),
         })
+    }
+
+    pub async fn screenshot_thumbnail(&self, url: &str) -> AppResult<String> {
+        if !is_vndb_image_url(url) {
+            return Err(AppError::invalid(
+                "url",
+                "Screenshots must come from VNDB over HTTPS",
+            ));
+        }
+        let directory = self.root.join(SCREENSHOT_DIRECTORY);
+        let path = directory.join(format!("{}.webp", hex::encode(Sha256::digest(url))));
+        if path.is_file() {
+            return Ok(path_string(&path));
+        }
+        let bytes = self.download(url).await?;
+        tokio::task::spawn_blocking(move || {
+            let (_, image) = decode_bounded(&bytes)?;
+            std::fs::create_dir_all(&directory)?;
+            write_asset(
+                &path,
+                &encode_webp(&resize(&image, SCREENSHOT_THUMBNAIL_WIDTH))?,
+            )?;
+            Ok(path_string(&path))
+        })
+        .await
+        .map_err(|_| AppError::new("io", "The screenshot-processing task stopped unexpectedly"))?
     }
 
     pub fn remove_game(&self, game_id: &str) -> AppResult<()> {
@@ -341,6 +338,51 @@ impl AssetStore {
         }
         Ok(Some(canonical))
     }
+}
+
+fn is_vndb_image_url(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url
+                .host_str()
+                .is_some_and(|host| host == "vndb.org" || host.ends_with(".vndb.org"))
+    })
+}
+
+fn decode_bounded(bytes: &[u8]) -> AppResult<(ImageFormat, DynamicImage)> {
+    if bytes.is_empty() || bytes.len() > MAX_COVER_BYTES {
+        return Err(AppError::invalid(
+            "coverSource",
+            "The cover must be between 1 byte and 32 MiB",
+        ));
+    }
+    let format = image::guess_format(bytes)
+        .map_err(|_| AppError::invalid("coverSource", "The file is not a supported image"))?;
+    let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let (width, height) = reader
+        .into_dimensions()
+        .map_err(|_| AppError::invalid("coverSource", "The image header is invalid"))?;
+    if width == 0
+        || height == 0
+        || width > MAX_COVER_DIMENSION
+        || height > MAX_COVER_DIMENSION
+        || u64::from(width) * u64::from(height) > MAX_COVER_PIXELS
+    {
+        return Err(AppError::invalid(
+            "coverSource",
+            "The cover dimensions are unsafe",
+        ));
+    }
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_COVER_DIMENSION);
+    limits.max_image_height = Some(MAX_COVER_DIMENSION);
+    limits.max_alloc = Some(MAX_DECODE_ALLOC);
+    reader.limits(limits);
+    let image = reader
+        .decode()
+        .map_err(|_| AppError::invalid("coverSource", "The image could not be decoded"))?;
+    Ok((format, image))
 }
 
 fn valid_image_mime(value: &str) -> bool {
@@ -488,6 +530,14 @@ mod tests {
     fn validates_supported_remote_mime_types() {
         assert!(valid_image_mime("IMAGE/JPEG"));
         assert!(!valid_image_mime("text/html"));
+    }
+
+    #[test]
+    fn only_fetches_vndb_screenshots_over_https() {
+        assert!(is_vndb_image_url("https://t.vndb.org/sf/12/34512.jpg"));
+        assert!(!is_vndb_image_url("http://t.vndb.org/sf/12/34512.jpg"));
+        assert!(!is_vndb_image_url("https://t.vndb.org.evil.com/a.jpg"));
+        assert!(!is_vndb_image_url("https://evilvndb.org/a.jpg"));
     }
 
     #[test]
