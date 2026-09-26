@@ -1,10 +1,18 @@
 import { Clock, User } from 'lucide-react';
-import { memo } from 'react';
+import { memo, type PointerEvent } from 'react';
 import { CoverImage } from '@/components/CoverImage';
 import { formatPlaytime } from '@/lib/format';
 import { cn, staggerStyle } from '@/lib/utils';
 import type { GameListItem } from '@/types/models';
 import type { GameActionHandlers } from './GameActions';
+
+function press(event: PointerEvent<HTMLElement>) {
+  event.currentTarget.toggleAttribute('data-pressed', event.button === 0);
+}
+
+function release(event: PointerEvent<HTMLElement>) {
+  delete event.currentTarget.dataset.pressed;
+}
 
 export const GameCard = memo(function GameCard({
   game,
@@ -24,21 +32,25 @@ export const GameCard = memo(function GameCard({
       type="button"
       data-game-id={game.id}
       className={cn(
-        'game-card group w-full cursor-pointer text-left',
+        'game-card group w-full cursor-pointer rounded-md text-left transition-shadow duration-200 hover:shadow-md',
         intro !== null && 'stagger-in'
       )}
       style={{ aspectRatio: '2/3', ...staggerStyle(intro ?? 0) }}
       onClick={() => handlers.open(game)}
+      onPointerDown={press}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
       aria-label={`Open ${game.title}`}
     >
-      <div className="relative h-full w-full overflow-hidden rounded-md border border-border/30 bg-card transition-[box-shadow,scale] duration-200 ease-out group-hover:shadow-md group-active:scale-[0.96] group-active:duration-100">
+      <div className="relative h-full w-full rounded-md bg-card transition-[scale] duration-200 ease-out [clip-path:inset(0_round_var(--radius-md))] mask-[linear-gradient(#000,#000)] group-hover:after:opacity-0 group-focus-within:after:opacity-0 group-data-pressed:scale-[0.98] group-data-pressed:duration-100 after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:border after:border-border/30 after:transition-opacity after:duration-200">
         <CoverImage
           title={game.title}
           cover320={game.cover320}
           cover640={game.cover640}
           eager={eager}
           displayWidth={displayWidth}
-          className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+          className="h-full w-full object-cover"
         />
         {game.running && (
           <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-full bg-black/80 px-2 py-1">

@@ -5,7 +5,7 @@ use crate::migration::{legacy_cover_name, map_legacy_value_bytes};
 use crate::models::{
     ConflictPolicy, GameDetail, PackagePreview, TransferProgress, TransferReport, TransferWarning,
 };
-use crate::validation::valid_game_detail;
+use crate::validation::{normalized_rating, valid_game_detail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -215,6 +215,9 @@ pub fn import_package_with_progress(
                 completed: index as u64,
                 total,
             })?;
+            game.rating = game
+                .rating
+                .and_then(|rating| normalized_rating(rating.into()));
             validate_game(&game)?;
             if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::KeepExisting) {
                 report.skipped += 1;
@@ -265,7 +268,7 @@ pub fn import_package_with_progress(
     }
     progress(TransferProgress {
         phase: "import".into(),
-        completed: 0,
+        completed: games.len() as u64,
         total: games.len() as u64,
     })?;
     let results = db.import_bundle(&games, &cache, policy)?;
@@ -377,8 +380,7 @@ pub fn export_package_with_progress(
         completed: games.len() as u64,
         total: games.len() as u64,
     })?;
-    let file = writer.finish().map_err(zip_error)?;
-    file.sync_all()?;
+    writer.finish().map_err(zip_error)?.sync_all()?;
     replace_output(path, &partial.path)?;
     partial.committed = true;
     report.imported = games.len() as u64;
@@ -778,5 +780,16 @@ mod tests {
                 .to_string_lossy()
                 .starts_with("library.partial-")
         }));
+    }
+
+    #[test]
+    fn export_overwrites_an_existing_package() {
+        let root = std::env::temp_dir().join(format!("vnexus-export-{}", Uuid::new_v4()));
+        let db = Database::open(root.join("library.sqlite3")).unwrap();
+        let assets = AssetStore::new(root.join("covers"), reqwest::Client::new()).unwrap();
+        let output = root.join("library.vnxpkg");
+        export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
+        export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
+        assert!(open_archive(&output).is_ok());
     }
 }

@@ -119,6 +119,7 @@ export interface GameDetail {
   installSizeBytes: number | null;
   walkthroughUrl: string | null;
   running: boolean;
+  executableMissing: boolean;
 }
 
 export interface LibraryStats {

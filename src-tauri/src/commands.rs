@@ -14,7 +14,10 @@ use crate::{
     vndb::VndbClient,
     walkthrough::WalkthroughFinder,
 };
-use std::{path::PathBuf, sync::RwLock};
+use std::{
+    path::{Path, PathBuf},
+    sync::RwLock,
+};
 use tauri::{AppHandle, Manager, State};
 
 mod transfer;
@@ -116,9 +119,17 @@ pub async fn list_games(state: State<'_, AppState>, query: GameListQuery) -> App
 pub async fn get_game(state: State<'_, AppState>, game_id: String) -> AppResult<GameDetail> {
     let library = state.library.clone();
     let lookup_id = game_id.clone();
-    let mut game = background(move || library.get(&lookup_id)).await?;
+    let mut game = background(move || library.get(&lookup_id).map(with_executable_check)).await?;
     game.running = state.sessions.is_running(&game_id);
     Ok(game)
+}
+
+fn with_executable_check(mut game: GameDetail) -> GameDetail {
+    game.executable_missing = game
+        .executable_path
+        .as_deref()
+        .is_some_and(|path| !Path::new(path).is_file());
+    game
 }
 
 #[tauri::command]
@@ -226,7 +237,7 @@ pub async fn update_game(
         schedule_size_refresh(library, &game);
     }
     tauri::async_runtime::spawn(sync_discord(app));
-    Ok(game)
+    Ok(with_executable_check(game))
 }
 
 fn schedule_size_refresh(library: Library, game: &GameDetail) {

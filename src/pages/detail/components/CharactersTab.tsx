@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
 import { preloadImage } from '@/lib/image-cache';
-import { plainVndbText, VndbText } from '@/components/VndbText';
+import { VndbText } from '@/components/VndbText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -95,11 +95,7 @@ function CharacterSkeleton() {
         {Array.from({ length: 14 }, (_, index) => (
           <div key={index} className="space-y-3">
             <Skeleton className="aspect-4/5 w-full rounded-xl" />
-            <div className="space-y-2 px-2">
-              <Skeleton className="h-5 w-3/4" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-5/6" />
-            </div>
+            <Skeleton className="mx-2 h-4 w-3/4" />
           </div>
         ))}
       </div>
@@ -125,7 +121,7 @@ function CharacterCard({
   return (
     <button
       type="button"
-      className="stagger-in group w-full text-left [content-visibility:auto] [contain-intrinsic-size:220px_400px]"
+      className="stagger-in group w-full min-w-0 text-left [content-visibility:auto] [contain-intrinsic-size:auto_220px_auto_320px]"
       style={staggerStyle(index)}
       aria-label={`View ${character.name}`}
       onClick={onSelect}
@@ -134,8 +130,8 @@ function CharacterCard({
       }
       onFocus={() => image && void preloadImage(remoteImage(image, true))}
     >
-      <Card className="h-100 cursor-pointer gap-0 overflow-hidden border-border/30 bg-card p-0 transition-colors duration-150 group-hover:border-primary/40">
-        <CardContent className="h-full p-0">
+      <Card className="cursor-pointer gap-0 overflow-hidden bg-card p-0 transition-shadow duration-150 group-hover:ring-2 group-hover:ring-primary group-focus-visible:ring-2 group-focus-visible:ring-primary">
+        <CardContent className="p-0">
           <div className="relative aspect-4/5 overflow-hidden">
             {image ? (
               <RemoteImage
@@ -144,7 +140,7 @@ function CharacterCard({
                 loading="lazy"
                 decoding="async"
                 className="h-full w-full"
-                imageClassName="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                imageClassName="h-full w-full object-cover"
               />
             ) : (
               <span className="flex h-full w-full items-center justify-center bg-muted/20 text-muted-foreground">
@@ -152,14 +148,9 @@ function CharacterCard({
               </span>
             )}
           </div>
-          <div className="space-y-2 p-4">
-            <h3 className="line-clamp-1 font-semibold text-foreground">
-              {character.name}
-            </h3>
-            <div className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-              {plainVndbText(character.description || 'No description')}
-            </div>
-          </div>
+          <h3 className="truncate px-3 py-2.5 text-center text-sm font-semibold text-foreground">
+            {character.name}
+          </h3>
         </CardContent>
       </Card>
     </button>

@@ -40,6 +40,7 @@ fn game(index: u128, title: impl Into<String>) -> GameDetail {
         install_size_bytes: None,
         walkthrough_url: None,
         running: false,
+        executable_missing: false,
     }
 }
 
@@ -205,6 +206,29 @@ fn version_four_rebuilds_rowid_fts_without_losing_data() {
     assert_eq!(reopened.list_games(&request).unwrap().items.len(), 1);
     reopened.clear().unwrap();
     assert!(reopened.list_games(&request).unwrap().items.is_empty());
+}
+
+#[test]
+fn version_five_rescales_raw_vndb_ratings() {
+    let db = database();
+    insert_games(&db, [game(1, "Raw"), game(2, "Scaled")]);
+    let connection = db.connect().unwrap();
+    connection
+        .execute("UPDATE games SET rating = 67.1 WHERE title = 'Raw'", [])
+        .unwrap();
+    connection
+        .execute("UPDATE games SET rating = 7.5 WHERE title = 'Scaled'", [])
+        .unwrap();
+    connection.pragma_update(None, "user_version", 4).unwrap();
+    let reopened = Database::open(db.path.clone()).unwrap();
+    let rating = |id| {
+        reopened
+            .get_game(&Uuid::from_u128(id).to_string())
+            .unwrap()
+            .rating
+    };
+    assert!((rating(1).unwrap() - 6.71).abs() < 1e-4);
+    assert_eq!(rating(2), Some(7.5));
 }
 
 #[test]

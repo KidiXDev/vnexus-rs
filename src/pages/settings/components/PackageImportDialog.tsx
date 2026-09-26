@@ -1,5 +1,5 @@
 import { PendingLabel } from '@/components/PendingLabel';
-import { AlertTriangle, PackageOpen } from 'lucide-react';
+import { PackageOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,14 +19,18 @@ import {
   FieldSet,
   FieldTitle
 } from '@/components/ui/field';
-import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import type {
   ConflictPolicy,
   PackagePreview,
-  TransferProgress,
-  TransferWarning
+  TransferProgress
 } from '@/types/models';
+import {
+  TransferProgressPanel,
+  TransferResultPanel,
+  TransferWarnings,
+  type TransferResult
+} from './TransferProgressDialog';
 
 const conflictOptions: Array<{
   value: ConflictPolicy;
@@ -62,23 +66,6 @@ function PackageSummary({ preview }: { preview: PackagePreview }) {
         </span>
       </div>
     </div>
-  );
-}
-
-function PackageWarnings({ warnings }: { warnings: TransferWarning[] }) {
-  if (warnings.length === 0) return null;
-  return (
-    <output className="block max-h-28 space-y-2 overflow-y-auto">
-      {warnings.map((warning, index) => (
-        <p
-          key={`${warning.category}-${index}`}
-          className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-2 text-sm text-amber-200"
-        >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          {warning.message}
-        </p>
-      ))}
-    </output>
   );
 }
 
@@ -118,29 +105,11 @@ function ConflictOptions({
   );
 }
 
-function ImportProgress({ progress }: { progress: TransferProgress | null }) {
-  if (!progress) return null;
-  const percentage = Math.min(
-    100,
-    Math.max(0, (progress.completed / Math.max(progress.total, 1)) * 100)
-  );
-  return (
-    <div className="space-y-2">
-      <div className="flex justify-between gap-4 text-sm">
-        <span>{progress.phase}</span>
-        <span className="text-muted-foreground tabular-nums">
-          {progress.completed} / {progress.total}
-        </span>
-      </div>
-      <Progress value={percentage} />
-    </div>
-  );
-}
-
 export function PackageImportDialog({
   open,
   preview,
   progress,
+  result,
   busy,
   onImport,
   onClose,
@@ -149,6 +118,7 @@ export function PackageImportDialog({
   open: boolean;
   preview: PackagePreview | null;
   progress: TransferProgress | null;
+  result: TransferResult | null;
   busy: boolean;
   onImport: (policy: ConflictPolicy) => void;
   onClose: () => void;
@@ -174,17 +144,37 @@ export function PackageImportDialog({
           </DialogDescription>
         </DialogHeader>
         {preview && <PackageSummary preview={preview} />}
-        {preview && <PackageWarnings warnings={preview.warnings} />}
-        <ConflictOptions policy={policy} busy={busy} onChange={setPolicy} />
-        <ImportProgress progress={progress} />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={() => onImport(policy)} disabled={busy || !preview}>
-            <PendingLabel pending={busy}>Import Package</PendingLabel>
-          </Button>
-        </DialogFooter>
+        {result?.status === 'success' ? (
+          <>
+            <TransferResultPanel result={result} />
+            <DialogFooter>
+              <Button onClick={onClose}>Done</Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            {preview && <TransferWarnings warnings={preview.warnings} />}
+            <ConflictOptions policy={policy} busy={busy} onChange={setPolicy} />
+            {result ? (
+              <TransferResultPanel result={result} />
+            ) : (
+              progress && <TransferProgressPanel progress={progress} />
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose} disabled={busy}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() => onImport(policy)}
+                disabled={busy || !preview}
+              >
+                <PendingLabel pending={busy}>
+                  {result ? 'Try Again' : 'Import Package'}
+                </PendingLabel>
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

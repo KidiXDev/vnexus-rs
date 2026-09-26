@@ -48,6 +48,21 @@ export function plainVndbText(value: string) {
   return plain(parse(value));
 }
 
+function Spoiler({ children }: { children: ReactNode }) {
+  return (
+    <label className="cursor-pointer">
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        aria-label="Reveal spoiler"
+      />
+      <span className="rounded-sm bg-foreground px-0.5 text-transparent box-decoration-clone transition-colors select-none peer-checked:bg-foreground/10 peer-checked:text-foreground peer-checked:select-text peer-focus-visible:outline-2 peer-focus-visible:outline-primary">
+        {children}
+      </span>
+    </label>
+  );
+}
+
 function render(
   nodes: Node[],
   onCharacter?: (id: string) => void
@@ -69,14 +84,7 @@ function render(
         </blockquote>
       );
     if (node.tag === 'spoiler')
-      return (
-        <button
-          key={index}
-          className="inline rounded-sm bg-foreground px-0.5 text-transparent transition-colors hover:bg-foreground/10 hover:text-foreground focus:bg-foreground/10 focus:text-foreground"
-        >
-          {children}
-        </button>
-      );
+      return <Spoiler key={index}>{children}</Spoiler>;
     const destination = (node.argument ?? plain(node.children)).trim();
     const character = destination.match(/^\/?(c[1-9]\d*)$/iu)?.[1];
     if (character && onCharacter)

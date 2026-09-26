@@ -167,9 +167,7 @@ export function ScreenshotsTab({
                     Violence
                   </Badge>
                 )}
-                <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/20">
-                  <ImageIcon className="size-6 text-white opacity-0 transition-opacity group-hover:opacity-100" />
-                </span>
+                <span className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/20" />
               </span>
             </button>
           );

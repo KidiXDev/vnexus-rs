@@ -39,12 +39,16 @@ import type {
   BootstrapData,
   ConflictPolicy,
   PackagePreview,
-  TransferProgress
+  TransferProgress,
+  TransferReport
 } from '@/types/models';
 import { PackageImportDialog } from './components/PackageImportDialog';
 import { SettingRow, SettingsSection } from './components/SettingsSection';
 import { SettingsInfoPanel } from './components/SettingsInfoPanel';
-import { TransferProgressDialog } from './components/TransferProgressDialog';
+import {
+  TransferProgressDialog,
+  type TransferResult
+} from './components/TransferProgressDialog';
 
 const selectOptions = {
   explicit: [
@@ -102,8 +106,27 @@ function ContentSelect({
   );
 }
 
+const TRANSFER_MIN_MS = 1200;
+
 function initialProgress(phase: string): TransferProgress {
-  return { phase, completed: 0, total: 1 };
+  return { phase, completed: 0, total: 0 };
+}
+
+function reportResult(verb: string, report: TransferReport): TransferResult {
+  const parts = [
+    `${verb} ${report.imported} game${report.imported === 1 ? '' : 's'}`
+  ];
+  if (report.replaced > 0) parts.push(`${report.replaced} replaced`);
+  if (report.skipped > 0) parts.push(`${report.skipped} skipped`);
+  return {
+    status: 'success',
+    message: `${parts.join(', ')}.`,
+    warnings: report.warnings
+  };
+}
+
+function errorResult(error: unknown): TransferResult {
+  return { status: 'error', message: errorMessage(error), warnings: [] };
 }
 
 export default function SettingsPage() {
@@ -121,6 +144,9 @@ export default function SettingsPage() {
   const [activeTransfer, setActiveTransfer] = useState<
     'export' | 'import' | 'migration' | null
   >(null);
+  const [transferResult, setTransferResult] = useState<TransferResult | null>(
+    null
+  );
   const [inspectingPackage, setInspectingPackage] = useState(false);
   const [selectingMigration, setSelectingMigration] = useState(false);
 
@@ -161,68 +187,50 @@ export default function SettingsPage() {
 
   const importing = useMutation({
     mutationFn: ({ path, policy }: { path: string; policy: ConflictPolicy }) =>
-      withMinimumDuration(api.importLibraryPackage(path, policy, setProgress)),
+      withMinimumDuration(
+        api.importLibraryPackage(path, policy, setProgress),
+        TRANSFER_MIN_MS
+      ),
     onSuccess: async (report) => {
-      packageModal.close();
-      setPackagePath(null);
-      setProgress(null);
-      setActiveTransfer(null);
+      setTransferResult(reportResult('Imported', report));
       await refreshGameQueries();
-      toast.success(
-        `Successfully imported ${report.imported} game${report.imported === 1 ? '' : 's'}.`
-      );
-      if (report.warnings.length > 0) {
-        toast.info(
-          `${report.warnings.length} import warning${report.warnings.length === 1 ? '' : 's'}.`
-        );
-      }
     },
-    onError: (error) => {
-      setProgress(null);
-      setActiveTransfer(null);
-      toast.error(errorMessage(error));
-    }
+    onError: (error) => setTransferResult(errorResult(error))
   });
 
   const exporting = useMutation({
     mutationFn: (path: string) =>
-      withMinimumDuration(api.exportLibraryPackage(path, setProgress)),
-    onSuccess: () => {
-      setProgress(null);
-      setActiveTransfer(null);
-      toast.success('Your library has been exported successfully.');
-    },
-    onError: (error) => {
-      setProgress(null);
-      setActiveTransfer(null);
-      toast.error(errorMessage(error));
-    }
+      withMinimumDuration(
+        api.exportLibraryPackage(path, setProgress),
+        TRANSFER_MIN_MS
+      ),
+    onSuccess: () =>
+      setTransferResult({
+        status: 'success',
+        message: 'Your library has been exported successfully.',
+        warnings: []
+      }),
+    onError: (error) => setTransferResult(errorResult(error))
   });
 
   const migration = useMutation({
     mutationFn: (sourceDir: string | null) =>
       withMinimumDuration(
-        api.migrateLegacyLibrary(sourceDir ?? undefined, setProgress)
+        api.migrateLegacyLibrary(sourceDir ?? undefined, setProgress),
+        TRANSFER_MIN_MS
       ),
     onSuccess: async (report) => {
-      setProgress(null);
-      setActiveTransfer(null);
+      setTransferResult(reportResult('Migrated', report));
       await refreshGameQueries();
-      toast.success(
-        `Migrated ${report.imported} game${report.imported === 1 ? '' : 's'}.`
-      );
-      if (report.warnings.length > 0) {
-        toast.info(
-          `${report.warnings.length} migration warning${report.warnings.length === 1 ? '' : 's'}.`
-        );
-      }
     },
-    onError: (error) => {
-      setProgress(null);
-      setActiveTransfer(null);
-      toast.error(errorMessage(error));
-    }
+    onError: (error) => setTransferResult(errorResult(error))
   });
+
+  const finishTransfer = (open: boolean) => {
+    if (open) return;
+    setTransferResult(null);
+    setActiveTransfer(null);
+  };
 
   const config = bootstrap.data?.config;
   const save = (changes: Partial<AppConfig>) => {
@@ -241,7 +249,9 @@ export default function SettingsPage() {
       if (typeof path !== 'string') return;
       setInspectingPackage(true);
       setPackagePath(path);
-      packageModal.show(await api.inspectLibraryPackage(path));
+      packageModal.show(
+        await withMinimumDuration(api.inspectLibraryPackage(path))
+      );
     } catch (error) {
       setPackagePath(null);
       packageModal.close();
@@ -517,9 +527,11 @@ export default function SettingsPage() {
         open={packageModal.open}
         preview={packagePreview}
         progress={activeTransfer === 'import' ? progress : null}
+        result={activeTransfer === 'import' ? transferResult : null}
         busy={importing.isPending}
         onImport={(policy) => {
           if (!packagePath) return;
+          setTransferResult(null);
           setActiveTransfer('import');
           setProgress(initialProgress('Preparing library package'));
           importing.mutate({ path: packagePath, policy });
@@ -530,7 +542,10 @@ export default function SettingsPage() {
             setPackagePath(null);
           }
         }}
-        onOpenChangeComplete={packageModal.dialogProps.onOpenChangeComplete}
+        onOpenChangeComplete={(open) => {
+          packageModal.dialogProps.onOpenChangeComplete(open);
+          finishTransfer(open);
+        }}
       />
 
       <TransferProgressDialog
@@ -548,7 +563,12 @@ export default function SettingsPage() {
             ? progress
             : null
         }
-        onOpenChangeComplete={progressModal.dialogProps.onOpenChangeComplete}
+        result={transferResult}
+        onClose={progressModal.close}
+        onOpenChangeComplete={(open) => {
+          progressModal.dialogProps.onOpenChangeComplete(open);
+          finishTransfer(open);
+        }}
       />
 
       <ConfirmDialog

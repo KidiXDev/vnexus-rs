@@ -264,6 +264,8 @@ pub struct GameDetail {
     pub walkthrough_url: Option<String>,
     #[serde(default)]
     pub running: bool,
+    #[serde(default)]
+    pub executable_missing: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

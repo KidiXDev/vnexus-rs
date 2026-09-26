@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   BookOpen,
+  CircleSlash,
   Edit,
   FolderOpen,
   Heart,
@@ -349,7 +350,7 @@ export default function GameDetailPage() {
                     stopping={stop.isPending}
                     onStop={() => confirmModal.show('stop')}
                   />
-                ) : data.executablePath ? (
+                ) : data.executablePath && !data.executableMissing ? (
                   <ButtonGroup className="rounded-md shadow-lg">
                     <Button
                       size="lg"
@@ -394,15 +395,22 @@ export default function GameDetailPage() {
                     </DropdownMenu>
                   </ButtonGroup>
                 ) : (
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    className="border-white/20 bg-background/20 text-white hover:bg-background/40"
-                    disabled={update.isPending}
-                    onClick={() => void locateExecutable()}
-                  >
-                    <FolderOpen /> Locate Executable
-                  </Button>
+                  <>
+                    {data.executableMissing && (
+                      <Button size="lg" variant="secondary" disabled>
+                        <CircleSlash /> Not Installed
+                      </Button>
+                    )}
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="border-white/20 bg-background/20 text-white hover:bg-background/40"
+                      disabled={update.isPending}
+                      onClick={() => void locateExecutable()}
+                    >
+                      <FolderOpen /> Locate Executable
+                    </Button>
+                  </>
                 )}
               </div>
             </div>

@@ -52,6 +52,14 @@ fn valid_persisted_date(value: &str) -> bool {
     }
 }
 
+pub fn normalized_rating(value: f64) -> Option<f32> {
+    value
+        .is_finite()
+        .then_some(if value > 10.0 { value / 10.0 } else { value })
+        .filter(|value| (0.0..=10.0).contains(value))
+        .map(|value| value as f32)
+}
+
 pub fn valid_bounded_text(value: &str, max_chars: usize, allow_empty: bool) -> bool {
     let value = value.trim();
     (allow_empty || !value.is_empty()) && value.chars().count() <= max_chars
@@ -131,5 +139,12 @@ mod tests {
         assert!(validate_game_id("550e8400-e29b-41d4-a716-446655440000").is_ok());
         assert!(!valid_path_text(&"x".repeat(MAX_PATH_BYTES + 1)));
         assert!(valid_release_date("2026-08-12"));
+    }
+
+    #[test]
+    fn normalizes_vndb_rating_scale() {
+        assert_eq!(normalized_rating(84.7), Some(8.47));
+        assert_eq!(normalized_rating(8.2), Some(8.2));
+        assert_eq!(normalized_rating(101.0), None);
     }
 }

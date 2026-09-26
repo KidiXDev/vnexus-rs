@@ -74,7 +74,7 @@ function useScrollRestoration(mode: 'grid' | 'list', signature: string) {
   return { parent, onScroll };
 }
 
-const INTRO_MS = 900;
+const INTRO_MS = 1300;
 
 function useIntro(key: string | null) {
   const [state, setState] = useState({ key, done: false });
@@ -181,7 +181,10 @@ function GridBrowser({
       data-scrolling={virtualizer.isScrolling || undefined}
       onScroll={onScroll}
     >
-      <div ref={virtualizer.containerRef} className="relative w-full">
+      <div
+        ref={virtualizer.containerRef}
+        className="relative w-full [--stagger-max:40] [--stagger-step:20ms]"
+      >
         {virtualRows.map((row) => {
           const start = row.index * columns;
           const rowGames = games.slice(start, start + columns);
@@ -205,7 +208,9 @@ function GridBrowser({
                   eager={start + index < columns}
                   displayWidth={displayWidth}
                   intro={
-                    intro ? row.index - virtualRows[0].index + index : null
+                    intro
+                      ? (row.index - virtualRows[0].index) * columns + index
+                      : null
                   }
                 />
               ))}

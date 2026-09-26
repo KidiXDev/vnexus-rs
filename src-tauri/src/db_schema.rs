@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::{Connection, OptionalExtension};
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 pub fn initialize(connection: &Connection) -> AppResult<()> {
     // ponytail: FTS rowids mirror games.rowid; rebuild FTS before adding VACUUM support.
@@ -86,7 +86,7 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
         "TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb'))",
     )?;
     add_missing_column(connection, "walkthrough_url", "TEXT")?;
-    if previous_version < SCHEMA_VERSION {
+    if previous_version < 4 {
         connection.execute_batch(
             "BEGIN IMMEDIATE;
              DROP TRIGGER IF EXISTS games_fts_insert;
@@ -112,6 +112,12 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
              END;
              PRAGMA user_version=4;
              COMMIT;",
+        )?;
+    }
+    if previous_version < 5 {
+        connection.execute(
+            "UPDATE games SET rating = CASE WHEN rating <= 100 THEN rating / 10.0 END WHERE rating > 10",
+            [],
         )?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;

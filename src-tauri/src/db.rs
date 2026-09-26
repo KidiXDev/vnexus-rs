@@ -7,7 +7,7 @@ use crate::models::{
     ConflictPolicy, GameDetail, GameInput, GameListItem, GameListQuery, GamePage, LibraryStats,
     SortDirection, VndbOverview,
 };
-use crate::validation::validate_cache_section;
+use crate::validation::{normalized_rating, validate_cache_section};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -109,6 +109,7 @@ impl Database {
             install_size_bytes: None,
             walkthrough_url: clean_optional(input.walkthrough_url.as_deref()),
             running: false,
+            executable_missing: false,
         };
         self.insert_detail(&self.connect()?, &game)?;
         Ok(game)
@@ -371,7 +372,8 @@ impl Database {
              release_date=?6,remote_tags=?7,platforms=?8,rating=?9,updated_at=?10 WHERE id=?11",
             params![overview.vndb_id, overview.title, overview.alternate_title,
                 overview.developers.join(", "), overview.description, overview.released,
-                json(&overview.tags)?, json(&overview.platforms)?, overview.rating,
+                json(&overview.tags)?, json(&overview.platforms)?,
+                overview.rating.and_then(|rating| normalized_rating(rating.into())),
                 OffsetDateTime::now_utc().unix_timestamp(), id],
         )?, "Game")?;
         if let Some(cover) = cover {
@@ -635,6 +637,7 @@ fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
         install_size_bytes: row.get::<_, Option<i64>>(26)?.map(|v| v as u64),
         walkthrough_url: row.get(27)?,
         running: false,
+        executable_missing: false,
     })
 }
 

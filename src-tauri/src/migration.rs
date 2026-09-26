@@ -8,6 +8,7 @@ use crate::models::{
     VndbCharacter, VndbExternalLink, VndbImage, VndbOverview, VndbScreenshot, VndbTrait,
     VndbVoiceActor,
 };
+use crate::validation::normalized_rating;
 use aes::Aes256;
 use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
 use rusqlite::{Connection, MAIN_DB, OptionalExtension};
@@ -516,7 +517,7 @@ pub(crate) fn map_legacy_value_bytes(
         platforms: strings(object.get("platforms")),
         rating: number(object.get("rating"))
             .or_else(|| number(object.get("average")))
-            .and_then(legacy_rating),
+            .and_then(normalized_rating),
         cover_source,
         cover_provenance: cover_provenance.into(),
         cover_original: None,
@@ -532,6 +533,7 @@ pub(crate) fn map_legacy_value_bytes(
         install_size_bytes: text(object, "size").and_then(|value| parse_size(&value)),
         walkthrough_url: None,
         running: false,
+        executable_missing: false,
     };
     if let Some(name) = legacy_cover_name(value) {
         match cover.filter(|(cover_name, _)| *cover_name == name) {
@@ -566,14 +568,6 @@ pub(crate) fn map_legacy_value_bytes(
         characters: (!characters.is_empty()).then_some(characters),
         warnings,
     })
-}
-
-fn legacy_rating(value: f64) -> Option<f32> {
-    value
-        .is_finite()
-        .then_some(if value > 10.0 { value / 10.0 } else { value })
-        .filter(|value| (0.0..=10.0).contains(value))
-        .map(|value| value as f32)
 }
 
 pub(crate) fn legacy_cover_name(value: &Value) -> Option<String> {
