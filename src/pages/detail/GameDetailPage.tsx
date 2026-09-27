@@ -21,7 +21,8 @@ import { useNavigate, useParams } from 'react-router';
 import { CoverImage } from '@/components/CoverImage';
 import { Spinner } from '@/components/ui/spinner';
 import { RemoteImage } from '@/components/RemoteImage';
-import { ConfirmDialog } from '@/components/Modal';
+import { useConfirm } from '@/components/ConfirmProvider';
+import { deleteGameConfirmation } from '@/lib/confirmations';
 import { ErrorState } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,6 @@ import {
   refreshGameQueries
 } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
-import { useModal } from '@/hooks/use-modal';
 import type { BootstrapData, GameInput } from '@/types/models';
 import type { GameTranslatorSettings } from '@/types/translator';
 import { CharactersTab } from './components/CharactersTab';
@@ -96,8 +96,7 @@ export default function GameDetailPage() {
   const [tab, setTab] = useState<DetailTab>('overview');
   const [scrolled, setScrolled] = useState(false);
   const [translatorOpen, setTranslatorOpen] = useState(false);
-  const confirmModal = useModal<'delete' | 'stop'>();
-  const confirm = confirmModal.data;
+  const confirm = useConfirm();
   const game = useQuery({
     queryKey: queryKeys.game(id),
     queryFn: () => api.getGame(id)
@@ -146,7 +145,6 @@ export default function GameDetailPage() {
   const stop = useMutation({
     mutationFn: () => withMinimumDuration(api.stopGame(id)),
     onSuccess: async () => {
-      confirmModal.close();
       reconcileRunningGames(await api.listRunningGames());
     },
     onError: (error) => toast.error(errorMessage(error))
@@ -173,6 +171,21 @@ export default function GameDetailPage() {
     onSuccess: () => void refreshGameQueries(id),
     onError: (error) => toast.error(errorMessage(error))
   });
+
+  const confirmStop = () =>
+    void confirm({
+      title: 'Force Stop Game',
+      description:
+        'This terminates the game and its child processes. Unsaved progress inside the game may be lost.',
+      confirmLabel: 'Force Stop',
+      action: () => stop.mutateAsync()
+    });
+  const confirmDelete = () =>
+    void confirm(
+      deleteGameConfirmation(game.data?.title ?? 'this game', () =>
+        remove.mutateAsync()
+      )
+    );
 
   if (game.isPending) return <DetailLoading />;
   if (game.isError)
@@ -267,10 +280,7 @@ export default function GameDetailPage() {
               >
                 <FolderOpen /> Open Game Folder
               </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => confirmModal.show('delete')}
-              >
+              <DropdownMenuItem variant="destructive" onClick={confirmDelete}>
                 <Trash2 /> Remove from Library
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -374,7 +384,7 @@ export default function GameDetailPage() {
                   <PlayingControls
                     startedAt={session.startedAt}
                     stopping={stop.isPending}
-                    onStop={() => confirmModal.show('stop')}
+                    onStop={confirmStop}
                   />
                 ) : data.executablePath && !data.executableMissing ? (
                   <ButtonGroup className="rounded-md shadow-lg">
@@ -520,21 +530,6 @@ export default function GameDetailPage() {
           {...walkthrough.reader}
         />
       )}
-      <ConfirmDialog
-        open={confirmModal.open}
-        title={confirm === 'stop' ? 'Force stop game' : 'Delete game'}
-        description={
-          confirm === 'stop'
-            ? 'This terminates the game and its child processes. Unsaved progress inside the game may be lost.'
-            : `Remove “${data.title}” and its managed cover files? The installed game will not be deleted.`
-        }
-        confirmLabel={confirm === 'stop' ? 'Force stop' : 'Delete'}
-        destructive
-        busy={confirm === 'stop' ? stop.isPending : remove.isPending}
-        onClose={confirmModal.close}
-        onOpenChangeComplete={confirmModal.dialogProps.onOpenChangeComplete}
-        onConfirm={() => (confirm === 'stop' ? stop.mutate() : remove.mutate())}
-      />
       <GameTranslatorDialog
         gameId={id}
         vndbLinked={!!data.vndbId}

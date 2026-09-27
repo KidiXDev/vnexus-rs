@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
 import { gameInputFromDetail } from '@/lib/games';
@@ -48,6 +49,7 @@ export default function GameEditorPage() {
   const navigate = useNavigate();
   const [input, setInput] = useState<GameInput>(emptyGame);
   const searchModal = useModal();
+  const confirm = useConfirm();
   const [initializedId, setInitializedId] = useState<string | null>(null);
   const game = useQuery({
     queryKey: queryKeys.game(id ?? ''),
@@ -109,6 +111,26 @@ export default function GameEditorPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
 
+  const baseline =
+    editMode && game.data ? gameInputFromDetail(game.data) : emptyGame;
+  const dirty = JSON.stringify(input) !== JSON.stringify(baseline);
+
+  const discard = async () => {
+    if (
+      dirty &&
+      !(await confirm({
+        title: editMode ? 'Discard Changes' : 'Reset Form',
+        description: editMode
+          ? 'Discard your unsaved changes to this game?'
+          : 'Clear everything entered for this new game?',
+        confirmLabel: editMode ? 'Discard' : 'Reset'
+      }))
+    )
+      return;
+    if (editMode) navigate(`/game/${id}`);
+    else setInput({ ...emptyGame, launchArguments: [], customTags: [] });
+  };
+
   if (editMode && game.isPending) return <LoadingState label="Loading game…" />;
   if (editMode && game.isError)
     return (
@@ -139,11 +161,7 @@ export default function GameEditorPage() {
         onVndb={() => searchModal.show()}
         onRefreshVndb={() => (id ? refresh.mutate() : searchModal.show())}
         onSubmit={() => save.mutate()}
-        onCancel={() =>
-          editMode
-            ? navigate(`/game/${id}`)
-            : setInput({ ...emptyGame, launchArguments: [], customTags: [] })
-        }
+        onCancel={() => void discard()}
       />
       <VndbSearchDialog
         {...searchModal.dialogProps}

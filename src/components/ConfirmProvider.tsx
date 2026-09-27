@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useRef,
+  useState,
   type ReactNode
 } from 'react';
 import { ConfirmDialog } from '@/components/Modal';
@@ -13,6 +14,7 @@ export interface ConfirmOptions {
   description: string;
   confirmLabel?: string;
   destructive?: boolean;
+  action?: () => Promise<unknown>;
 }
 
 type Confirm = (options: ConfirmOptions) => Promise<boolean>;
@@ -22,12 +24,28 @@ const ConfirmContext = createContext<Confirm | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const modal = useModal<ConfirmOptions>();
   const pending = useRef<((confirmed: boolean) => void) | null>(null);
+  const [busy, setBusy] = useState(false);
   const { show, close } = modal;
 
   const settle = (confirmed: boolean) => {
     pending.current?.(confirmed);
     pending.current = null;
     close();
+  };
+
+  const accept = async () => {
+    const action = modal.data?.action;
+    if (action) {
+      setBusy(true);
+      try {
+        await action();
+      } catch {
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    settle(true);
   };
 
   const confirm = useCallback<Confirm>(
@@ -50,8 +68,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         description={request?.description ?? ''}
         confirmLabel={request?.confirmLabel ?? 'Delete'}
         destructive={request?.destructive ?? true}
-        onConfirm={() => settle(true)}
-        onClose={() => settle(false)}
+        busy={busy}
+        onConfirm={() => void accept()}
+        onClose={() => {
+          if (!busy) settle(false);
+        }}
         onOpenChangeComplete={modal.dialogProps.onOpenChangeComplete}
       />
     </ConfirmContext>

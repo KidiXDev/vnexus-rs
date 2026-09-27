@@ -8,7 +8,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useState } from 'react';
-import { ConfirmDialog } from '@/components/Modal';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import {
@@ -132,8 +132,7 @@ function errorResult(error: unknown): TransferResult {
 export default function SettingsPage() {
   const bootstrap = useQuery(bootstrapQueryOptions);
   const setView = useUiStore((state) => state.setView);
-  const confirmModal = useModal<'clear' | 'reset'>();
-  const confirm = confirmModal.data;
+  const confirm = useConfirm();
   const [packagePath, setPackagePath] = useState<string | null>(null);
   const packageModal = useModal<PackagePreview>();
   const packagePreview = packageModal.data;
@@ -169,7 +168,6 @@ export default function SettingsPage() {
         });
       }
       setView(config.libraryView);
-      confirmModal.close();
       toast.success('Settings have been reset to default values.');
     },
     onError: (error) => toast.error(errorMessage(error))
@@ -178,7 +176,6 @@ export default function SettingsPage() {
   const clear = useMutation({
     mutationFn: () => withMinimumDuration(api.clearLibrary()),
     onSuccess: async () => {
-      confirmModal.close();
       await refreshGameQueries();
       toast.success('All games have been removed from your library.');
     },
@@ -518,8 +515,25 @@ export default function SettingsPage() {
           transferBusy={transferBusy}
           onExport={() => void chooseExport()}
           onImport={() => void chooseImport()}
-          onReset={() => confirmModal.show('reset')}
-          onClearLibrary={() => confirmModal.show('clear')}
+          onReset={() =>
+            void confirm({
+              title: 'Reset Settings',
+              description:
+                'Reset all settings, including translator settings, to their default values? This cannot be undone.',
+              confirmLabel: 'Reset',
+              destructive: false,
+              action: () => reset.mutateAsync()
+            })
+          }
+          onClearLibrary={() =>
+            void confirm({
+              title: 'Clear All Games',
+              description:
+                'Remove every game record and all VNexus-managed cover files? Installed game folders will not be deleted.',
+              confirmLabel: 'Delete All',
+              action: () => clear.mutateAsync()
+            })
+          }
         />
       </div>
 
@@ -569,24 +583,6 @@ export default function SettingsPage() {
           progressModal.dialogProps.onOpenChangeComplete(open);
           finishTransfer(open);
         }}
-      />
-
-      <ConfirmDialog
-        open={confirmModal.open}
-        title={confirm === 'clear' ? 'Clear All Games' : 'Reset Settings'}
-        description={
-          confirm === 'clear'
-            ? 'Remove every game record and all VNexus-managed cover files? Installed game folders will not be deleted.'
-            : 'Are you sure you want to reset all settings to their default values? This action cannot be undone.'
-        }
-        confirmLabel={confirm === 'clear' ? 'Delete All' : 'Reset'}
-        destructive={confirm === 'clear'}
-        busy={confirm === 'clear' ? clear.isPending : reset.isPending}
-        onClose={confirmModal.close}
-        onOpenChangeComplete={confirmModal.dialogProps.onOpenChangeComplete}
-        onConfirm={() =>
-          confirm === 'clear' ? clear.mutate() : reset.mutate()
-        }
       />
     </Page>
   );

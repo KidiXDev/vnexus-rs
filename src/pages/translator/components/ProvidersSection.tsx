@@ -7,11 +7,14 @@ import {
   KeyRound,
   Lock,
   Plus,
+  Power,
+  PowerOff,
   RotateCcw,
   Trash2
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ActionContextMenu } from '@/components/ActionContextMenu';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { PendingLabel } from '@/components/PendingLabel';
 import { Badge } from '@/components/ui/badge';
@@ -114,6 +117,15 @@ const defaultOpenAi: OpenAiConfig = {
   contextTurns: 0
 };
 
+async function testProvider(provider: ProviderConfig) {
+  try {
+    const result = await api.testProvider(provider.id);
+    toast.success(`${provider.name}: ${result}`);
+  } catch (error) {
+    toast.error(errorMessage(error));
+  }
+}
+
 function describe(provider: ProviderConfig): string {
   if (provider.kind === 'google') return 'Google Translate';
   return provider.openai.model || 'OpenAI-compatible';
@@ -176,7 +188,7 @@ export function ProvidersSection({
           ) : (
             <nav aria-label="Providers" className="flex flex-col gap-1">
               {providers.map((provider) => (
-                <div
+                <ActionContextMenu
                   key={provider.id}
                   className={cn(
                     'flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors',
@@ -184,6 +196,26 @@ export function ProvidersSection({
                       ? 'border-border/40 bg-background/60 shadow-xs'
                       : 'border-transparent hover:bg-muted/50'
                   )}
+                  actions={[
+                    {
+                      label: provider.enabled ? 'Disable' : 'Enable',
+                      icon: provider.enabled ? PowerOff : Power,
+                      onSelect: () =>
+                        update(provider.id, { enabled: !provider.enabled })
+                    },
+                    {
+                      label: 'Test',
+                      icon: FlaskConical,
+                      onSelect: () => void testProvider(provider)
+                    },
+                    {
+                      label: 'Delete',
+                      icon: Trash2,
+                      destructive: true,
+                      separated: true,
+                      onSelect: () => void remove(provider)
+                    }
+                  ]}
                 >
                   <button
                     type="button"
@@ -214,7 +246,7 @@ export function ProvidersSection({
                       update(provider.id, { enabled })
                     }
                   />
-                </div>
+                </ActionContextMenu>
               ))}
             </nav>
           )}
@@ -336,14 +368,8 @@ function ProviderDetail({
 
   const test = async () => {
     setTesting(true);
-    try {
-      const result = await api.testProvider(provider.id);
-      toast.success(`${provider.name}: ${result}`);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setTesting(false);
-    }
+    await testProvider(provider);
+    setTesting(false);
   };
 
   return (

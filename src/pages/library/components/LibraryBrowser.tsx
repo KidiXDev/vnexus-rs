@@ -10,7 +10,8 @@ import { Filter, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { usePageTransition } from '@/components/AppShell';
-import { ConfirmDialog } from '@/components/Modal';
+import { useConfirm } from '@/components/ConfirmProvider';
+import { deleteGameConfirmation } from '@/lib/confirmations';
 import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,7 +19,6 @@ import { api, errorMessage } from '@/lib/api';
 import { queryKeys, refreshGameQueries } from '@/lib/query';
 import { prepareGamePage } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
-import { useModal } from '@/hooks/use-modal';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
 import { GameCard } from './GameCard';
 import { GameListRow } from './GameListRow';
@@ -308,8 +308,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
 }) {
   const navigate = useNavigate();
   const coverPage = usePageTransition();
-  const deleteModal = useModal<GameListItem>();
-  const pendingDelete = deleteModal.data;
+  const confirm = useConfirm();
   const signature = JSON.stringify([
     search,
     view.filter,
@@ -360,13 +359,13 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     mutationFn: (game: GameListItem) =>
       withMinimumDuration(api.deleteGame(game.id)),
     onSuccess: (_, game) => {
-      deleteModal.close();
       toast.success(`${game.title} was removed.`);
       void refreshGameQueries();
     },
     onError: (error) => toast.error(errorMessage(error))
   });
   const mutateFavorite = favorite.mutate;
+  const removeGame = remove.mutateAsync;
   const fetchNextPage = query.fetchNextPage;
   const fetchNext = useCallback(() => void fetchNextPage(), [fetchNextPage]);
   const handlers = useMemo<GameActionHandlers>(
@@ -383,9 +382,10 @@ export const LibraryBrowser = memo(function LibraryBrowser({
         void api
           .openGameFolder(game.id)
           .catch((error) => toast.error(errorMessage(error))),
-      remove: deleteModal.show
+      remove: (game: GameListItem) =>
+        void confirm(deleteGameConfirmation(game.title, () => removeGame(game)))
     }),
-    [coverPage, deleteModal.show, mutateFavorite, navigate]
+    [confirm, coverPage, mutateFavorite, navigate, removeGame]
   );
 
   if (query.isPending) return <LoadingState label="Loading your library…" />;
@@ -458,48 +458,35 @@ export const LibraryBrowser = memo(function LibraryBrowser({
   }
 
   return (
-    <>
-      <GameContextMenu
-        games={games}
-        handlers={handlers}
-        className="min-h-0 flex-1 overflow-hidden"
-      >
-        {view.mode === 'grid' ? (
-          <GridBrowser
-            games={games}
-            total={total}
-            view={view}
-            signature={signature}
-            intro={intro}
-            hasNext={hasNext}
-            fetching={query.isFetching}
-            fetchNext={fetchNext}
-            handlers={handlers}
-          />
-        ) : (
-          <ListBrowser
-            games={games}
-            total={total}
-            signature={signature}
-            intro={intro}
-            hasNext={hasNext}
-            fetching={query.isFetching}
-            fetchNext={fetchNext}
-            handlers={handlers}
-          />
-        )}
-      </GameContextMenu>
-      <ConfirmDialog
-        open={deleteModal.open}
-        title="Delete game"
-        description={`Remove “${pendingDelete?.title ?? 'this game'}” and its managed cover files? The installed game will not be deleted.`}
-        confirmLabel="Delete"
-        destructive
-        busy={remove.isPending}
-        onClose={deleteModal.close}
-        onOpenChangeComplete={deleteModal.dialogProps.onOpenChangeComplete}
-        onConfirm={() => pendingDelete && remove.mutate(pendingDelete)}
-      />
-    </>
+    <GameContextMenu
+      games={games}
+      handlers={handlers}
+      className="min-h-0 flex-1 overflow-hidden"
+    >
+      {view.mode === 'grid' ? (
+        <GridBrowser
+          games={games}
+          total={total}
+          view={view}
+          signature={signature}
+          intro={intro}
+          hasNext={hasNext}
+          fetching={query.isFetching}
+          fetchNext={fetchNext}
+          handlers={handlers}
+        />
+      ) : (
+        <ListBrowser
+          games={games}
+          total={total}
+          signature={signature}
+          intro={intro}
+          hasNext={hasNext}
+          fetching={query.isFetching}
+          fetchNext={fetchNext}
+          handlers={handlers}
+        />
+      )}
+    </GameContextMenu>
   );
 });

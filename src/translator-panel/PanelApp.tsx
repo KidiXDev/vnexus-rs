@@ -1,7 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Copy, Crosshair, Plus, RefreshCw } from 'lucide-react';
+import {
+  ClipboardList,
+  Code,
+  Copy,
+  Crosshair,
+  Languages,
+  Plus,
+  RefreshCw,
+  SquareCheck,
+  SquareMinus
+} from 'lucide-react';
 import { toast } from 'sonner';
+import { ActionContextMenu } from '@/components/ActionContextMenu';
 import { LoadingState } from '@/components/Page';
 import { ToolWindow } from '@/components/ToolWindow';
 import { Badge } from '@/components/ui/badge';
@@ -27,10 +38,18 @@ import {
   useTranslatorConfig,
   useTranslatorSync
 } from '@/pages/translator/use-translator-settings';
-import type { AttachCandidate, HookThread } from '@/types/translator';
+import type {
+  AttachCandidate,
+  HookThread,
+  TranslatorLine
+} from '@/types/translator';
 
 const HISTORY_KEY = ['translator-history'];
 const CANDIDATES_KEY = ['translator-candidates'];
+
+function translatedResults(line: TranslatorLine) {
+  return line.results.filter((result) => result.text);
+}
 
 function copy(text: string) {
   void navigator.clipboard
@@ -109,36 +128,59 @@ function ThreadsTab() {
             const position = order.indexOf(thread.key);
             return (
               <li key={thread.key}>
-                <button
-                  type="button"
-                  aria-pressed={position >= 0}
-                  onClick={() => toggle(thread.key)}
-                  className={cn(
-                    'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors',
-                    position >= 0
-                      ? 'border-primary/50 bg-primary/10'
-                      : 'border-border/40 bg-background/30 hover:bg-muted/50'
-                  )}
+                <ActionContextMenu
+                  actions={[
+                    {
+                      label:
+                        position >= 0 ? 'Deselect Thread' : 'Select Thread',
+                      icon: position >= 0 ? SquareMinus : SquareCheck,
+                      onSelect: () => toggle(thread.key)
+                    },
+                    {
+                      label: 'Copy Text',
+                      icon: Copy,
+                      disabled: !thread.text,
+                      onSelect: () => copy(thread.text),
+                      separated: true
+                    },
+                    {
+                      label: 'Copy Hook Code',
+                      icon: Code,
+                      onSelect: () => copy(thread.hookCode)
+                    }
+                  ]}
                 >
-                  <span
+                  <button
+                    type="button"
+                    aria-pressed={position >= 0}
+                    onClick={() => toggle(thread.key)}
                     className={cn(
-                      'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums',
+                      'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors',
                       position >= 0
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border'
+                        ? 'border-primary/50 bg-primary/10'
+                        : 'border-border/40 bg-background/30 hover:bg-muted/50'
                     )}
                   >
-                    {position >= 0 ? position + 1 : ''}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="truncate font-mono text-xs text-muted-foreground">
-                      {thread.name} · {thread.hookCode}
+                    <span
+                      className={cn(
+                        'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums',
+                        position >= 0
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border'
+                      )}
+                    >
+                      {position >= 0 ? position + 1 : ''}
                     </span>
-                    <span className="line-clamp-2 text-sm">
-                      {thread.text || '—'}
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="truncate font-mono text-xs text-muted-foreground">
+                        {thread.name} · {thread.hookCode}
+                      </span>
+                      <span className="line-clamp-2 text-sm">
+                        {thread.text || '—'}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                </ActionContextMenu>
               </li>
             );
           })}
@@ -290,26 +332,48 @@ function HistoryTab() {
   return (
     <ul className="flex flex-col gap-2">
       {entries.map((entry) => (
-        <li
-          key={entry.id}
-          className="group flex flex-col gap-2 rounded-lg border border-border/40 bg-background/30 p-3"
-        >
-          <div className="flex items-start gap-2">
-            <p className="m-0 flex-1 text-sm text-muted-foreground select-text">
-              {entry.original}
-            </p>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Copy original"
-              onClick={() => copy(entry.original)}
-            >
-              <Copy />
-            </Button>
-          </div>
-          {entry.results
-            .filter((result) => result.text)
-            .map((result) => (
+        <li key={entry.id}>
+          <ActionContextMenu
+            className="flex flex-col gap-2 rounded-lg border border-border/40 bg-background/30 p-3"
+            actions={[
+              {
+                label: 'Copy Original',
+                icon: Copy,
+                onSelect: () => copy(entry.original)
+              },
+              ...translatedResults(entry).map((result) => ({
+                label: `Copy ${provider(result.providerId)?.name ?? 'Translation'}`,
+                icon: Languages,
+                onSelect: () => copy(result.text)
+              })),
+              {
+                label: 'Copy All',
+                icon: ClipboardList,
+                separated: true,
+                onSelect: () =>
+                  copy(
+                    [
+                      entry.original,
+                      ...translatedResults(entry).map((result) => result.text)
+                    ].join('\n')
+                  )
+              }
+            ]}
+          >
+            <div className="flex items-start gap-2">
+              <p className="m-0 flex-1 text-sm text-muted-foreground select-text">
+                {entry.original}
+              </p>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Copy original"
+                onClick={() => copy(entry.original)}
+              >
+                <Copy />
+              </Button>
+            </div>
+            {translatedResults(entry).map((result) => (
               <div key={result.providerId} className="flex items-start gap-2">
                 <span
                   aria-hidden="true"
@@ -329,6 +393,7 @@ function HistoryTab() {
                 </Button>
               </div>
             ))}
+          </ActionContextMenu>
         </li>
       ))}
     </ul>
