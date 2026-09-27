@@ -11,7 +11,7 @@ import {
   Users,
   Venus
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
 import { preloadImage } from '@/lib/image-cache';
@@ -344,6 +344,7 @@ function CharacterDialog({
   onOpenChangeComplete: (open: boolean) => void;
   onSelect: (character: VndbCharacter) => void;
 }) {
+  const popup = useRef<HTMLDivElement>(null);
   if (!character) return null;
   const image =
     character.image && imageAllowed(character.image, config)
@@ -368,7 +369,11 @@ function CharacterDialog({
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
-      <DialogContent className="flex h-[80vh] min-w-[80vw] flex-col gap-0 overflow-hidden bg-background/95 p-0 backdrop-blur-xl sm:max-w-[80vw]">
+      <DialogContent
+        ref={popup}
+        initialFocus={popup}
+        className="flex h-[80vh] min-w-[80vw] flex-col gap-0 overflow-hidden bg-background/95 p-0 backdrop-blur-xl sm:max-w-[80vw]"
+      >
         <DialogHeader className="shrink-0 border-b border-border/50 p-6 pb-4">
           <DialogTitle className="flex items-center gap-3 text-2xl font-bold">
             <UserRound className="text-primary" /> {character.name}
@@ -385,11 +390,8 @@ function CharacterDialog({
             </p>
           )}
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div
-            key={character.vndbId}
-            className="animate-in fade-in slide-in-from-bottom-2 flex flex-col gap-8 p-6 duration-300 md:flex-row"
-          >
+        <div key={character.vndbId} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="animate-in fade-in slide-in-from-bottom-2 flex flex-col gap-8 p-6 duration-300 md:flex-row">
             <aside className="mx-auto w-64 shrink-0 md:mx-0 md:w-72 lg:w-80">
               <div className="relative aspect-4/5 overflow-hidden rounded-xl border border-border/50 bg-muted/20 shadow-xl">
                 {image ? (
