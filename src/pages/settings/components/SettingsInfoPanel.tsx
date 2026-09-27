@@ -41,7 +41,9 @@ function AboutCard({
             height={64}
           />
           <div className="text-left">
-            <h3 className="font-semibold">VNexus v{version}</h3>
+            <h3 className="font-semibold">
+              VNexus {version === 'dev' ? version : `v${version}`}
+            </h3>
             <p className="text-sm text-muted-foreground">
               Visual Novel Game Launcher
             </p>

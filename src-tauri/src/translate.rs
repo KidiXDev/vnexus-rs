@@ -21,7 +21,7 @@ pub fn client() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(60))
-        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::user_agent())
         .build()
         .map_err(|_| AppError::new("network", "The translation client could not start"))
 }

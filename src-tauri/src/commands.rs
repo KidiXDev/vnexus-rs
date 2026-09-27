@@ -58,7 +58,7 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
     let library = state.library.clone();
     let stats = background(move || library.stats()).await?;
     Ok(BootstrapData {
-        app_version: env!("CARGO_PKG_VERSION").into(),
+        app_version: crate::APP_VERSION.into(),
         config,
         stats,
         running_games: state.sessions.list(),

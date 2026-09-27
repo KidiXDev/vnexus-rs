@@ -86,7 +86,7 @@ impl PinnedArchive {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(30))
-            .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+            .user_agent(crate::user_agent())
             .build()
             .map_err(|_| AppError::new("network", format!("{label} download could not start")))?;
         let response = client

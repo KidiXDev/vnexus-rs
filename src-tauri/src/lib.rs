@@ -56,6 +56,15 @@ use transfers::Transfers;
 use vndb::VndbClient;
 use walkthrough::WalkthroughFinder;
 
+pub(crate) const APP_VERSION: &str = match option_env!("VNEXUS_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
+pub(crate) fn user_agent() -> String {
+    format!("VNexus/{APP_VERSION}")
+}
+
 #[derive(Default)]
 struct LifecycleState {
     exiting: AtomicBool,
@@ -163,12 +172,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let cover_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(30))
-        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::user_agent())
         .build()?;
     let walkthrough_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(30))
-        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::user_agent())
         .build()?;
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
@@ -178,7 +187,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let translator_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(60))
-        .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::user_agent())
         .build()?;
     let translator = translator::TranslatorService::new(
         app.handle().clone(),

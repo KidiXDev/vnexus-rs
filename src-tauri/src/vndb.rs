@@ -30,7 +30,7 @@ impl VndbClient {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(15))
-            .user_agent(concat!("VNexus/", env!("CARGO_PKG_VERSION")))
+            .user_agent(crate::user_agent())
             .build()
             .map_err(|error| {
                 log::error!("failed to create VNDB client: {error}");
