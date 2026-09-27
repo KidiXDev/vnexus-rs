@@ -9,8 +9,9 @@ use crate::{
     overlay, tool_windows,
     translate::{self, LlmInput},
     translator_models::{
-        AttachCandidate, GameTranslatorSettings, HookThread, NounEntry, ProviderKeyStatus,
-        ProviderKind, TranslatorAction, TranslatorConfig, TranslatorLine, TranslatorStatus,
+        AttachCandidate, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, GameTranslatorSettings,
+        HookThread, NounEntry, ProviderKeyStatus, ProviderKind, TranslatorAction, TranslatorConfig,
+        TranslatorLine, TranslatorStatus,
     },
 };
 use std::collections::HashSet;
@@ -62,6 +63,20 @@ pub async fn update_translator_config(
     state.translator.config_changed();
     emit_translator_config(&app, Some(window.label()), &saved.translator);
     Ok(saved.translator)
+}
+
+#[derive(serde::Serialize)]
+pub struct DefaultPrompts {
+    system: &'static str,
+    user: &'static str,
+}
+
+#[tauri::command]
+pub fn translator_default_prompts() -> DefaultPrompts {
+    DefaultPrompts {
+        system: DEFAULT_SYSTEM_PROMPT,
+        user: DEFAULT_USER_PROMPT,
+    }
 }
 
 #[tauri::command]

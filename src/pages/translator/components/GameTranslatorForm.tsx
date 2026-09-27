@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Download, Trash2 } from 'lucide-react';
 import { ErrorState, LoadingState } from '@/components/Page';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
@@ -94,6 +95,7 @@ export function GameTranslatorForm({
 }) {
   const { query, settings, commit, clearHooks } = useGameTranslator(gameId);
   const { config: global } = useTranslatorConfig();
+  const confirm = useConfirm();
 
   if (query.isError)
     return (
@@ -106,6 +108,26 @@ export function GameTranslatorForm({
 
   const patch = (value: Partial<GameTranslatorSettings>) =>
     commit({ ...settings, ...value });
+
+  const keepCustomList = async (count: number) =>
+    count > 0 &&
+    !(await confirm({
+      title: 'Use Global List',
+      description: `Discard the ${count} custom ${count === 1 ? 'entry' : 'entries'} for this game and use the global list instead?`,
+      confirmLabel: 'Discard'
+    }));
+
+  const forgetHooks = async () => {
+    if (
+      await confirm({
+        title: 'Forget Saved Hooks',
+        description:
+          'Forget the remembered text threads and process for this game? You will pick them again next time.',
+        confirmLabel: 'Forget'
+      })
+    )
+      await clearHooks();
+  };
 
   const importNouns = async () => {
     try {
@@ -221,9 +243,11 @@ export function GameTranslatorForm({
         title="Proper Nouns"
         description="Replaces the global noun dictionary for this game."
         active={settings.nouns !== null}
-        onToggle={(active) =>
-          patch({ nouns: active ? [...global.nouns] : null })
-        }
+        onToggle={async (active) => {
+          if (!active && (await keepCustomList(settings.nouns?.length ?? 0)))
+            return;
+          patch({ nouns: active ? [...global.nouns] : null });
+        }}
       >
         <NounListEditor
           nouns={settings.nouns ?? []}
@@ -245,11 +269,13 @@ export function GameTranslatorForm({
           title={title}
           description={`${description} Replaces the global list.`}
           active={settings[key] !== null}
-          onToggle={(active) =>
+          onToggle={async (active) => {
+            if (!active && (await keepCustomList(settings[key]?.length ?? 0)))
+              return;
             patch({
               [key]: active ? [...(global[key] as ReplaceRule[])] : null
-            })
-          }
+            });
+          }}
         >
           <RuleListEditor
             rules={settings[key] ?? []}
@@ -270,7 +296,11 @@ export function GameTranslatorForm({
               .
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void clearHooks()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void forgetHooks()}
+          >
             <Trash2 /> Forget
           </Button>
         </section>

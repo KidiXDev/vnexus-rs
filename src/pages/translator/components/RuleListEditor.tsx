@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyList } from '@/pages/translator/components/fields';
@@ -27,6 +28,20 @@ export const TABLE_ROW =
   'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_2rem] items-center gap-2 px-3';
 
 export function RuleListEditor({ rules, onChange }: RuleListEditorProps) {
+  const confirm = useConfirm();
+  const remove = async (index: number) => {
+    const rule = rules[index];
+    const label = rule.pattern || rule.replacement;
+    if (
+      label &&
+      !(await confirm({
+        title: 'Delete Rule',
+        description: `Delete the rule for “${label}”?`
+      }))
+    )
+      return;
+    onChange(rules.filter((_, i) => i !== index));
+  };
   const update = (index: number, patch: Partial<ReplaceRule>) =>
     onChange(
       rules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule))
@@ -88,7 +103,7 @@ export function RuleListEditor({ rules, onChange }: RuleListEditorProps) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Remove rule ${index + 1}`}
-                onClick={() => onChange(rules.filter((_, i) => i !== index))}
+                onClick={() => void remove(index)}
               >
                 <Trash2 />
               </Button>

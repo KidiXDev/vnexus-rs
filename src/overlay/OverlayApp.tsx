@@ -179,7 +179,7 @@ export default function OverlayApp() {
     result: results.get(provider.id)
   }));
 
-  const toolbarVisible = hovering || overlay.lockToolbar;
+  const toolbarVisible = hovering || (overlay.lockToolbar && !hidden);
   const originalBlock =
     overlay.showOriginal && line ? (
       <p
@@ -235,12 +235,15 @@ export default function OverlayApp() {
         />
       </div>
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg"
+        className={cn(
+          'relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg transition-opacity duration-300 motion-reduce:transition-none',
+          hidden && 'pointer-events-none opacity-0'
+        )}
         style={panelStyle(overlay)}
       >
-        <div className="flex-1 overflow-auto px-4 py-3">
+        <div className="no-scrollbar flex-1 overflow-auto px-4 py-3">
           <div ref={contentRef} className="space-y-1">
-            {hidden ? null : line ? (
+            {line ? (
               body
             ) : (
               <p

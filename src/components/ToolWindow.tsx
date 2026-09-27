@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { ConfirmProvider } from '@/components/ConfirmProvider';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { TitleBar } from '@/components/TitleBar';
 import { useTauriEvent } from '@/hooks/use-tauri-event';
 import { Toaster } from '@/components/ui/sonner';
@@ -34,18 +36,20 @@ export function ToolWindow({
 }) {
   return (
     <TooltipProvider>
-      <div className="flex h-full flex-col bg-background text-foreground select-none">
-        <TitleBar title={title} closeLabel="Close" />
-        {header && (
-          <div className="glassmorphism shrink-0 border-x-0 border-t-0 border-b-border/30 px-8 py-3 shadow-none">
-            {header}
-          </div>
-        )}
-        <main className="min-h-0 flex-1 overflow-auto bg-linear-to-br from-background to-secondary/20">
-          {children}
-        </main>
-        <Toaster position="top-right" offset={{ top: 48, right: 16 }} />
-      </div>
+      <ConfirmProvider>
+        <div className="flex h-full flex-col bg-background text-foreground select-none">
+          <TitleBar title={title} closeLabel="Close" />
+          {header && (
+            <div className="glassmorphism shrink-0 border-x-0 border-t-0 border-b-border/30 px-8 py-3 shadow-none">
+              {header}
+            </div>
+          )}
+          <main className="min-h-0 flex-1 overflow-auto bg-linear-to-br from-background to-secondary/20">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
+          <Toaster position="top-right" offset={{ top: 48, right: 16 }} />
+        </div>
+      </ConfirmProvider>
     </TooltipProvider>
   );
 }

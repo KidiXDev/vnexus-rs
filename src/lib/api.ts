@@ -26,6 +26,7 @@ import type {
 } from '@/types/models';
 import type {
   AttachCandidate,
+  DefaultPrompts,
   GameTranslatorSettings,
   HookThread,
   NounEntry,
@@ -156,6 +157,8 @@ export const api = {
   getTranslatorConfig: () => call<TranslatorConfig>('get_translator_config'),
   updateTranslatorConfig: (config: TranslatorConfig) =>
     call<TranslatorConfig>('update_translator_config', { config }),
+  translatorDefaultPrompts: () =>
+    call<DefaultPrompts>('translator_default_prompts'),
   getGameTranslator: (gameId: string) =>
     call<GameTranslatorSettings>('get_game_translator', { gameId }),
   updateGameTranslator: (gameId: string, settings: GameTranslatorSettings) =>

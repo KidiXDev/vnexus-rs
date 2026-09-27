@@ -165,6 +165,7 @@ pub struct ProviderConfig {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OpenAiConfig {
+    pub preset: Option<String>,
     pub base_url: String,
     pub model: String,
     pub system_prompt: String,
@@ -179,6 +180,7 @@ pub struct OpenAiConfig {
 impl Default for OpenAiConfig {
     fn default() -> Self {
         Self {
+            preset: None,
             base_url: "https://api.openai.com/v1".into(),
             model: String::new(),
             system_prompt: DEFAULT_SYSTEM_PROMPT.into(),

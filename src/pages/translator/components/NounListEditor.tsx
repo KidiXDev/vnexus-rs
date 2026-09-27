@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyList } from '@/pages/translator/components/fields';
@@ -19,6 +20,20 @@ export function NounListEditor({
   onChange,
   actions
 }: NounListEditorProps) {
+  const confirm = useConfirm();
+  const remove = async (index: number) => {
+    const noun = nouns[index];
+    const label = noun.source || noun.target;
+    if (
+      label &&
+      !(await confirm({
+        title: 'Delete Entry',
+        description: `Delete the proper noun “${label}”?`
+      }))
+    )
+      return;
+    onChange(nouns.filter((_, i) => i !== index));
+  };
   const update = (index: number, patch: Partial<NounEntry>) =>
     onChange(
       nouns.map((noun, i) => (i === index ? { ...noun, ...patch } : noun))
@@ -72,7 +87,7 @@ export function NounListEditor({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Remove entry ${index + 1}`}
-                onClick={() => onChange(nouns.filter((_, i) => i !== index))}
+                onClick={() => void remove(index)}
               >
                 <Trash2 />
               </Button>

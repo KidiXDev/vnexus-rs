@@ -115,6 +115,7 @@ pub fn run() {
             commands::get_translator_config,
             commands::update_translator_config,
             commands::get_game_translator,
+            commands::translator_default_prompts,
             commands::update_game_translator,
             commands::install_translator_components,
             commands::select_hook_threads,

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
   InputGroup,
@@ -13,24 +13,47 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
+
+function decimalsOf(step: number): number {
+  return String(step).split('.')[1]?.length ?? 0;
+}
+
+export function clampToStep(
+  value: number,
+  { min, max, step }: { min?: number; max?: number; step?: number }
+): number {
+  const bounded = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
+  return step ? Number(bounded.toFixed(decimalsOf(step))) : bounded;
+}
+
+function sanitizeNumber(text: string, allowDecimal: boolean): string {
+  const digits = text.replace(allowDecimal ? /[^\d.]/gu : /\D/gu, '');
+  if (!allowDecimal) return digits;
+  const [whole, ...fraction] = digits.split('.');
+  return fraction.length > 0 ? `${whole}.${fraction.join('')}` : whole;
+}
 
 export function NumberInput({
   id,
   value,
   min,
   max,
-  step,
+  step = 1,
   suffix,
-  fallback = 0,
+  fallback,
   label,
   disabled,
+  focusOnMount,
   className,
+  onBlur,
   onChange
 }: {
   id?: string;
   label?: string;
   disabled?: boolean;
+  focusOnMount?: boolean;
   value: number;
   min?: number;
   max?: number;
@@ -38,24 +61,62 @@ export function NumberInput({
   suffix?: string;
   fallback?: number;
   className?: string;
+  onBlur?: () => void;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusOnMount) input.current?.focus();
+  }, [focusOnMount]);
+  const allowDecimal = !Number.isInteger(step);
+  const limits = { min, max, step };
+  const inRange = (next: number) =>
+    next >= (min ?? -Infinity) && next <= (max ?? Infinity);
+
+  const commit = () => {
+    if (draft !== null) {
+      const parsed = Number(draft);
+      const next =
+        draft === '' || !Number.isFinite(parsed)
+          ? (fallback ?? min ?? value)
+          : parsed;
+      onChange(clampToStep(next, limits));
+    }
+    setDraft(null);
+  };
+
   return (
     <InputGroup className={cn('w-28 shrink-0', className)}>
       <InputGroupInput
         id={id}
         aria-label={label}
+        ref={input}
         disabled={disabled}
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
+        type="text"
+        inputMode={allowDecimal ? 'decimal' : 'numeric'}
+        autoComplete="off"
+        value={draft ?? String(value)}
         className="tabular-nums"
         onChange={(event) => {
-          const next = Number(event.target.value);
-          onChange(Number.isFinite(next) ? next : fallback);
+          const text = sanitizeNumber(event.target.value, allowDecimal);
+          setDraft(text);
+          const parsed = Number(text);
+          if (text !== '' && Number.isFinite(parsed) && inRange(parsed))
+            onChange(parsed);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            const delta = event.key === 'ArrowUp' ? step : -step;
+            setDraft(null);
+            onChange(clampToStep(value + delta, limits));
+          }
+        }}
+        onBlur={() => {
+          commit();
+          onBlur?.();
         }}
       />
       {suffix && (
@@ -64,6 +125,79 @@ export function NumberInput({
         </InputGroupAddon>
       )}
     </InputGroup>
+  );
+}
+
+export function SliderField({
+  id,
+  label,
+  description,
+  value,
+  min,
+  max,
+  step,
+  inputMax,
+  onChange
+}: {
+  id: string;
+  label: string;
+  description?: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  inputMax?: number;
+  onChange: (value: number) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={id} className="text-sm font-medium">
+            {label}
+          </label>
+          {description && (
+            <p className="text-sm text-muted-foreground">{description}</p>
+          )}
+        </div>
+        {editing ? (
+          <NumberInput
+            id={`${id}-value`}
+            label={label}
+            focusOnMount
+            value={value}
+            min={min}
+            max={inputMax ?? max}
+            step={step}
+            className="h-7 w-24"
+            onChange={onChange}
+            onBlur={() => setEditing(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            title="Click to enter a value"
+            onClick={() => setEditing(true)}
+            className="h-7 min-w-14 rounded-md border border-transparent px-2 text-right font-mono text-sm tabular-nums transition-colors hover:border-border hover:bg-muted/50"
+          >
+            {value}
+          </button>
+        )}
+      </div>
+      <Slider
+        id={id}
+        aria-label={label}
+        value={[Math.min(value, max)]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={(next) => {
+          const raw = Array.isArray(next) ? next[0] : next;
+          onChange(clampToStep(raw, { min, max, step }));
+        }}
+      />
+    </div>
   );
 }
 

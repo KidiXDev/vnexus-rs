@@ -7,6 +7,7 @@ import {
   useState
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
 import { Toaster } from '@/components/ui/sonner';
@@ -79,7 +80,9 @@ export function AppShell() {
             tabIndex={-1}
           >
             <div className="h-full">
-              <Suspense fallback={null}>{content}</Suspense>
+              <ErrorBoundary key={shownPath}>
+                <Suspense fallback={null}>{content}</Suspense>
+              </ErrorBoundary>
             </div>
           </main>
           <div

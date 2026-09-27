@@ -128,11 +128,9 @@
     @apply bg-background text-foreground;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: linear-gradient(
-      135deg,
-      var(--background) 0%,
-      rgb(59 130 246 / 8%) 100%
-    );
+    background:
+      linear-gradient(135deg, transparent 0%, rgb(59 130 246 / 8%) 100%),
+      var(--background);
   }
   #root.window-flush {
     border: 0;

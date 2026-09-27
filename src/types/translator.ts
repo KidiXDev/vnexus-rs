@@ -41,6 +41,7 @@ export type TranslatorAction =
   | 'magpieWindowed';
 
 export interface OpenAiConfig {
+  preset: string | null;
   baseUrl: string;
   model: string;
   systemPrompt: string;
@@ -219,6 +220,11 @@ export interface AttachCandidate {
   title: string;
   inSession: boolean;
   attached: boolean;
+}
+
+export interface DefaultPrompts {
+  system: string;
+  user: string;
 }
 
 export interface ProviderKeyStatus {

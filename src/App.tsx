@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { MigrationDialog } from '@/components/MigrationDialog';
 import { ErrorState } from '@/components/Page';
 import { api, errorMessage, onGameSession } from '@/lib/api';
@@ -129,26 +130,28 @@ function RoutedApp() {
     );
 
   return (
-    <HashRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<LibraryPage />} />
-          <Route path="add" element={<GameEditorPage />} />
-          <Route path="game/:id" element={<GameDetailPage />} />
-          <Route path="game/:id/edit" element={<GameEditorPage />} />
-          <Route path="stats" element={<StatisticsPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="translator" element={<TranslatorPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-      {!migrationDismissed && (
-        <MigrationDialog
-          preview={bootstrap.data.legacyMigration}
-          onDone={() => setMigrationDismissed(true)}
-        />
-      )}
-    </HashRouter>
+    <ConfirmProvider>
+      <HashRouter>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<LibraryPage />} />
+            <Route path="add" element={<GameEditorPage />} />
+            <Route path="game/:id" element={<GameDetailPage />} />
+            <Route path="game/:id/edit" element={<GameEditorPage />} />
+            <Route path="stats" element={<StatisticsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="translator" element={<TranslatorPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+        {!migrationDismissed && (
+          <MigrationDialog
+            preview={bootstrap.data.legacyMigration}
+            onDone={() => setMigrationDismissed(true)}
+          />
+        )}
+      </HashRouter>
+    </ConfirmProvider>
   );
 }
 
