@@ -1,94 +1,187 @@
 import { PendingLabel } from '@/components/PendingLabel';
 import {
+  Check,
+  Database,
+  ExternalLink,
   Folder,
   LockIcon,
-  LockOpenIcon,
+  Play,
+  Radio,
   RefreshCcw,
-  SearchIcon,
-  Upload
+  ScrollText,
+  SearchIcon
 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { CoverImage } from '@/components/CoverImage';
+import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle
-} from '@/components/ui/card';
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel
-} from '@/components/ui/field';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from '@/components/ui/tooltip';
-import { dialogs } from '@/lib/api';
+import { api, dialogs } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { GameInput } from '@/types/models';
 import { DatePicker } from './DatePicker';
+import {
+  CoverPicker,
+  DiscordFields,
+  folderName,
+  focus,
+  FormSection,
+  LaunchOptionFields,
+  panel,
+  RequiredMark,
+  VndbField,
+  type SetField
+} from './FormParts';
 import { TokenInput } from './TokenInput';
 
-function VndbField({
-  loading,
-  className,
-  children
-}: {
-  loading: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
+export interface SavedCover {
+  source: string | null;
+  cover320: string | null;
+  cover640: string | null;
+}
+
+interface ChecklistItem {
+  label: string;
+  done: boolean;
+  required?: boolean;
+  onSelect: () => void;
+}
+
+function Checklist({ items }: { items: ChecklistItem[] }) {
+  const done = items.filter((item) => item.done).length;
   return (
-    <div className="relative" aria-busy={loading || undefined}>
-      {children}
-      {loading && (
-        <Skeleton
-          className={cn(
-            'animate-in fade-in absolute inset-0 duration-200',
-            className
-          )}
+    <section className={cn(panel, 'p-4')}>
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold">Checklist</h2>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {done} of {items.length}
+        </span>
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+          style={{ width: `${(done / items.length) * 100}%` }}
         />
-      )}
-    </div>
+      </div>
+      <ul className="-mx-2 mt-3">
+        {items.map((item) => (
+          <li key={item.label}>
+            <button
+              type="button"
+              onClick={item.onSelect}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <span
+                className={cn(
+                  'grid size-4.5 shrink-0 place-items-center rounded-full border',
+                  item.done
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border'
+                )}
+              >
+                {item.done && <Check className="size-3" strokeWidth={3} />}
+              </span>
+              <span
+                className={cn('flex-1', item.done && 'text-muted-foreground')}
+              >
+                {item.label}
+              </span>
+              {!item.done && (
+                <span className="text-xs text-muted-foreground">
+                  {item.required ? 'Required' : 'Optional'}
+                </span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-function ToggleRow({
-  id,
-  label,
-  checked,
-  onCheckedChange
+function VndbBanner({
+  vndbId,
+  fetching,
+  busy,
+  editMode,
+  onFind,
+  onRefresh
 }: {
-  id: string;
-  label: string;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
+  vndbId: string | null;
+  fetching: boolean;
+  busy: boolean;
+  editMode: boolean;
+  onFind: () => void;
+  onRefresh: () => void;
 }) {
+  const refreshes = editMode && vndbId;
   return (
-    <Field orientation="horizontal">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
-    </Field>
+    <div
+      id="vndb-banner"
+      tabIndex={-1}
+      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-border/60 bg-card px-5 py-4"
+    >
+      <span
+        className={cn(
+          'grid size-10 shrink-0 place-items-center rounded-lg',
+          vndbId
+            ? 'bg-emerald-500/10 text-emerald-400'
+            : 'bg-primary/10 text-primary'
+        )}
+      >
+        {vndbId ? (
+          <LockIcon className="size-5" />
+        ) : (
+          <Database className="size-5" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="flex items-center gap-2 font-medium">
+          {vndbId ? 'Linked to VNDB' : 'Fill in from VNDB'}
+          {vndbId && (
+            <button
+              type="button"
+              onClick={() =>
+                void api.openExternalUrl(`https://vndb.org/${vndbId}`)
+              }
+              className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              aria-label={`Open ${vndbId} on VNDB`}
+            >
+              {vndbId}
+              <ExternalLink className="size-3" />
+            </button>
+          )}
+        </p>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {fetching
+            ? 'Fetching metadata from VNDB…'
+            : vndbId
+              ? 'Title, developer, description and release date follow VNDB.'
+              : 'Search VNDB to fill in the title, developer, description, release date and cover.'}
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant={vndbId ? 'outline' : 'default'}
+        onClick={refreshes ? onRefresh : onFind}
+        disabled={busy}
+      >
+        {fetching ? <Spinner /> : refreshes ? <RefreshCcw /> : <SearchIcon />}
+        {refreshes
+          ? 'Refresh from VNDB'
+          : vndbId
+            ? 'Change Match'
+            : 'Find on VNDB'}
+      </Button>
+    </div>
   );
 }
 
 export function GameForm({
   value,
-  preview320,
-  preview640,
-  linked,
+  savedCover,
+  dirty,
   saving,
   fetchingVndb,
   editMode,
@@ -99,22 +192,23 @@ export function GameForm({
   onCancel
 }: {
   value: GameInput;
-  preview320: string | null;
-  preview640: string | null;
-  linked: boolean;
+  savedCover: SavedCover | null;
+  dirty: boolean;
   saving: boolean;
   fetchingVndb: boolean;
   editMode: boolean;
   onChange: (value: GameInput) => void;
-  onVndb: () => void;
+  onVndb: (query: string) => void;
   onRefreshVndb: () => void;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const busy = saving || fetchingVndb;
-  const vndbLocked = linked || fetchingVndb;
-  const set = <K extends keyof GameInput>(key: K, next: GameInput[K]) =>
-    onChange({ ...value, [key]: next });
+  const vndbLocked = Boolean(value.vndbId) || fetchingVndb;
+  const missingRequired = !value.title.trim() || !value.developer.trim();
+  const canSave = !busy && !missingRequired;
+  const set: SetField = (key, next) => onChange({ ...value, [key]: next });
   const chooseExecutable = async () => {
     const path = await dialogs.executable();
     if (typeof path === 'string') set('executablePath', path);
@@ -123,150 +217,215 @@ export function GameForm({
     const path = await dialogs.image();
     if (typeof path === 'string') set('coverSource', path);
   };
-  const selectedCover =
-    value.coverSource && value.coverSource !== preview320
-      ? value.coverSource
-      : preview320;
-  const selectedCover640 =
-    value.coverSource && value.coverSource !== preview640
-      ? value.coverSource
-      : preview640;
+  const showsSaved =
+    savedCover?.source && value.coverSource === savedCover.source;
+  const cover320 = showsSaved ? savedCover.cover320 : value.coverSource;
+  const cover640 = showsSaved ? savedCover.cover640 : value.coverSource;
+  const year = value.releaseDate?.slice(0, 4);
+  const findOnVndb = () =>
+    onVndb(value.title.trim() || folderName(value.executablePath));
+  const checklist: ChecklistItem[] = [
+    {
+      label: 'Title',
+      done: Boolean(value.title.trim()),
+      required: true,
+      onSelect: focus('game-title')
+    },
+    {
+      label: 'Developer',
+      done: Boolean(value.developer.trim()),
+      required: true,
+      onSelect: focus('game-developer')
+    },
+    {
+      label: 'Cover art',
+      done: Boolean(cover320),
+      onSelect: () => void chooseCover()
+    },
+    {
+      label: 'Executable',
+      done: Boolean(value.executablePath?.trim()),
+      onSelect: () => void chooseExecutable()
+    },
+    {
+      label: 'VNDB link',
+      done: Boolean(value.vndbId),
+      onSelect: value.vndbId ? focus('vndb-banner') : findOnVndb
+    }
+  ];
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's')
+        return;
+      event.preventDefault();
+      if (canSave) formRef.current?.requestSubmit();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canSave]);
 
   return (
     <form
+      ref={formRef}
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        if (canSave) onSubmit();
       }}
-      className="flex flex-col-reverse items-start gap-6 pb-8 lg:flex-row lg:gap-8"
+      className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]"
     >
-      <Card className="glassmorphism w-full min-w-0 flex-1 border-border/30 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-2xl font-semibold">
-            Game Information
-          </CardTitle>
-          <CardDescription className="flex items-center gap-2">
-            {fetchingVndb ? (
-              <>
-                <Spinner className="size-3.5 text-primary" />
-                Fetching metadata from VNDB…
-              </>
-            ) : (
-              'Enter the details of your visual novel'
-            )}
-          </CardDescription>
-          <CardAction>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    className="transition-colors hover:bg-primary hover:text-primary-foreground"
-                    onClick={linked ? onRefreshVndb : onVndb}
-                    disabled={busy}
-                    aria-label={
-                      editMode && linked ? 'Refresh from VNDB' : 'Find on VNDB'
-                    }
-                  />
-                }
-              >
-                {fetchingVndb ? (
-                  <Spinner />
-                ) : editMode && linked ? (
-                  <RefreshCcw />
-                ) : (
-                  <SearchIcon />
+      <aside className="lg:self-stretch">
+        <div className="flex flex-col gap-4 lg:sticky lg:top-8">
+          <div className={cn(panel, 'flex flex-col gap-4 p-4')}>
+            <VndbField loading={fetchingVndb} className="rounded-xl">
+              <CoverPicker
+                title={value.title}
+                cover320={cover320}
+                cover640={cover640}
+                disabled={fetchingVndb}
+                onChoose={() => void chooseCover()}
+                onRemove={() => set('coverSource', null)}
+              />
+            </VndbField>
+            <div className="min-w-0 px-1">
+              <p
+                className={cn(
+                  'line-clamp-2 font-semibold text-balance',
+                  !value.title && 'text-muted-foreground'
                 )}
-              </TooltipTrigger>
-              <TooltipContent>
-                {editMode && linked
-                  ? 'Update game information from VNDB'
-                  : 'Search visual novel from VNDB'}
-              </TooltipContent>
-            </Tooltip>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <FieldGroup className="grid md:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="game-title">
-                  Title <span className="text-destructive">*</span>
-                </FieldLabel>
-                <VndbField loading={fetchingVndb}>
-                  <Input
-                    id="game-title"
-                    required
-                    maxLength={300}
-                    disabled={vndbLocked}
-                    value={value.title}
-                    onChange={(event) => set('title', event.target.value)}
-                    placeholder="Visual Novel Title"
-                    className="bg-background/50 focus-visible:ring-primary/50"
-                  />
-                </VndbField>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="game-alt-title">Japanese Title</FieldLabel>
-                <VndbField loading={fetchingVndb}>
-                  <Input
-                    id="game-alt-title"
-                    maxLength={300}
-                    disabled={vndbLocked}
-                    value={value.alternateTitle ?? ''}
-                    onChange={(event) =>
-                      set('alternateTitle', event.target.value || null)
-                    }
-                    placeholder="e.g. 日本語のタイトル"
-                    className="bg-background/50 focus-visible:ring-primary/50"
-                  />
-                </VndbField>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="game-developer">
-                  Developer <span className="text-destructive">*</span>
-                </FieldLabel>
-                <VndbField loading={fetchingVndb}>
-                  <Input
-                    id="game-developer"
-                    required
-                    maxLength={200}
-                    disabled={vndbLocked}
-                    value={value.developer}
-                    onChange={(event) => set('developer', event.target.value)}
-                    placeholder="Studio or Developer name"
-                    className="bg-background/50 focus-visible:ring-primary/50"
-                  />
-                </VndbField>
-              </Field>
-              <Field>
-                <FieldLabel>Release Date</FieldLabel>
-                <VndbField loading={fetchingVndb}>
-                  <DatePicker
-                    value={value.releaseDate}
-                    onChange={(date) => set('releaseDate', date)}
-                    disabled={vndbLocked}
-                  />
-                </VndbField>
-              </Field>
-            </FieldGroup>
+              >
+                {value.title || 'Untitled game'}
+              </p>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                {[value.developer || 'Unknown developer', year]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
             <Field>
-              <FieldLabel htmlFor="game-description">Description</FieldLabel>
+              <FieldLabel htmlFor="cover-source" className="sr-only">
+                Cover image URL
+              </FieldLabel>
+              <Input
+                id="cover-source"
+                inputMode="url"
+                value={value.coverSource ?? ''}
+                onChange={(event) =>
+                  set('coverSource', event.target.value || null)
+                }
+                placeholder="Or paste an image URL"
+                className="text-sm"
+              />
+            </Field>
+          </div>
+          <Checklist items={checklist} />
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-col gap-6">
+        <VndbBanner
+          vndbId={value.vndbId}
+          fetching={fetchingVndb}
+          busy={busy}
+          editMode={editMode}
+          onFind={findOnVndb}
+          onRefresh={onRefreshVndb}
+        />
+
+        <FormSection
+          icon={ScrollText}
+          title="Details"
+          description="How the game appears in your library."
+        >
+          <FieldGroup className="grid md:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="game-title">
+                Title <RequiredMark />
+              </FieldLabel>
               <VndbField loading={fetchingVndb}>
-                <Textarea
-                  id="game-description"
-                  value={value.description}
-                  onChange={(event) => set('description', event.target.value)}
-                  placeholder="Synopsis or game description..."
-                  className="min-h-30 resize-y bg-background/50 focus-visible:ring-primary/50"
+                <Input
+                  id="game-title"
+                  required
+                  maxLength={300}
                   disabled={vndbLocked}
+                  value={value.title}
+                  onChange={(event) => set('title', event.target.value)}
+                  placeholder="Visual novel title"
                 />
               </VndbField>
             </Field>
             <Field>
-              <FieldLabel htmlFor="game-executable">Executable Path</FieldLabel>
+              <FieldLabel htmlFor="game-alt-title">Japanese Title</FieldLabel>
+              <VndbField loading={fetchingVndb}>
+                <Input
+                  id="game-alt-title"
+                  lang="ja"
+                  maxLength={300}
+                  disabled={vndbLocked}
+                  value={value.alternateTitle ?? ''}
+                  onChange={(event) =>
+                    set('alternateTitle', event.target.value || null)
+                  }
+                  placeholder="e.g. 日本語のタイトル"
+                />
+              </VndbField>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="game-developer">
+                Developer <RequiredMark />
+              </FieldLabel>
+              <VndbField loading={fetchingVndb}>
+                <Input
+                  id="game-developer"
+                  required
+                  maxLength={200}
+                  disabled={vndbLocked}
+                  value={value.developer}
+                  onChange={(event) => set('developer', event.target.value)}
+                  placeholder="Studio or developer name"
+                />
+              </VndbField>
+            </Field>
+            <Field>
+              <FieldLabel>Release Date</FieldLabel>
+              <VndbField loading={fetchingVndb}>
+                <DatePicker
+                  value={value.releaseDate}
+                  onChange={(date) => set('releaseDate', date)}
+                  disabled={vndbLocked}
+                />
+              </VndbField>
+            </Field>
+          </FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="game-description">Description</FieldLabel>
+            <VndbField loading={fetchingVndb}>
+              <Textarea
+                id="game-description"
+                value={value.description}
+                onChange={(event) => set('description', event.target.value)}
+                placeholder="Synopsis or game description…"
+                className="min-h-32 resize-y"
+                disabled={vndbLocked}
+              />
+            </VndbField>
+          </Field>
+          <TokenInput
+            label="Tags"
+            values={value.customTags}
+            placeholder="e.g. Romance, Drama"
+            onChange={(items) => set('customTags', items)}
+          />
+        </FormSection>
+
+        <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <FormSection
+            icon={Play}
+            title="Launch"
+            description="How VNexus starts the game and finds its walkthrough."
+          >
+            <Field>
+              <FieldLabel htmlFor="game-executable">Executable</FieldLabel>
               <div className="flex gap-2">
                 <Input
                   id="game-executable"
@@ -274,184 +433,66 @@ export function GameForm({
                   onChange={(event) =>
                     set('executablePath', event.target.value || null)
                   }
-                  placeholder="Browse for .exe file"
-                  className="flex-1 bg-background/50 font-mono text-sm focus-visible:ring-primary/50"
+                  placeholder="Path to the game's .exe"
+                  className="flex-1 font-mono text-sm"
                 />
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   type="button"
                   onClick={() => void chooseExecutable()}
-                  className="shrink-0 transition-colors hover:bg-primary hover:text-primary-foreground"
+                  className="shrink-0"
                 >
                   <Folder />
                   Browse
                 </Button>
               </div>
             </Field>
-            <Field>
-              <FieldLabel htmlFor="game-walkthrough">
-                Walkthrough Link
-              </FieldLabel>
-              <Input
-                id="game-walkthrough"
-                inputMode="url"
-                value={value.walkthroughUrl ?? ''}
-                onChange={(event) =>
-                  set('walkthroughUrl', event.target.value || null)
-                }
-                placeholder="Automatic (Seiya Saiga)"
-                className="bg-background/50 text-sm focus-visible:ring-primary/50"
-              />
-              <FieldDescription>
-                Paste an HTTPS link to use your own walkthrough, or leave empty
-                to find one on Seiya Saiga automatically.
-              </FieldDescription>
-            </Field>
-            <TokenInput
-              label="Launch Arguments"
-              values={value.launchArguments}
-              placeholder="e.g. -fullscreen"
-              onChange={(items) => set('launchArguments', items)}
-            />
-            <TokenInput
-              label="Tags"
-              hint="Local tags stay unchanged when VNDB metadata refreshes."
-              values={value.customTags}
-              placeholder="e.g. Romance, Drama"
-              onChange={(items) => set('customTags', items)}
-            />
-          </FieldGroup>
-        </CardContent>
-        <CardFooter className="gap-3">
-          <Button
-            type="submit"
-            size="lg"
-            className="flex-1 text-base font-semibold shadow-md active:scale-[0.99]"
-            disabled={busy || !value.title.trim() || !value.developer.trim()}
+            <LaunchOptionFields value={value} set={set} />
+          </FormSection>
+
+          <FormSection
+            icon={Radio}
+            title="Discord"
+            description="What Rich Presence shares while you play."
           >
-            <PendingLabel pending={saving}>
-              {editMode ? 'Update Game' : 'Save Game'}
-            </PendingLabel>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="flex-1 text-base font-semibold active:scale-[0.99]"
-            onClick={onCancel}
-            disabled={busy}
-          >
-            {editMode ? 'Cancel' : 'Reset'}
-          </Button>
-        </CardFooter>
-      </Card>
+            <DiscordFields value={value} set={set} />
+          </FormSection>
+        </div>
 
-      <div className="flex w-full shrink-0 flex-col gap-6 lg:w-[320px] xl:w-95">
-        <Card className="glassmorphism border-border/30 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">Cover Image</CardTitle>
-            <CardDescription>Main artwork for the game</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <VndbField loading={fetchingVndb} className="rounded-xl">
-              <button
-                type="button"
-                disabled={fetchingVndb}
-                onClick={() => void chooseCover()}
-                className="group relative flex aspect-2/3 w-full items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border/50 bg-muted/30 shadow-inner transition-all hover:border-primary/50 hover:bg-muted/50"
-              >
-                {selectedCover ? (
-                  <>
-                    <CoverImage
-                      title={value.title || 'Game'}
-                      cover320={selectedCover}
-                      cover640={selectedCover640}
-                      eager
-                      displayWidth={380}
-                      className="h-full w-full object-cover transition-transform duration-700"
-                    />
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 backdrop-blur-sm transition-opacity duration-300 group-hover:opacity-100">
-                      <span className="flex flex-col items-center text-sm font-medium text-white">
-                        <Upload className="mb-2 size-8" />
-                        Change Cover
-                      </span>
-                    </span>
-                  </>
-                ) : (
-                  <span className="p-6 text-center text-muted-foreground transition-colors group-hover:text-foreground">
-                    <span className="mb-4 inline-flex rounded-full border border-border/20 bg-background/80 p-4 shadow-sm">
-                      <Upload className="size-6 text-primary" />
-                    </span>
-                    <strong className="block text-sm font-medium">
-                      Upload Cover Art
-                    </strong>
-                    <small className="mt-1 block opacity-70">
-                      Recommended: 2:3 ratio
-                    </small>
-                  </span>
-                )}
-              </button>
-            </VndbField>
-            <Field>
-              <FieldLabel
-                htmlFor="cover-source"
-                className="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
-              >
-                Or provide an Image URL
-              </FieldLabel>
-              <Input
-                id="cover-source"
-                value={value.coverSource ?? ''}
-                onChange={(event) =>
-                  set('coverSource', event.target.value || null)
-                }
-                placeholder="https://..."
-                className="bg-background/50 text-sm focus-visible:ring-primary/50"
-              />
-            </Field>
-          </CardContent>
-        </Card>
-
-        <Card className="glassmorphism border-border/30 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-lg">Integrations</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ToggleRow
-              id="discord-disabled"
-              label="Disable Discord RPC"
-              checked={value.discordDisabled}
-              onCheckedChange={(checked) => set('discordDisabled', checked)}
-            />
-            <ToggleRow
-              id="discord-hide-cover"
-              label="Hide cover art in Discord"
-              checked={value.discordHideCover}
-              onCheckedChange={(checked) => set('discordHideCover', checked)}
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="glassmorphism border-border/30 shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              VNDB Linkage
-              {linked ? (
-                <LockIcon className="size-4" />
-              ) : (
-                <LockOpenIcon className="size-4" />
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Input
-              value={value.vndbId ?? ''}
-              readOnly
-              placeholder="Unlinked"
-              className="border-dashed bg-muted/30 text-center font-mono text-sm"
-            />
-          </CardContent>
-        </Card>
+        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-background px-4 py-3 shadow-xl shadow-black/40">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {dirty && !missingRequired && (
+              <span aria-hidden className="size-2 rounded-full bg-primary" />
+            )}
+            {missingRequired
+              ? 'Title and developer are required'
+              : dirty
+                ? 'Unsaved changes'
+                : 'No changes yet'}
+          </p>
+          <div className="flex items-center gap-2">
+            <kbd className="mr-1 hidden rounded border border-border/60 bg-muted px-1.5 py-0.5 font-sans text-xs text-muted-foreground sm:inline">
+              Ctrl S
+            </kbd>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onCancel}
+              disabled={busy}
+            >
+              {editMode ? 'Cancel' : 'Reset'}
+            </Button>
+            <Button
+              type="submit"
+              className="min-w-32 font-semibold"
+              disabled={!canSave}
+            >
+              <PendingLabel pending={saving}>
+                {editMode ? 'Update Game' : 'Save Game'}
+              </PendingLabel>
+            </Button>
+          </div>
+        </div>
       </div>
     </form>
   );

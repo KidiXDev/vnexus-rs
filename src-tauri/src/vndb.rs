@@ -4,6 +4,7 @@ use crate::{
         VndbCharacter, VndbExternalLink, VndbImage, VndbOverview, VndbScreenshot, VndbSearchItem,
         VndbTrait, VndbVoiceActor,
     },
+    validation::normalized_rating,
 };
 use reqwest::{StatusCode, header::RETRY_AFTER};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -327,26 +328,33 @@ struct WireVn {
 }
 
 impl WireVn {
+    fn rating(&self) -> Option<f32> {
+        self.rating
+            .and_then(|rating| normalized_rating(rating.into()))
+    }
+
     fn into_search(self) -> VndbSearchItem {
+        let rating = self.rating();
         VndbSearchItem {
             vndb_id: self.id,
             title: self.title,
             alternate_title: self.alttitle,
             released: self.released,
-            rating: self.rating,
+            rating,
             developers: self.developers.into_iter().map(|item| item.name).collect(),
             image: self.image.map(WireImage::into_model),
         }
     }
 
     fn into_overview(self) -> VndbOverview {
+        let rating = self.rating();
         VndbOverview {
             vndb_id: self.id,
             title: self.title,
             alternate_title: self.alttitle,
             description: self.description.unwrap_or_default(),
             released: self.released,
-            rating: self.rating,
+            rating,
             developers: self.developers.into_iter().map(|item| item.name).collect(),
             platforms: self.platforms,
             tags: self.tags.into_iter().map(|item| item.name).collect(),
@@ -545,6 +553,17 @@ mod tests {
         assert!(validate_vn_id("c12").is_err());
         assert_eq!(parse_retry_after(" 3 "), Some(Duration::from_secs(3)));
         assert_eq!(parse_retry_after("tomorrow"), None);
+    }
+
+    #[test]
+    fn scales_search_and_overview_ratings_to_ten() {
+        let wire = || WireVn {
+            id: "v1".into(),
+            rating: Some(83.2),
+            ..WireVn::default()
+        };
+        assert_eq!(wire().into_search().rating, Some(8.32));
+        assert_eq!(wire().into_overview().rating, Some(8.32));
     }
 
     #[test]

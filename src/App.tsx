@@ -134,7 +134,7 @@ function RoutedApp() {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<LibraryPage />} />
-            <Route path="add" element={<GameEditorPage />} />
+            <Route path="add" element={<GameEditorPage key="add" />} />
             <Route path="game/:id" element={<GameDetailPage />} />
             <Route path="game/:id/edit" element={<GameEditorPage />} />
             <Route path="stats" element={<StatisticsPage />} />

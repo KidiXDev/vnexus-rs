@@ -3,17 +3,15 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Field, FieldLabel } from '@/components/ui/field';
 
 export function TokenInput({
   label,
-  hint,
   values,
   placeholder,
   onChange
 }: {
   label: string;
-  hint?: string;
   values: string[];
   placeholder: string;
   onChange: (values: string[]) => void;
@@ -75,7 +73,6 @@ export function TokenInput({
           <Plus />
         </Button>
       </div>
-      {hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
   );
 }

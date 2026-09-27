@@ -3,14 +3,17 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { PencilLine, WandSparkles } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, errorMessage } from '@/lib/api';
 import { gameInputFromDetail } from '@/lib/games';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
 import { useModal } from '@/hooks/use-modal';
 import type { GameInput, VndbOverview } from '@/types/models';
 import { GameForm } from './components/GameForm';
+import { GameWizard } from './components/GameWizard';
 import { VndbSearchDialog } from './components/VndbSearchDialog';
 
 const emptyGame: GameInput = {
@@ -43,12 +46,38 @@ function inputFromVndb(current: GameInput, overview: VndbOverview): GameInput {
   };
 }
 
+type AddMode = 'wizard' | 'manual';
+
+function ModeSwitch({
+  mode,
+  onChange
+}: {
+  mode: AddMode;
+  onChange: (mode: AddMode) => void;
+}) {
+  return (
+    <Tabs value={mode} onValueChange={(next) => onChange(next as AddMode)}>
+      <TabsList className="h-10 p-1">
+        <TabsTrigger value="wizard" className="px-3">
+          <WandSparkles />
+          Wizard
+        </TabsTrigger>
+        <TabsTrigger value="manual" className="px-3">
+          <PencilLine />
+          Manual
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
 export default function GameEditorPage() {
   const { id } = useParams<{ id: string }>();
   const editMode = Boolean(id);
   const navigate = useNavigate();
   const [input, setInput] = useState<GameInput>(emptyGame);
-  const searchModal = useModal();
+  const [mode, setMode] = useState<AddMode>('wizard');
+  const searchModal = useModal<string>();
   const confirm = useConfirm();
   const [initializedId, setInitializedId] = useState<string | null>(null);
   const game = useQuery({
@@ -126,9 +155,10 @@ export default function GameEditorPage() {
         confirmLabel: editMode ? 'Discard' : 'Reset'
       }))
     )
-      return;
+      return false;
     if (editMode) navigate(`/game/${id}`);
     else setInput({ ...emptyGame, launchArguments: [], customTags: [] });
+    return true;
   };
 
   if (editMode && game.isPending) return <LoadingState label="Loading game…" />;
@@ -148,23 +178,50 @@ export default function GameEditorPage() {
           ? 'Update local details and VNDB metadata'
           : 'Add a new visual novel to your library'
       }
+      actions={!editMode && <ModeSwitch mode={mode} onChange={setMode} />}
     >
-      <GameForm
-        value={input}
-        preview320={game.data?.cover320 ?? null}
-        preview640={game.data?.cover640 ?? null}
-        linked={Boolean(input.vndbId)}
-        saving={save.isPending}
-        fetchingVndb={refresh.isPending || link.isPending}
-        editMode={editMode}
-        onChange={setInput}
-        onVndb={() => searchModal.show()}
-        onRefreshVndb={() => (id ? refresh.mutate() : searchModal.show())}
-        onSubmit={() => save.mutate()}
-        onCancel={() => void discard()}
-      />
+      {!editMode && mode === 'wizard' ? (
+        <GameWizard
+          value={input}
+          linkingId={link.isPending ? link.variables : null}
+          saving={save.isPending}
+          onChange={setInput}
+          onLink={(vndbId) =>
+            link.mutateAsync(vndbId).then(
+              () => true,
+              () => false
+            )
+          }
+          onSubmit={() => save.mutate()}
+          onReset={discard}
+          onManual={() => setMode('manual')}
+        />
+      ) : (
+        <GameForm
+          value={input}
+          savedCover={
+            game.data
+              ? {
+                  source: game.data.coverSource,
+                  cover320: game.data.cover320,
+                  cover640: game.data.cover640
+                }
+              : null
+          }
+          dirty={dirty}
+          saving={save.isPending}
+          fetchingVndb={refresh.isPending || link.isPending}
+          editMode={editMode}
+          onChange={setInput}
+          onVndb={(query) => searchModal.show(query)}
+          onRefreshVndb={() => refresh.mutate()}
+          onSubmit={() => save.mutate()}
+          onCancel={() => void discard()}
+        />
+      )}
       <VndbSearchDialog
         {...searchModal.dialogProps}
+        initialQuery={searchModal.data}
         onSelect={(item) => link.mutate(item.vndbId)}
       />
     </Page>
