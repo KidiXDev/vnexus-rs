@@ -156,11 +156,10 @@ export function GameTranslatorForm({
             htmlFor="game-translator-enabled"
             className="text-sm font-medium"
           >
-            Use LunaTranslator
+            Use Translator Engine
           </label>
           <p className="text-sm text-muted-foreground">
-            Hook and translate this game while it runs. When off, the game
-            launches untouched.
+            Hook and translate this game while it runs.
           </p>
         </div>
         <Switch

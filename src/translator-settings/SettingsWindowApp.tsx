@@ -33,7 +33,7 @@ function GameSettings({ gameId }: { gameId: string }) {
   return (
     <Page
       title={game.data?.title ?? 'Game Translator'}
-      subtitle="Per-game overrides. Changes apply immediately, even while the game runs."
+      subtitle="Per-game overrides."
     >
       <div className="max-w-3xl pb-8">
         <GameTranslatorForm

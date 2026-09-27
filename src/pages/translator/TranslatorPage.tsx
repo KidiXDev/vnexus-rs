@@ -5,6 +5,7 @@ import {
   BookA,
   CircleCheck,
   Download,
+  Heart,
   Keyboard,
   Languages,
   PanelsTopLeft,
@@ -156,8 +157,38 @@ export default function TranslatorPage() {
             />
           )}
         </div>
+        <TranslatorCredits />
       </div>
     </Page>
+  );
+}
+
+function CreditLink({ href, children }: { href: string; children: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => void api.openExternalUrl(href)}
+      className="font-medium text-foreground/80 underline-offset-4 hover:text-primary hover:underline"
+    >
+      {children}
+    </button>
+  );
+}
+
+function TranslatorCredits() {
+  return (
+    <footer className="flex items-start gap-2 border-t border-border/30 pt-6 text-sm text-muted-foreground">
+      <Heart className="mt-0.5 size-4 shrink-0 text-primary" />
+      <p>
+        Text hooking is powered by{' '}
+        <CreditLink href="https://github.com/HIllya51/LunaTranslator">
+          LunaTranslator
+        </CreditLink>{' '}
+        by HIllya51, and window upscaling by{' '}
+        <CreditLink href="https://github.com/Blinue/Magpie">Magpie</CreditLink>{' '}
+        by Blinue. Both are open source under the GNU GPL v3.0.
+      </p>
+    </footer>
   );
 }
 

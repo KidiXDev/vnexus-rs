@@ -29,10 +29,7 @@ export function GameTranslatorDialog({
       <DialogContent className="glassmorphism flex max-h-[85vh] flex-col gap-0 border-border/30 bg-popover/95 p-0 sm:max-w-2xl">
         <DialogHeader className="border-b border-border/40 p-6 pr-14">
           <DialogTitle>Translator Settings</DialogTitle>
-          <DialogDescription>
-            Per-game overrides. Changes apply immediately, even while the game
-            runs.
-          </DialogDescription>
+          <DialogDescription>Per-game overrides.</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <GameTranslatorForm gameId={gameId} vndbLinked={vndbLinked} />

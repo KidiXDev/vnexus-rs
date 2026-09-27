@@ -440,12 +440,12 @@ export default function GameDetailPage() {
                             setTranslatorEnabled.mutate(checked === true)
                           }
                         >
-                          <Captions /> Use LunaTranslator
+                          <Captions /> Use Translator Engine
                         </DropdownMenuCheckboxItem>
                         <DropdownMenuItem
                           onClick={() => setTranslatorOpen(true)}
                         >
-                          <SlidersHorizontal /> Translator settings…
+                          <SlidersHorizontal /> Translator settings
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
