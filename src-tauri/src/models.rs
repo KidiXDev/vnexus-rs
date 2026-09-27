@@ -494,7 +494,11 @@ pub struct RunningGame {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum GameSessionEvent {
     Started {
         running: RunningGame,
@@ -569,4 +573,24 @@ pub struct TransferProgress {
     pub phase: String,
     pub completed: u64,
     pub total: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GameSessionEvent;
+
+    #[test]
+    fn session_event_fields_are_camel_case() {
+        let event = GameSessionEvent::Checkpoint {
+            game_id: "g".into(),
+            session_seconds: 1,
+            total_playtime_seconds: 2,
+            last_played_at: 3,
+        };
+        let json = serde_json::to_value(event).unwrap();
+        assert_eq!(json["type"], "checkpoint");
+        assert_eq!(json["gameId"], "g");
+        assert_eq!(json["totalPlaytimeSeconds"], 2);
+        assert_eq!(json["lastPlayedAt"], 3);
+    }
 }

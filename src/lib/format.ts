@@ -17,11 +17,18 @@ export function formatSessionDuration(totalSeconds: number): string {
     : `${minutes}:${rest}`;
 }
 
-export function formatDate(timestamp: number | null): string {
+export function formatDate(
+  timestamp: number | null,
+  now = new Date()
+): string {
   if (!timestamp) return 'Never';
   const milliseconds =
     timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp;
   const date = new Date(milliseconds);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return `${date.getDate()} ${months[date.getMonth()]}, ${date.getFullYear()}`;
 }
 

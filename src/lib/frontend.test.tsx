@@ -4,6 +4,7 @@ import { VndbText } from '@/components/VndbText';
 import { plainVndbText } from '@/components/VndbText';
 import {
   formatBytes,
+  formatDate,
   formatPlaytime,
   formatReleaseDate,
   formatSessionDuration
@@ -52,6 +53,16 @@ describe('frontend trust-boundary helpers', () => {
     expect(formatSessionDuration(-5)).toBe('0:00');
     expect(formatSessionDuration(65)).toBe('1:05');
     expect(formatSessionDuration(3_661)).toBe('1:01:01');
+    const now = new Date(2026, 8, 28, 0, 30);
+    expect(formatDate(new Date(2026, 8, 28, 0, 5).getTime(), now)).toBe(
+      'Today'
+    );
+    expect(formatDate(new Date(2026, 8, 27, 23, 0).getTime(), now)).toBe(
+      'Yesterday'
+    );
+    expect(formatDate(new Date(2026, 8, 26, 12).getTime(), now)).toBe(
+      '26 Sep, 2026'
+    );
   });
 
   it('renders supported VNDB markup without activating unsafe links', () => {
