@@ -17,28 +17,28 @@ const DICTIONARIES: {
 }[] = [
   {
     key: 'stringRules',
-    title: 'String replacements',
+    title: 'String Replacements',
     description:
       'Cleans the hooked text. Runs as the “String replacement” processing step.',
     icon: Eraser
   },
   {
     key: 'preRules',
-    title: 'Pre-translation',
+    title: 'Pre-Translation',
     description:
       'Rewrites the processed text right before it is sent to providers.',
     icon: Replace
   },
   {
     key: 'nouns',
-    title: 'Proper nouns',
+    title: 'Proper Nouns',
     description:
       'Keeps names consistent. LLM providers receive them as a glossary.',
     icon: BookA
   },
   {
     key: 'fixRules',
-    title: 'Result corrections',
+    title: 'Result Corrections',
     description: 'Fixes recurring mistakes in every provider’s translation.',
     icon: SpellCheck
   }

@@ -19,7 +19,7 @@ import {
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { CoverImage } from '@/components/CoverImage';
-import { PendingLabel } from '@/components/PendingLabel';
+import { Spinner } from '@/components/ui/spinner';
 import { RemoteImage } from '@/components/RemoteImage';
 import { ConfirmDialog } from '@/components/Modal';
 import { ErrorState } from '@/components/Page';
@@ -53,6 +53,7 @@ import type { BootstrapData, GameInput } from '@/types/models';
 import type { GameTranslatorSettings } from '@/types/translator';
 import { CharactersTab } from './components/CharactersTab';
 import { GameTranslatorDialog } from './components/GameTranslatorDialog';
+import { gameTranslatorKey } from '@/pages/translator/use-translator-settings';
 import { OverviewTab } from './components/OverviewTab';
 import { WalkthroughDialog } from './components/WalkthroughDialog';
 import { useGameWalkthrough } from './use-game-walkthrough';
@@ -60,7 +61,7 @@ import { PlayingControls } from './components/PlayingControls';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
 
 type DetailTab = 'overview' | 'screenshots' | 'characters';
-const MIN_LAUNCHING_MS = 800;
+const MIN_LAUNCHING_MS = 1200;
 
 function DetailLoading() {
   return (
@@ -112,7 +113,7 @@ export default function GameDetailPage() {
     onError: (error) => toast.error(errorMessage(error))
   });
   const gameTranslator = useQuery({
-    queryKey: ['game-translator', id],
+    queryKey: gameTranslatorKey(id),
     queryFn: () => api.getGameTranslator(id)
   });
   const setTranslatorEnabled = useMutation({
@@ -121,18 +122,24 @@ export default function GameDetailPage() {
         ...(gameTranslator.data as GameTranslatorSettings),
         enabled
       }),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: ['game-translator', id] }),
+    onSuccess: (saved) =>
+      queryClient.setQueryData(gameTranslatorKey(id), saved),
     onError: (error) => toast.error(errorMessage(error))
   });
   const launch = useMutation({
-    mutationFn: () => withMinimumDuration(api.launchGame(id), MIN_LAUNCHING_MS),
+    mutationFn: () =>
+      withMinimumDuration(
+        api.launchGame(id).then(async (started) => {
+          await api.waitForGameWindow(id).catch(() => false);
+          return started;
+        }),
+        MIN_LAUNCHING_MS
+      ),
     onSuccess: (started) => {
       const others = Object.values(useUiStore.getState().running).filter(
         (item) => item.gameId !== id
       );
       setRunningGames([...others, started]);
-      toast.success(`${started.title} started.`);
     },
     onError: (error) => toast.error(errorMessage(error))
   });
@@ -363,7 +370,7 @@ export default function GameDetailPage() {
                 )}
               </div>
               <div className="flex flex-wrap gap-3">
-                {session ? (
+                {session && !launch.isPending ? (
                   <PlayingControls
                     startedAt={session.startedAt}
                     stopping={stop.isPending}
@@ -377,9 +384,15 @@ export default function GameDetailPage() {
                       disabled={launch.isPending}
                       onClick={() => launch.mutate()}
                     >
-                      <PendingLabel pending={launch.isPending}>
-                        <Play /> Play Game
-                      </PendingLabel>
+                      {launch.isPending ? (
+                        <>
+                          <Spinner /> Launching
+                        </>
+                      ) : (
+                        <>
+                          <Play /> Play Game
+                        </>
+                      )}
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger
@@ -419,7 +432,9 @@ export default function GameDetailPage() {
                         >
                           <Captions /> Use LunaTranslator
                         </DropdownMenuCheckboxItem>
-                        <DropdownMenuItem onClick={() => setTranslatorOpen(true)}>
+                        <DropdownMenuItem
+                          onClick={() => setTranslatorOpen(true)}
+                        >
                           <SlidersHorizontal /> Translator settings…
                         </DropdownMenuItem>
                       </DropdownMenuContent>

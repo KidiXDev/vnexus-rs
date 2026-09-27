@@ -26,6 +26,7 @@ mod session;
 mod shell;
 mod texthook;
 mod textproc;
+mod tool_windows;
 mod transfers;
 mod translate;
 mod translator;
@@ -91,6 +92,7 @@ pub fn run() {
             commands::open_game_folder,
             commands::clear_library,
             commands::launch_game,
+            commands::wait_for_game_window,
             commands::stop_game,
             commands::list_running_games,
             commands::vndb_search,
@@ -123,6 +125,8 @@ pub fn run() {
             commands::clear_game_hooks,
             commands::overlay_fit_height,
             commands::open_translator_settings,
+            commands::pick_window_process,
+            commands::cancel_window_pick,
             commands::open_translator_panel,
             commands::set_provider_key,
             commands::provider_key_status,
@@ -417,7 +421,7 @@ fn position_is_visible(window: &WebviewWindow, x: i32, y: i32, width: u32, heigh
     })
 }
 
-fn persist_config(app: AppHandle) {
+pub(crate) fn persist_config(app: AppHandle) {
     let state = app.state::<AppState>();
     let store = state.config_store.clone();
     let config = state.config.read().expect("config lock poisoned").clone();

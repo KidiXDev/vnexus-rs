@@ -1,11 +1,16 @@
-use crate::{commands::AppState, translator_models::OverlayConfig};
+use crate::{
+    commands::AppState,
+    translator_models::{GrowDirection, OverlayBounds, OverlayConfig, ToolbarPosition},
+};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 pub const LABEL: &str = "overlay";
 const MIN_HEIGHT: f64 = 80.0;
+const TOOLBAR_HEIGHT: f64 = 36.0;
+const DEFAULT_VERTICAL_ANCHOR: f64 = 0.78;
 
 pub fn show(app: &AppHandle, config: &OverlayConfig) {
     let window = match app.get_webview_window(LABEL) {
@@ -18,7 +23,7 @@ pub fn show(app: &AppHandle, config: &OverlayConfig) {
             }
         },
     };
-    apply_bounds(&window, config);
+    apply_bounds(app, &window, config);
     platform::show_without_activating(&window);
     platform::start_tick(app.clone());
 }
@@ -26,6 +31,7 @@ pub fn show(app: &AppHandle, config: &OverlayConfig) {
 pub fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
         platform::hide(&window);
+        crate::persist_config(app.clone());
     }
 }
 
@@ -52,11 +58,12 @@ pub fn fit_height(app: &AppHandle, height: f64) {
         .map(|monitor| f64::from(monitor.size().height) * 0.6)
         .unwrap_or(f64::MAX);
     let target = (height * scale).clamp(MIN_HEIGHT * scale, max.max(MIN_HEIGHT * scale));
-    platform::animate_height(&window, target.round() as i32);
+    let anchor_bottom = overlay_config(app).grow_direction == GrowDirection::Up;
+    platform::animate_height(&window, target.round() as i32, anchor_bottom);
 }
 
 fn create(app: &AppHandle, config: &OverlayConfig) -> tauri::Result<WebviewWindow> {
-    let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("VNexus Overlay")
         .decorations(false)
         .transparent(true)
@@ -69,21 +76,110 @@ fn create(app: &AppHandle, config: &OverlayConfig) -> tauri::Result<WebviewWindo
         .inner_size(
             f64::from(config.bounds.width),
             f64::from(config.bounds.height),
-        );
-    if let (Some(x), Some(y)) = (config.bounds.x, config.bounds.y) {
-        builder = builder.position(f64::from(x), f64::from(y));
-    }
-    builder.build()
+        )
+        .build()?;
+    let observed = window.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+            capture_bounds(&observed);
+        }
+    });
+    Ok(window)
 }
 
-fn apply_bounds(window: &WebviewWindow, config: &OverlayConfig) {
+fn apply_bounds(app: &AppHandle, window: &WebviewWindow, config: &OverlayConfig) {
+    let bounds = &config.bounds;
     let _ = window.set_size(LogicalSize::new(
-        f64::from(config.bounds.width),
-        f64::from(config.bounds.height),
+        f64::from(bounds.width),
+        f64::from(bounds.height),
     ));
-    if let (Some(x), Some(y)) = (config.bounds.x, config.bounds.y) {
-        let _ = window.set_position(LogicalPosition::new(f64::from(x), f64::from(y)));
+    let saved = bounds
+        .x
+        .zip(bounds.y)
+        .filter(|&(x, y)| toolbar_on_screen(window, config, x, y));
+    match saved {
+        Some((x, y)) => {
+            let _ = window.set_position(LogicalPosition::new(f64::from(x), f64::from(y)));
+        }
+        None => place_default(app, window),
     }
+}
+
+fn toolbar_on_screen(window: &WebviewWindow, config: &OverlayConfig, x: i32, y: i32) -> bool {
+    let Ok(scale) = window.scale_factor() else {
+        return false;
+    };
+    let bounds = &config.bounds;
+    let strip_y = match config.toolbar_position {
+        ToolbarPosition::Top => f64::from(y) + TOOLBAR_HEIGHT / 2.0,
+        ToolbarPosition::Bottom => f64::from(y) + f64::from(bounds.height) - TOOLBAR_HEIGHT / 2.0,
+    };
+    let point = LogicalPosition::new(f64::from(x) + f64::from(bounds.width) / 2.0, strip_y)
+        .to_physical::<i32>(scale);
+    window
+        .available_monitors()
+        .is_ok_and(|monitors| monitors.iter().any(|monitor| contains(monitor, point)))
+}
+
+fn contains(monitor: &Monitor, point: PhysicalPosition<i32>) -> bool {
+    let origin = monitor.position();
+    let size = monitor.size();
+    let right = i64::from(origin.x) + i64::from(size.width);
+    let bottom = i64::from(origin.y) + i64::from(size.height);
+    point.x >= origin.x
+        && i64::from(point.x) < right
+        && point.y >= origin.y
+        && i64::from(point.y) < bottom
+}
+
+fn place_default(app: &AppHandle, window: &WebviewWindow) {
+    let game_monitor = app
+        .state::<AppState>()
+        .translator
+        .game_hwnd()
+        .and_then(platform::window_center)
+        .and_then(|(x, y)| window.monitor_from_point(x, y).ok().flatten());
+    let Some(monitor) = game_monitor.or_else(|| window.primary_monitor().ok().flatten()) else {
+        return;
+    };
+    let Ok(size) = window.outer_size() else {
+        return;
+    };
+    let origin = monitor.position();
+    let area = monitor.size();
+    let x = origin.x + (area.width as i32 - size.width as i32) / 2;
+    let y = origin.y + (f64::from(area.height) * DEFAULT_VERTICAL_ANCHOR) as i32
+        - size.height as i32 / 2;
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+fn capture_bounds(window: &WebviewWindow) {
+    let (Ok(scale), Ok(position), Ok(size)) = (
+        window.scale_factor(),
+        window.outer_position(),
+        window.inner_size(),
+    ) else {
+        return;
+    };
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
+    let position = position.to_logical::<i32>(scale);
+    let size = size.to_logical::<u32>(scale);
+    window
+        .app_handle()
+        .state::<AppState>()
+        .config
+        .write()
+        .expect("config poisoned")
+        .translator
+        .overlay
+        .bounds = OverlayBounds {
+        x: Some(position.x),
+        y: Some(position.y),
+        width: size.width,
+        height: size.height,
+    };
 }
 
 fn overlay_config(app: &AppHandle) -> OverlayConfig {
@@ -111,7 +207,6 @@ mod platform {
 
     static TICKING: AtomicBool = AtomicBool::new(false);
     static ANIMATION: AtomicU64 = AtomicU64::new(0);
-    const TOOLBAR_HEIGHT: f64 = 36.0;
     const ANIMATION_STEPS: i32 = 14;
     const ANIMATION_FRAME: Duration = Duration::from_millis(12);
 
@@ -131,7 +226,16 @@ mod platform {
         }
     }
 
-    pub fn animate_height(window: &WebviewWindow, target: i32) {
+    pub fn window_center(hwnd: isize) -> Option<(f64, f64)> {
+        let mut rect = RECT::default();
+        unsafe { GetWindowRect(HWND(hwnd as _), &mut rect) }.ok()?;
+        Some((
+            f64::from(rect.left + rect.right) / 2.0,
+            f64::from(rect.top + rect.bottom) / 2.0,
+        ))
+    }
+
+    pub fn animate_height(window: &WebviewWindow, target: i32, anchor_bottom: bool) {
         let Some(hwnd) = hwnd_of(window) else {
             return;
         };
@@ -144,6 +248,12 @@ mod platform {
             return;
         }
         let width = rect.right - rect.left;
+        let (left, bottom) = (rect.left, rect.bottom);
+        let flags = if anchor_bottom {
+            SWP_NOZORDER | SWP_NOACTIVATE
+        } else {
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+        };
         let generation = ANIMATION.fetch_add(1, Ordering::AcqRel) + 1;
         let raw = hwnd.0 as isize;
         std::thread::spawn(move || {
@@ -156,15 +266,7 @@ mod platform {
                 let eased = 1.0 - (1.0 - progress).powi(3);
                 let height = start + (f64::from(target - start) * eased).round() as i32;
                 let _ = unsafe {
-                    SetWindowPos(
-                        hwnd,
-                        None,
-                        0,
-                        0,
-                        width,
-                        height,
-                        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-                    )
+                    SetWindowPos(hwnd, None, left, bottom - height, width, height, flags)
                 };
                 std::thread::sleep(ANIMATION_FRAME);
             }
@@ -264,11 +366,16 @@ mod platform {
     }
 
     fn click_through(window: &WebviewWindow, overlay: HWND, config: &OverlayConfig) {
-        let pass_through = config.click_through && !cursor_over_toolbar(window, overlay);
+        let pass_through =
+            config.click_through && !cursor_over_toolbar(window, overlay, config.toolbar_position);
         set_pass_through(overlay, pass_through);
     }
 
-    fn cursor_over_toolbar(window: &WebviewWindow, overlay: HWND) -> bool {
+    fn cursor_over_toolbar(
+        window: &WebviewWindow,
+        overlay: HWND,
+        position: ToolbarPosition,
+    ) -> bool {
         let mut cursor = POINT::default();
         let mut rect = RECT::default();
         if unsafe { GetCursorPos(&mut cursor) }.is_err()
@@ -277,10 +384,11 @@ mod platform {
             return false;
         }
         let strip = (TOOLBAR_HEIGHT * window.scale_factor().unwrap_or(1.0)).round() as i32;
-        cursor.x >= rect.left
-            && cursor.x <= rect.right
-            && cursor.y >= rect.top
-            && cursor.y <= rect.top + strip
+        let (top, bottom) = match position {
+            ToolbarPosition::Top => (rect.top, rect.top + strip),
+            ToolbarPosition::Bottom => (rect.bottom - strip, rect.bottom),
+        };
+        cursor.x >= rect.left && cursor.x <= rect.right && cursor.y >= top && cursor.y <= bottom
     }
 
     fn set_pass_through(overlay: HWND, enabled: bool) {
@@ -309,7 +417,11 @@ mod platform {
         let _ = window.hide();
     }
 
-    pub fn animate_height(window: &WebviewWindow, target: i32) {
+    pub fn window_center(_hwnd: isize) -> Option<(f64, f64)> {
+        None
+    }
+
+    pub fn animate_height(window: &WebviewWindow, target: i32, _anchor_bottom: bool) {
         if let Ok(size) = window.outer_size() {
             let _ = window.set_size(tauri::PhysicalSize::new(size.width, target.max(0) as u32));
         }

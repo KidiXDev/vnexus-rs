@@ -59,7 +59,7 @@ export function GeneralTab({
       >
         <SettingRow
           id="source-lang"
-          title="Source language"
+          title="Source Language"
           description="The language the game is written in."
         >
           <OptionSelect
@@ -71,7 +71,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="target-lang"
-          title="Target language"
+          title="Target Language"
           description="The language translations are written in."
         >
           <OptionSelect
@@ -84,12 +84,12 @@ export function GeneralTab({
       </SettingsSection>
 
       <SettingsSection
-        title="Text hook"
+        title="Text Hook"
         description="How text is read from the game process."
       >
         <SettingRow
           id="auto-open-picker"
-          title="Open thread picker automatically"
+          title="Open Thread Picker Automatically"
           description="Ask which text thread to use when none is saved yet."
         >
           <Switch
@@ -100,7 +100,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="flush-delay"
-          title="Text flush delay"
+          title="Text Flush Delay"
           description="Wait this long for a sentence to finish arriving."
         >
           <NumberInput
@@ -116,7 +116,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="codepage"
-          title="Text encoding"
+          title="Text Encoding"
           description="Used for games that output non-Unicode text."
         >
           <OptionSelect
@@ -129,12 +129,12 @@ export function GeneralTab({
       </SettingsSection>
 
       <SettingsSection
-        title="Line filter"
+        title="Line Filter"
         description="Skip lines that are not worth translating."
       >
         <SettingRow
           id="skip-punctuation"
-          title="Skip punctuation-only lines"
+          title="Skip Punctuation-only Lines"
           description="Ignore lines such as “……” or “！？”."
         >
           <Switch
@@ -147,7 +147,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="min-length"
-          title="Minimum length"
+          title="Minimum Length"
           description="Shorter lines are shown but not translated."
         >
           <NumberInput
@@ -161,7 +161,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="max-length"
-          title="Maximum length"
+          title="Maximum Length"
           description="Longer lines are shortened and not translated."
         >
           <NumberInput
@@ -182,7 +182,7 @@ export function GeneralTab({
       >
         <SettingRow
           id="magpie-mode"
-          title="Scaling mode"
+          title="Scaling Mode"
           description="The upscaling algorithm Magpie applies."
         >
           <OptionSelect
@@ -194,7 +194,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="magpie-auto"
-          title="Scale on launch"
+          title="Scale on Launch"
           description="Start scaling once the game window appears."
         >
           <Switch
@@ -205,7 +205,7 @@ export function GeneralTab({
         </SettingRow>
         <SettingRow
           id="magpie-windowed"
-          title="Windowed mode"
+          title="Windowed Mode"
           description="Scale inside a window instead of fullscreen."
         >
           <Switch

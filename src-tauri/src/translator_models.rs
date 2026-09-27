@@ -135,6 +135,8 @@ impl TranslatorConfig {
         overlay.translation_size = overlay.translation_size.clamp(8, 96);
         overlay.background_opacity = overlay.background_opacity.min(100);
         overlay.effect_width = overlay.effect_width.clamp(0.0, 1.0);
+        overlay.grow_delay_ms = overlay.grow_delay_ms.min(MAX_RESIZE_DELAY_MS);
+        overlay.shrink_delay_ms = overlay.shrink_delay_ms.min(MAX_RESIZE_DELAY_MS);
         self.magpie.scaling_mode = self.magpie.scaling_mode.min(6);
         self.hotkeys
             .retain(|_, accelerator| !accelerator.trim().is_empty());
@@ -327,6 +329,22 @@ impl Default for HookConfig {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub enum GrowDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolbarPosition {
+    #[default]
+    Top,
+    Bottom,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum TextEffect {
     None,
     #[default]
@@ -354,6 +372,8 @@ impl Default for OverlayBounds {
     }
 }
 
+const MAX_RESIZE_DELAY_MS: u32 = 10_000;
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OverlayConfig {
@@ -379,6 +399,10 @@ pub struct OverlayConfig {
     pub lock_toolbar: bool,
     pub auto_hide_seconds: u16,
     pub auto_height: bool,
+    pub toolbar_position: ToolbarPosition,
+    pub grow_direction: GrowDirection,
+    pub grow_delay_ms: u32,
+    pub shrink_delay_ms: u32,
 }
 
 impl Default for OverlayConfig {
@@ -406,6 +430,10 @@ impl Default for OverlayConfig {
             lock_toolbar: false,
             auto_hide_seconds: 0,
             auto_height: true,
+            toolbar_position: ToolbarPosition::Top,
+            grow_direction: GrowDirection::Down,
+            grow_delay_ms: 0,
+            shrink_delay_ms: 600,
         }
     }
 }
@@ -507,6 +535,7 @@ pub struct TranslatorLine {
     pub id: u64,
     pub original: String,
     pub at: i64,
+    pub translating: bool,
     pub results: Vec<ProviderResult>,
 }
 

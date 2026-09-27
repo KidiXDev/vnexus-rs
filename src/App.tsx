@@ -31,7 +31,16 @@ const SettingsPage = lazy(loadSettingsPage);
 const StatisticsPage = lazy(loadStatisticsPage);
 const TranslatorPage = lazy(() => import('@/pages/translator/TranslatorPage'));
 const OverlayApp = lazy(() => import('@/overlay/OverlayApp'));
-const PanelApp = lazy(() => import('@/translator-panel/PanelApp'));
+const loadPanels = () => import('@/translator-panel/PanelApp');
+const ThreadsWindow = lazy(() =>
+  loadPanels().then((module) => ({ default: module.ThreadsWindow }))
+);
+const ProcessWindow = lazy(() =>
+  loadPanels().then((module) => ({ default: module.ProcessWindow }))
+);
+const HistoryWindow = lazy(() =>
+  loadPanels().then((module) => ({ default: module.HistoryWindow }))
+);
 const SettingsWindowApp = lazy(
   () => import('@/translator-settings/SettingsWindowApp')
 );
@@ -49,6 +58,14 @@ function StartupLoading() {
     <output className="flex h-full flex-col items-center justify-center gap-4 bg-background text-sm text-muted-foreground">
       <Loader2 className="size-7 animate-spin text-primary motion-reduce:animate-none" />
       <span>Starting VNexus…</span>
+    </output>
+  );
+}
+
+function WindowLoading() {
+  return (
+    <output className="flex h-full items-center justify-center bg-background">
+      <Loader2 className="size-6 animate-spin text-primary motion-reduce:animate-none" />
     </output>
   );
 }
@@ -146,15 +163,23 @@ export default function App() {
   }
   if (label === 'translator-settings') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<WindowLoading />}>
         <SettingsWindowApp />
       </Suspense>
     );
   }
-  if (label === 'translator') {
+  const PanelWindow =
+    label === 'translator-threads'
+      ? ThreadsWindow
+      : label === 'translator-process'
+        ? ProcessWindow
+        : label === 'translator-history'
+          ? HistoryWindow
+          : null;
+  if (PanelWindow) {
     return (
-      <Suspense fallback={null}>
-        <PanelApp />
+      <Suspense fallback={<WindowLoading />}>
+        <PanelWindow />
       </Suspense>
     );
   }

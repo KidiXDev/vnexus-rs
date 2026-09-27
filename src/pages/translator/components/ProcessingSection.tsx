@@ -39,7 +39,7 @@ export function ProcessingSection({
 
   return (
     <SettingsSection
-      title="Text processing"
+      title="Text Processing"
       description={`Cleans hooked text before translation. Steps run top to bottom; ${enabledCount} of ${processors.length} enabled.`}
     >
       <ol className="grid grid-cols-1 gap-2 xl:grid-cols-2">

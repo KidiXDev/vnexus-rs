@@ -25,17 +25,17 @@ type RuleKey = 'stringRules' | 'preRules' | 'fixRules';
 const RULE_SECTIONS: [RuleKey, string, string][] = [
   [
     'stringRules',
-    'String replacements',
+    'String Replacements',
     'Cleans the hooked text during processing.'
   ],
   [
     'preRules',
-    'Pre-translation',
+    'Pre-Translation',
     'Rewrites text right before it reaches providers.'
   ],
   [
     'fixRules',
-    'Result corrections',
+    'Result Corrections',
     'Fixes recurring mistakes in translations.'
   ]
 ];
@@ -163,14 +163,14 @@ export function GameTranslatorForm({
       >
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <OptionSelect
-            label="Source language"
+            label="Source Language"
             value={settings.sourceLang ?? global.sourceLang}
             options={SOURCE_OPTIONS}
             onChange={(sourceLang) => patch({ sourceLang })}
           />
           <span className="text-muted-foreground">→</span>
           <OptionSelect
-            label="Target language"
+            label="Target Language"
             value={settings.targetLang ?? global.targetLang}
             options={LANGUAGE_OPTIONS}
             onChange={(targetLang) => patch({ targetLang })}
@@ -218,7 +218,7 @@ export function GameTranslatorForm({
 
       <OverrideSection
         id="override-nouns"
-        title="Proper nouns"
+        title="Proper Nouns"
         description="Replaces the global noun dictionary for this game."
         active={settings.nouns !== null}
         onToggle={(active) =>
@@ -261,7 +261,7 @@ export function GameTranslatorForm({
       {(savedHooks > 0 || settings.hook.processName) && (
         <section className="flex items-center gap-4 rounded-lg border border-border/40 bg-background/30 p-4">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-sm font-medium">Saved text hooks</span>
+            <span className="text-sm font-medium">Saved Text Hooks</span>
             <p className="text-sm text-muted-foreground">
               {savedHooks} thread{savedHooks === 1 ? '' : 's'} remembered
               {settings.hook.processName

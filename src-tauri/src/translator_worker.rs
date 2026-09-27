@@ -117,6 +117,7 @@ pub fn run(deps: WorkerDeps) {
         active: None,
         last_attach: Instant::now(),
     };
+    worker.publish_default_status();
     worker.event_loop();
 }
 
@@ -249,6 +250,7 @@ impl Worker {
             }
         }
         overlay::hide(&self.deps.app);
+        crate::tool_windows::close_panels(&self.deps.app);
         magpie::stop(&self.deps.app, &self.deps.dir);
         {
             let mut runtime = self.runtime();
@@ -556,13 +558,18 @@ impl Worker {
             .collect();
         let process_name = active.process_name.clone();
         let hook_codes = active.hook_codes.clone();
-        let _ = self.with_state(|state| {
-            let mut settings = state.library.game_translator(&game_id)?;
-            settings.hook.threads = threads.clone();
-            settings.hook.process_name = process_name.clone();
-            settings.hook.hook_codes = hook_codes.clone();
-            state.library.set_game_translator(&game_id, &settings)
-        });
+        let saved: crate::error::AppResult<crate::translator_models::GameTranslatorSettings> = self
+            .with_state(|state| {
+                let mut settings = state.library.game_translator(&game_id)?;
+                settings.hook.threads = threads.clone();
+                settings.hook.process_name = process_name.clone();
+                settings.hook.hook_codes = hook_codes.clone();
+                state.library.set_game_translator(&game_id, &settings)?;
+                Ok(settings)
+            });
+        if let Ok(settings) = saved {
+            crate::commands::emit_game_translator(&self.deps.app, None, &game_id, &settings);
+        }
     }
 
     fn publish_threads(&self) {

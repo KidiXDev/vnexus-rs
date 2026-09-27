@@ -5,6 +5,7 @@ import { useDebouncedCallback } from 'use-debounce';
 import { toast } from 'sonner';
 import {
   api,
+  disposeListeners,
   errorMessage,
   onGameTranslator,
   onTranslatorConfig
@@ -32,7 +33,7 @@ function currentLabel(): string {
 export function useTranslatorSync() {
   useEffect(() => {
     const label = currentLabel();
-    const disposers = [
+    return disposeListeners(
       onTranslatorConfig(({ source, config }) => {
         if (source !== label)
           queryClient.setQueryData(translatorConfigKey, config);
@@ -41,9 +42,7 @@ export function useTranslatorSync() {
         if (source !== label)
           queryClient.setQueryData(gameTranslatorKey(gameId), settings);
       })
-    ];
-    return () =>
-      disposers.forEach((dispose) => void dispose.then((fn) => fn()));
+    );
   }, []);
 }
 

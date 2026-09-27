@@ -102,7 +102,7 @@ export function RuleListEditor({ rules, onChange }: RuleListEditorProps) {
         className="self-start"
         onClick={() => onChange([...rules, { ...emptyRule }])}
       >
-        <Plus /> Add rule
+        <Plus /> Add Rule
       </Button>
     </div>
   );

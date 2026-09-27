@@ -88,6 +88,8 @@ export const api = {
   clearLibrary: () => call<void>('clear_library'),
 
   launchGame: (gameId: string) => call<RunningGame>('launch_game', { gameId }),
+  waitForGameWindow: (gameId: string) =>
+    call<boolean>('wait_for_game_window', { gameId }),
   stopGame: (gameId: string) => call<void>('stop_game', { gameId }),
   listRunningGames: () => call<RunningGame[]>('list_running_games'),
 
@@ -180,6 +182,8 @@ export const api = {
     call<void>('insert_hook_code', { hookCode }),
   listAttachCandidates: () => call<AttachCandidate[]>('list_attach_candidates'),
   attachProcess: (pid: number) => call<void>('attach_process', { pid }),
+  pickWindowProcess: () => call<number | null>('pick_window_process'),
+  cancelWindowPick: () => call<void>('cancel_window_pick'),
   translatorAction: (action: TranslatorAction) =>
     call<void>('translator_action', { action }),
   openTranslatorPanel: (tab: string) =>
@@ -192,6 +196,11 @@ export const api = {
   importVndbNouns: (gameId: string) =>
     call<NounEntry[]>('import_vndb_nouns', { gameId })
 };
+
+export function disposeListeners(...listeners: Promise<UnlistenFn>[]) {
+  return () =>
+    listeners.forEach((listener) => void listener.then((off) => off()));
+}
 
 export interface TranslatorConfigEvent {
   source: string | null;

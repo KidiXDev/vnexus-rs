@@ -1,12 +1,20 @@
 use crate::translator_models::AttachCandidate;
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+static PICK_CANCELLED: AtomicBool = AtomicBool::new(false);
+
+pub fn cancel_pick() {
+    PICK_CANCELLED.store(true, Ordering::Release);
+}
 
 #[cfg(windows)]
 mod platform {
     use super::*;
     use std::cell::RefCell;
     use windows::Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, MAX_PATH, RECT},
+        Foundation::{CloseHandle, HWND, LPARAM, MAX_PATH, POINT, RECT},
         System::{
             SystemInformation::IMAGE_FILE_MACHINE_UNKNOWN,
             Threading::{
@@ -14,9 +22,13 @@ mod platform {
                 PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
             },
         },
-        UI::WindowsAndMessaging::{
-            EnumWindows, GW_OWNER, GetWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-            GetWindowThreadProcessId, IsWindowVisible,
+        UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON},
+            WindowsAndMessaging::{
+                EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetCursorPos, GetWindow,
+                GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+                IsWindowVisible, WindowFromPoint,
+            },
         },
     };
     use windows::core::PWSTR;
@@ -40,6 +52,43 @@ mod platform {
                 .and_then(|scan| scan.largest)
                 .map(|(hwnd, _)| hwnd.0 as isize)
         })
+    }
+
+    pub fn pick_window_pid(timeout: Duration) -> Option<u32> {
+        PICK_CANCELLED.store(false, Ordering::Release);
+        let deadline = std::time::Instant::now() + timeout;
+        let own = std::process::id();
+        let mut was_down = key_down(VK_LBUTTON);
+        while std::time::Instant::now() < deadline && !PICK_CANCELLED.load(Ordering::Acquire) {
+            if key_down(VK_ESCAPE) {
+                return None;
+            }
+            let down = key_down(VK_LBUTTON);
+            if down
+                && !was_down
+                && let Some(pid) = pid_under_cursor().filter(|&pid| pid != own)
+            {
+                return Some(pid);
+            }
+            was_down = down;
+            std::thread::sleep(PICK_POLL);
+        }
+        None
+    }
+
+    const PICK_POLL: Duration = Duration::from_millis(15);
+
+    fn key_down(key: VIRTUAL_KEY) -> bool {
+        (unsafe { GetAsyncKeyState(i32::from(key.0)) } as u16) & 0x8000 != 0
+    }
+
+    fn pid_under_cursor() -> Option<u32> {
+        let mut point = POINT::default();
+        unsafe { GetCursorPos(&mut point) }.ok()?;
+        let root = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+        let mut pid = 0_u32;
+        unsafe { GetWindowThreadProcessId(root, Some(&mut pid)) };
+        (pid != 0).then_some(pid)
     }
 
     pub fn attach_candidates(session: &HashSet<u32>) -> Vec<AttachCandidate> {
@@ -97,7 +146,10 @@ mod platform {
                 }
                 None => {
                     let title = window_title(hwnd);
-                    if title.is_empty() {
+                    if title.is_empty()
+                        || pid == std::process::id()
+                        || scan.candidates.iter().any(|candidate| candidate.pid == pid)
+                    {
                         return;
                     }
                     scan.candidates.push(AttachCandidate {
@@ -163,7 +215,14 @@ mod platform {
 }
 
 #[cfg(windows)]
-pub use platform::{attach_candidates, image_name, main_window_for, process_is_64bit};
+pub use platform::{
+    attach_candidates, image_name, main_window_for, pick_window_pid, process_is_64bit,
+};
+
+#[cfg(not(windows))]
+pub fn pick_window_pid(_timeout: Duration) -> Option<u32> {
+    None
+}
 
 #[cfg(not(windows))]
 pub fn main_window_for(_pids: &[u32]) -> Option<isize> {

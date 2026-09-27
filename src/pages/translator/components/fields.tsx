@@ -24,11 +24,13 @@ export function NumberInput({
   suffix,
   fallback = 0,
   label,
+  disabled,
   className,
   onChange
 }: {
   id?: string;
   label?: string;
+  disabled?: boolean;
   value: number;
   min?: number;
   max?: number;
@@ -43,6 +45,7 @@ export function NumberInput({
       <InputGroupInput
         id={id}
         aria-label={label}
+        disabled={disabled}
         type="number"
         inputMode="decimal"
         min={min}
@@ -105,11 +108,13 @@ export function OptionSelect<T extends string>({
   value,
   options,
   label,
+  disabled,
   className,
   onChange
 }: {
   id?: string;
   label?: string;
+  disabled?: boolean;
   value: T;
   options: ReadonlyArray<readonly [T, string]>;
   className?: string;
@@ -118,6 +123,7 @@ export function OptionSelect<T extends string>({
   return (
     <Select
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
         if (next) onChange(next as T);
       }}

@@ -82,7 +82,7 @@ export function ProvidersSection({
             ])
           }
         >
-          <Plus /> Add LLM provider
+          <Plus /> Add LLM Provider
         </Button>
       }
     >
@@ -164,7 +164,7 @@ function ProviderCard({
         </Badge>
         {isLlm && (
           <Badge variant={hasKey ? 'outline' : 'destructive'}>
-            <KeyRound /> {hasKey ? 'Key saved' : 'No key'}
+            <KeyRound /> {hasKey ? 'Key Saved' : 'No Key'}
           </Badge>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -193,7 +193,7 @@ function ProviderCard({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Configure provider"
+                    aria-label="Configure Provider"
                     className="[&[data-panel-open]>svg]:rotate-180"
                   />
                 }
@@ -268,7 +268,7 @@ function LlmSettings({
           onChange={(event) => onUpdateOpenAi({ model: event.target.value })}
         />
       </StackedField>
-      <StackedField id={id('key')} label="API key" className="md:col-span-2">
+      <StackedField id={id('key')} label="API Key" className="md:col-span-2">
         <div className="flex gap-2">
           <Input
             id={id('key')}
@@ -284,7 +284,7 @@ function LlmSettings({
             disabled={!key.trim()}
             onClick={() => void saveKey(key.trim())}
           >
-            Save key
+            Save Key
           </Button>
           {hasKey && (
             <Button variant="ghost" onClick={() => void saveKey(null)}>
@@ -294,7 +294,7 @@ function LlmSettings({
         </div>
       </StackedField>
       <div className="grid grid-cols-2 gap-4 md:col-span-2 lg:grid-cols-4">
-        <StackedField id={id('context')} label="Context lines">
+        <StackedField id={id('context')} label="Context Lines">
           <NumberInput
             id={id('context')}
             value={provider.openai.contextTurns}
@@ -315,7 +315,7 @@ function LlmSettings({
             onChange={(temperature) => onUpdateOpenAi({ temperature })}
           />
         </StackedField>
-        <StackedField id={id('tokens')} label="Max tokens">
+        <StackedField id={id('tokens')} label="Max Tokens">
           <NumberInput
             id={id('tokens')}
             value={provider.openai.maxTokens}
@@ -327,7 +327,7 @@ function LlmSettings({
             onChange={(maxTokens) => onUpdateOpenAi({ maxTokens })}
           />
         </StackedField>
-        <StackedField id={id('stream')} label="Stream output">
+        <StackedField id={id('stream')} label="Stream Output">
           <div className="flex h-9 items-center">
             <Switch
               id={id('stream')}
@@ -339,7 +339,7 @@ function LlmSettings({
       </div>
       <StackedField
         id={id('system')}
-        label="System prompt"
+        label="System Prompt"
         className="md:col-span-2"
       >
         <Textarea
@@ -354,7 +354,7 @@ function LlmSettings({
       </StackedField>
       <StackedField
         id={id('user')}
-        label="User prompt"
+        label="User Prompt"
         className="md:col-span-2"
       >
         <Textarea

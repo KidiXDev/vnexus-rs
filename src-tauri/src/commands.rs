@@ -2,6 +2,7 @@ use crate::{
     config::ConfigStore,
     discord::{DiscordGame, DiscordService},
     error::{AppError, AppResult},
+    game_window,
     library::Library,
     models::{
         AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
@@ -18,6 +19,7 @@ use crate::{
 use std::{
     path::{Path, PathBuf},
     sync::RwLock,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -335,6 +337,21 @@ pub async fn clear_library(state: State<'_, AppState>) -> AppResult<()> {
 pub async fn launch_game(state: State<'_, AppState>, game_id: String) -> AppResult<RunningGame> {
     state.sessions.launch(&game_id).await
 }
+
+#[tauri::command]
+pub async fn wait_for_game_window(state: State<'_, AppState>, game_id: String) -> AppResult<bool> {
+    let deadline = Instant::now() + GAME_WINDOW_TIMEOUT;
+    while Instant::now() < deadline && state.sessions.is_running(&game_id) {
+        if game_window::main_window_for(&state.sessions.process_ids(&game_id)).is_some() {
+            return Ok(true);
+        }
+        tokio::time::sleep(GAME_WINDOW_POLL).await;
+    }
+    Ok(false)
+}
+
+const GAME_WINDOW_TIMEOUT: Duration = Duration::from_secs(30);
+const GAME_WINDOW_POLL: Duration = Duration::from_millis(200);
 
 #[tauri::command]
 pub async fn stop_game(state: State<'_, AppState>, game_id: String) -> AppResult<()> {

@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { listen } from '@tauri-apps/api/event';
 import { Gamepad2, Globe } from 'lucide-react';
 import { Page } from '@/components/Page';
 import { SegmentedTabs, type SegmentedTab } from '@/components/SegmentedTabs';
-import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  ToolWindow,
+  readWindowView,
+  useWindowViewEvents
+} from '@/components/ToolWindow';
 import { api } from '@/lib/api';
 import { queryClient, queryKeys } from '@/lib/query';
 import TranslatorPage from '@/pages/translator/TranslatorPage';
@@ -18,15 +20,10 @@ interface SettingsView {
 
 type Scope = 'global' | 'game';
 
-declare global {
-  interface Window {
-    __VNX_SETTINGS_VIEW__?: SettingsView;
-  }
-}
-
-function initialView(): SettingsView {
-  return window.__VNX_SETTINGS_VIEW__ ?? { gameId: null };
-}
+const SCOPE_TABS: SegmentedTab<Scope>[] = [
+  { value: 'global', label: 'All Games', icon: Globe },
+  { value: 'game', label: 'This Game', icon: Gamepad2 }
+];
 
 function GameSettings({ gameId }: { gameId: string }) {
   const game = useQuery({
@@ -35,7 +32,7 @@ function GameSettings({ gameId }: { gameId: string }) {
   });
   return (
     <Page
-      title={game.data?.title ?? 'Game translator'}
+      title={game.data?.title ?? 'Game Translator'}
       subtitle="Per-game overrides. Changes apply immediately, even while the game runs."
     >
       <div className="max-w-3xl pb-8">
@@ -49,53 +46,43 @@ function GameSettings({ gameId }: { gameId: string }) {
 }
 
 function SettingsWindow() {
-  const [view, setView] = useState<SettingsView>(initialView);
-  const [scope, setScope] = useState<Scope>(view.gameId ? 'game' : 'global');
+  const initial = readWindowView<SettingsView>({ gameId: null });
+  const [gameId, setGameId] = useState(initial.gameId);
+  const [scope, setScope] = useState<Scope>(initial.gameId ? 'game' : 'global');
   useTranslatorSync();
-
-  useEffect(() => {
-    const unlisten = listen<SettingsView>(
-      'translator-settings-view',
-      ({ payload }) => {
-        setView((current) => ({ gameId: payload.gameId ?? current.gameId }));
-        setScope(payload.gameId ? 'game' : 'global');
-      }
-    );
-    return () => void unlisten.then((fn) => fn());
-  }, []);
-
-  const tabs: SegmentedTab<Scope>[] = [
-    { value: 'global', label: 'All games', icon: Globe },
-    { value: 'game', label: 'This game', icon: Gamepad2 }
-  ];
+  useWindowViewEvents<SettingsView>((view) => {
+    if (view.gameId) setGameId(view.gameId);
+    setScope(view.gameId ? 'game' : 'global');
+  });
 
   return (
-    <div className="flex h-screen flex-col bg-linear-to-br from-background to-secondary/20 text-foreground">
-      {view.gameId && (
-        <div className="shrink-0 px-8 pt-6">
+    <ToolWindow
+      title="Translator Settings"
+      header={
+        gameId && (
           <div className="max-w-sm">
-            <SegmentedTabs tabs={tabs} value={scope} onChange={setScope} />
+            <SegmentedTabs
+              tabs={SCOPE_TABS}
+              value={scope}
+              onChange={setScope}
+            />
           </div>
-        </div>
+        )
+      }
+    >
+      {scope === 'game' && gameId ? (
+        <GameSettings gameId={gameId} />
+      ) : (
+        <TranslatorPage />
       )}
-      <main className="min-h-0 flex-1 overflow-auto">
-        {scope === 'game' && view.gameId ? (
-          <GameSettings gameId={view.gameId} />
-        ) : (
-          <TranslatorPage />
-        )}
-      </main>
-      <Toaster position="top-right" />
-    </div>
+    </ToolWindow>
   );
 }
 
 export default function SettingsWindowApp() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <SettingsWindow />
-      </TooltipProvider>
+      <SettingsWindow />
     </QueryClientProvider>
   );
 }

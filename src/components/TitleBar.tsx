@@ -1,12 +1,48 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, X } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { useEffect, type MouseEvent } from 'react';
 import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
 
 const appWindow = getCurrentWindow();
 
-export function TitleBar() {
+function useWindowFrame() {
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const update = async () => {
+      const [maximized, fullscreen] = await Promise.all([
+        appWindow.isMaximized(),
+        appWindow.isFullscreen()
+      ]);
+      if (!disposed)
+        document
+          .querySelector('#root')
+          ?.classList.toggle('window-flush', maximized || fullscreen);
+    };
+    void update();
+    void appWindow
+      .onResized(() => void update())
+      .then((value) => {
+        if (disposed) value();
+        else unlisten = value;
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+      document.querySelector('#root')?.classList.remove('window-flush');
+    };
+  }, []);
+}
+
+export function TitleBar({
+  title = 'VNexus',
+  closeLabel = 'Close to tray'
+}: {
+  title?: string;
+  closeLabel?: string;
+}) {
+  useWindowFrame();
   const drag = (event: MouseEvent<HTMLElement>) => {
     if (event.button !== 0 || (event.target as Element).closest('button'))
       return;
@@ -30,7 +66,7 @@ export function TitleBar() {
           width={16}
           height={16}
         />
-        <span className="text-sm font-medium">VNexus</span>
+        <span className="text-sm font-medium">{title}</span>
       </div>
       <div className="no-drag flex h-full items-center">
         <Button
@@ -52,7 +88,7 @@ export function TitleBar() {
         <button
           className="flex h-9 w-10 items-center justify-center transition-colors hover:bg-destructive focus-visible:outline-none"
           onClick={() => void appWindow.close()}
-          aria-label="Close to tray"
+          aria-label={closeLabel}
         >
           <X className="size-4" />
         </button>

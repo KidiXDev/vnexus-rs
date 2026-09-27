@@ -86,7 +86,7 @@ export function NounListEditor({
           size="sm"
           onClick={() => onChange([...nouns, { ...emptyNoun }])}
         >
-          <Plus /> Add entry
+          <Plus /> Add Entry
         </Button>
         {actions}
       </div>

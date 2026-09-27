@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   BookA,
@@ -15,7 +15,12 @@ import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { SegmentedTabs, type SegmentedTab } from '@/components/SegmentedTabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { api, errorMessage } from '@/lib/api';
+import {
+  api,
+  disposeListeners,
+  errorMessage,
+  onTranslatorStatus
+} from '@/lib/api';
 import { queryClient } from '@/lib/query';
 import { DictionariesTab } from '@/pages/translator/components/DictionariesTab';
 import { GeneralTab } from '@/pages/translator/components/GeneralTab';
@@ -59,6 +64,19 @@ export default function TranslatorPage() {
     refetchInterval: 4000
   });
   const [tab, setTab] = useState<TranslatorTab>('general');
+
+  useEffect(
+    () =>
+      disposeListeners(
+        onTranslatorStatus((next) =>
+          queryClient.setQueryData<TranslatorStatus>(STATUS_KEY, (current) => ({
+            ...next,
+            hotkeyErrors: current?.hotkeyErrors ?? []
+          }))
+        )
+      ),
+    []
+  );
 
   if (query.isPending)
     return (
@@ -170,7 +188,7 @@ function ComponentsStatus({
   if (installed)
     return (
       <Badge variant="outline" className="h-7 gap-1.5 px-3 text-sm">
-        <CircleCheck className="text-emerald-500" /> Components ready
+        <CircleCheck className="text-emerald-500" /> Components Ready
       </Badge>
     );
 
@@ -182,7 +200,7 @@ function ComponentsStatus({
     >
       <Download />
       {progress === null
-        ? 'Install components (66 MB)'
+        ? 'Install Components (66 MB)'
         : `Installing… ${progress}%`}
     </Button>
   );

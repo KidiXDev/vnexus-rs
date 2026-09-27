@@ -26,6 +26,7 @@ impl Worker {
         let translatable = char_count >= active.min_length
             && char_count <= active.max_length
             && !(active.skip_punctuation_only && textproc::only_punctuation(&original));
+        let translating = translatable && !active.providers.is_empty();
         let display = if char_count > active.max_length {
             let mut clipped: String = original.chars().take(active.max_length).collect();
             clipped.push_str("……");
@@ -40,6 +41,7 @@ impl Worker {
             id: line_id,
             original: display.clone(),
             at,
+            translating,
             results: Vec::new(),
         });
         let _ = self.deps.app.emit(
@@ -48,10 +50,11 @@ impl Worker {
                 id: line_id,
                 original: display,
                 at,
+                translating,
                 results: Vec::new(),
             },
         );
-        if !translatable {
+        if !translating {
             return;
         }
         self.dispatch_providers(line_id, &original);

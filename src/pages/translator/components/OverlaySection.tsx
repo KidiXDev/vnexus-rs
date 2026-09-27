@@ -17,7 +17,9 @@ import {
 import type {
   OverlayConfig,
   ProviderConfig,
-  TextEffect
+  GrowDirection,
+  TextEffect,
+  ToolbarPosition
 } from '@/types/translator';
 
 interface OverlaySectionProps {
@@ -34,19 +36,30 @@ type OverlayToggle =
   | 'alwaysOnTop'
   | 'followWindow'
   | 'clickThrough'
-  | 'lockToolbar'
-  | 'autoHeight';
+  | 'lockToolbar';
 
 const BEHAVIOR_TOGGLES: [OverlayToggle, string, string][] = [
-  ['showOriginal', 'Show original text', 'Display the hooked line.'],
-  ['originalFirst', 'Original first', 'Place it above translations.'],
-  ['showProviderName', 'Provider names', 'Label each translation.'],
-  ['centered', 'Center text', 'Align lines to the middle.'],
-  ['alwaysOnTop', 'Always on top', 'Keep above the game window.'],
-  ['followWindow', 'Follow game window', 'Move along with the game.'],
-  ['clickThrough', 'Click-through', 'Clicks pass to the game.'],
-  ['lockToolbar', 'Pin toolbar', 'Show it without hovering.'],
-  ['autoHeight', 'Auto height', 'Grow and shrink with the text.']
+  ['showOriginal', 'Show Original Text', 'Display the hooked line.'],
+  ['originalFirst', 'Original First', 'Place it above translations.'],
+  ['showProviderName', 'Provider Names', 'Label each translation.'],
+  ['centered', 'Center Text', 'Align lines to the middle.'],
+  ['alwaysOnTop', 'Always on Top', 'Keep above the game window.'],
+  ['followWindow', 'Follow Game Window', 'Move along with the game.'],
+  ['clickThrough', 'Click-Through', 'Clicks pass to the game.'],
+  ['lockToolbar', 'Pin Toolbar', 'Show it without hovering.']
+];
+
+const GROW_DIRECTION_OPTIONS: ReadonlyArray<readonly [GrowDirection, string]> =
+  [
+    ['down', 'Downward'],
+    ['up', 'Upward']
+  ];
+
+const TOOLBAR_POSITION_OPTIONS: ReadonlyArray<
+  readonly [ToolbarPosition, string]
+> = [
+  ['top', 'Top'],
+  ['bottom', 'Bottom']
 ];
 
 const EFFECT_OPTIONS: ReadonlyArray<readonly [TextEffect, string]> = [
@@ -77,7 +90,7 @@ export function OverlaySection({
         >
           <SettingRow
             id="original-font"
-            title="Original font"
+            title="Original Font"
             description="Font family for the hooked text."
           >
             <Input
@@ -90,7 +103,7 @@ export function OverlaySection({
           </SettingRow>
           <SettingRow
             id="original-size"
-            title="Original size"
+            title="Original Size"
             description="Text size and color of the hooked line."
           >
             <div className="flex gap-2">
@@ -113,7 +126,7 @@ export function OverlaySection({
           </SettingRow>
           <SettingRow
             id="translation-font"
-            title="Translation font"
+            title="Translation Font"
             description="Font family for translated text."
           >
             <Input
@@ -128,7 +141,7 @@ export function OverlaySection({
           </SettingRow>
           <SettingRow
             id="translation-size"
-            title="Translation size"
+            title="Translation Size"
             description="Text size of every translation."
           >
             <NumberInput
@@ -145,12 +158,12 @@ export function OverlaySection({
         </SettingsSection>
 
         <SettingsSection
-          title="Effect and background"
+          title="Effect and Background"
           description="Keep text readable over any scene."
         >
           <SettingRow
             id="text-effect"
-            title="Text effect"
+            title="Text Effect"
             description="Shadow or outline drawn around text."
           >
             <div className="flex gap-2">
@@ -170,7 +183,7 @@ export function OverlaySection({
           </SettingRow>
           <SettingRow
             id="effect-width"
-            title="Effect strength"
+            title="Effect Strength"
             description="Size of the shadow or outline."
           >
             <NumberInput
@@ -208,7 +221,7 @@ export function OverlaySection({
           </SettingRow>
           <SettingRow
             id="auto-hide"
-            title="Auto-hide"
+            title="Auto-Hide"
             description="Hide after this many idle seconds. 0 keeps it visible."
           >
             <NumberInput
@@ -226,6 +239,19 @@ export function OverlaySection({
           title="Behavior"
           description="How the floating window sits over the game."
         >
+          <SettingRow
+            id="toolbar-position"
+            title="Toolbar Position"
+            description="Place the toolbar above or below the text."
+          >
+            <OptionSelect
+              id="toolbar-position"
+              value={overlay.toolbarPosition}
+              options={TOOLBAR_POSITION_OPTIONS}
+              className="w-28"
+              onChange={(toolbarPosition) => patch({ toolbarPosition })}
+            />
+          </SettingRow>
           <div className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2">
             {BEHAVIOR_TOGGLES.map(([key, title, description]) => (
               <SettingRow
@@ -242,6 +268,71 @@ export function OverlaySection({
               </SettingRow>
             ))}
           </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Auto Height"
+          description="Resize the window to fit the text with a smooth animation."
+        >
+          <SettingRow
+            id="auto-height"
+            title="Auto Height"
+            description="Grow and shrink the window with the text."
+          >
+            <Switch
+              id="auto-height"
+              checked={overlay.autoHeight}
+              onCheckedChange={(autoHeight) => patch({ autoHeight })}
+            />
+          </SettingRow>
+          <SettingRow
+            id="grow-direction"
+            title="Grow Direction"
+            description="Which edge moves while the opposite edge stays put."
+          >
+            <OptionSelect
+              id="grow-direction"
+              value={overlay.growDirection}
+              options={GROW_DIRECTION_OPTIONS}
+              disabled={!overlay.autoHeight}
+              className="w-32"
+              onChange={(growDirection) => patch({ growDirection })}
+            />
+          </SettingRow>
+          <SettingRow
+            id="grow-delay"
+            title="Grow Delay"
+            description="Wait before growing for longer text."
+          >
+            <NumberInput
+              id="grow-delay"
+              value={overlay.growDelayMs}
+              min={0}
+              max={10000}
+              step={50}
+              suffix="ms"
+              disabled={!overlay.autoHeight}
+              className="w-28"
+              onChange={(growDelayMs) => patch({ growDelayMs })}
+            />
+          </SettingRow>
+          <SettingRow
+            id="shrink-delay"
+            title="Shrink Delay"
+            description="Wait before shrinking so short lines don't cause a bounce."
+          >
+            <NumberInput
+              id="shrink-delay"
+              value={overlay.shrinkDelayMs}
+              min={0}
+              max={10000}
+              step={50}
+              suffix="ms"
+              disabled={!overlay.autoHeight}
+              className="w-28"
+              onChange={(shrinkDelayMs) => patch({ shrinkDelayMs })}
+            />
+          </SettingRow>
         </SettingsSection>
       </div>
 

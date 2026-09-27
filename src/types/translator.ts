@@ -21,6 +21,8 @@ export type ProcessorKind =
 
 export type NormalizeForm = 'nfc' | 'nfd' | 'nfkc' | 'nfkd';
 export type TextEffect = 'none' | 'shadow' | 'stroke';
+export type ToolbarPosition = 'top' | 'bottom';
+export type GrowDirection = 'down' | 'up';
 
 export type TranslatorAction =
   | 'toggleOverlay'
@@ -120,6 +122,10 @@ export interface OverlayConfig {
   lockToolbar: boolean;
   autoHideSeconds: number;
   autoHeight: boolean;
+  toolbarPosition: ToolbarPosition;
+  growDirection: GrowDirection;
+  growDelayMs: number;
+  shrinkDelayMs: number;
 }
 
 export interface MagpieConfig {
@@ -192,6 +198,7 @@ export interface TranslatorLine {
   id: number;
   original: string;
   at: number;
+  translating: boolean;
   results: ProviderResult[];
 }
 
@@ -248,38 +255,38 @@ export const TRANSLATOR_LANGUAGES: { code: string; name: string }[] = [
 ];
 
 export const PROCESSOR_LABELS: Record<ProcessorKind, string> = {
-  normalize: 'Unicode normalization',
-  stringReplace: 'String replacement',
-  removeNonShiftJis: 'Filter non-Japanese characters',
-  removeControl: 'Filter control characters',
-  removeAsciiPunct: 'Filter English punctuation',
-  keepJaBrackets: 'Keep only 「」 content',
-  removeBraces: 'Filter curly braces {}',
-  removeAngleBrackets: 'Filter angle brackets <>',
-  removeLineBreaks: 'Filter line breaks',
-  removeDigits: 'Filter numbers',
-  removeLatin: 'Filter English letters',
-  lineCount: 'Extract a number of lines',
-  dedupChars: 'Remove duplicate characters (AAAABBBB→AB)',
-  dedupLines: 'Remove duplicate lines (ABCABC→ABC)',
-  dedupLineRuns: 'Remove duplicate runs (S1S1S2S2→S1S2)',
-  dedupShrinkingSuffix: 'Remove shrinking repeats (ABCDBCDCDD→ABCD)',
-  dedupGrowingPrefix: 'Remove growing repeats (AABABCABCD→ABCD)'
+  normalize: 'Unicode Normalization',
+  stringReplace: 'String Replacement',
+  removeNonShiftJis: 'Filter Non-Japanese Characters',
+  removeControl: 'Filter Control Characters',
+  removeAsciiPunct: 'Filter English Punctuation',
+  keepJaBrackets: 'Keep Only 「」 Content',
+  removeBraces: 'Filter Curly Braces {}',
+  removeAngleBrackets: 'Filter Angle Brackets <>',
+  removeLineBreaks: 'Filter Line Breaks',
+  removeDigits: 'Filter Numbers',
+  removeLatin: 'Filter English Letters',
+  lineCount: 'Extract a Number of Lines',
+  dedupChars: 'Remove Duplicate Characters (AAAABBBB→AB)',
+  dedupLines: 'Remove Duplicate Lines (ABCABC→ABC)',
+  dedupLineRuns: 'Remove Duplicate Runs (S1S1S2S2→S1S2)',
+  dedupShrinkingSuffix: 'Remove Shrinking Repeats (ABCDBCDCDD→ABCD)',
+  dedupGrowingPrefix: 'Remove Growing Repeats (AABABCABCD→ABCD)'
 };
 
 export const TRANSLATOR_ACTION_LABELS: Record<TranslatorAction, string> = {
-  toggleOverlay: 'Show/hide overlay',
-  toggleClickThrough: 'Toggle click-through',
-  toggleOriginal: 'Show/hide original text',
-  toggleLock: 'Lock/unlock toolbar',
-  togglePause: 'Pause/resume translation',
-  retranslate: 'Re-translate current line',
-  copyOriginal: 'Copy original text',
-  copyTranslation: 'Copy translation',
-  resetContext: 'Reset LLM context',
-  selectText: 'Select text thread',
-  selectProcess: 'Select game process',
-  openHistory: 'Open history',
-  magpieFullscreen: 'Magpie fullscreen scale',
-  magpieWindowed: 'Magpie windowed scale'
+  toggleOverlay: 'Show/Hide Overlay',
+  toggleClickThrough: 'Toggle Click-Through',
+  toggleOriginal: 'Show/Hide Original Text',
+  toggleLock: 'Lock/Unlock Toolbar',
+  togglePause: 'Pause/Resume Translation',
+  retranslate: 'Re-translate Current Line',
+  copyOriginal: 'Copy Original Text',
+  copyTranslation: 'Copy Translation',
+  resetContext: 'Reset LLM Context',
+  selectText: 'Select Text Thread',
+  selectProcess: 'Select Game Process',
+  openHistory: 'Open History',
+  magpieFullscreen: 'Magpie Fullscreen Scale',
+  magpieWindowed: 'Magpie Windowed Scale'
 };

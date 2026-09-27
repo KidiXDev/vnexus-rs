@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   api,
+  disposeListeners,
   onTranslatorAction,
   onTranslatorConfig,
   onTranslatorLine,
@@ -12,10 +13,11 @@ import type {
   OverlayConfig,
   ProviderResult,
   TranslatorConfig,
-  TranslatorLine,
   TranslatorStatus
 } from '@/types/translator';
+import { displayReducer, initialDisplay } from '@/overlay/display-state';
 import { OverlayToolbar } from '@/overlay/OverlayToolbar';
+import { cn } from '@/lib/utils';
 import {
   originalStyle,
   panelStyle,
@@ -25,6 +27,8 @@ import {
 const OVERLAY_LABEL = 'overlay';
 const TOOLBAR_HEIGHT = 36;
 const PANEL_PADDING = 24;
+const PROMOTE_AFTER_MS = 6000;
+const EMPTY_RESULTS = new Map<string, ProviderResult>();
 
 interface ProviderView {
   id: string;
@@ -36,15 +40,14 @@ interface ProviderView {
 export default function OverlayApp() {
   const [config, setConfig] = useState<TranslatorConfig | null>(null);
   const [status, setStatus] = useState<TranslatorStatus | null>(null);
-  const [line, setLine] = useState<TranslatorLine | null>(null);
-  const [results, setResults] = useState<Map<string, ProviderResult>>(
-    new Map()
-  );
+  const [display, dispatch] = useReducer(displayReducer, initialDisplay);
+  const line = display.shown?.line ?? null;
+  const results = display.shown?.results ?? EMPTY_RESULTS;
+  const incomingId = display.incoming?.line.id;
   const [hovering, setHovering] = useState(false);
   const [hidden, setHidden] = useState(false);
   const hideTimer = useRef<number>(0);
   const contentRef = useRef<HTMLDivElement>(null);
-  const lineRef = useRef<TranslatorLine | null>(null);
 
   useEffect(() => {
     const root = document.querySelector('#root');
@@ -55,61 +58,74 @@ export default function OverlayApp() {
   useEffect(() => {
     void api.getTranslatorConfig().then(setConfig);
     void api.translatorStatus().then(setStatus);
-    const unlisten = onTranslatorConfig(({ source, config: next }) => {
-      if (source !== OVERLAY_LABEL) setConfig(next);
-    });
-    return () => void unlisten.then((fn) => fn());
+    return disposeListeners(
+      onTranslatorConfig(({ source, config: next }) => {
+        if (source !== OVERLAY_LABEL) setConfig(next);
+      })
+    );
   }, []);
 
   const autoHeight = config?.overlay.autoHeight ?? false;
+  const growDelay = config?.overlay.growDelayMs ?? 0;
+  const shrinkDelay = config?.overlay.shrinkDelayMs ?? 0;
   useEffect(() => {
     const content = contentRef.current;
     if (!autoHeight || !content) return;
     let requested = 0;
+    let timer = 0;
+    const request = (height: number) => {
+      requested = height;
+      void api.overlayFitHeight(height).catch(() => {});
+    };
     const fit = () => {
       const height = Math.ceil(
         TOOLBAR_HEIGHT + PANEL_PADDING + content.offsetHeight
       );
+      window.clearTimeout(timer);
       if (Math.abs(height - requested) < 2) return;
-      requested = height;
-      void api.overlayFitHeight(height).catch(() => {});
+      const delay =
+        requested === 0 ? 0 : height > requested ? growDelay : shrinkDelay;
+      if (delay === 0) request(height);
+      else timer = window.setTimeout(() => request(height), delay);
     };
     const observer = new ResizeObserver(fit);
     observer.observe(content);
     fit();
-    return () => observer.disconnect();
-  }, [autoHeight]);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [autoHeight, growDelay, shrinkDelay]);
 
   useEffect(() => {
-    const disposers: Promise<() => void>[] = [
+    return disposeListeners(
       onTranslatorLine((next) => {
-        lineRef.current = next;
-        setLine(next);
-        setResults(new Map());
+        dispatch({ type: 'line', line: next });
         setHidden(false);
       }),
-      onTranslatorResult((result) => {
-        if (lineRef.current && result.lineId === lineRef.current.id) {
-          setResults((current) =>
-            new Map(current).set(result.providerId, result)
-          );
-        }
-      }),
+      onTranslatorResult((result) => dispatch({ type: 'result', result })),
       onTranslatorStatus(setStatus)
-    ];
-    return () =>
-      disposers.forEach((disposer) => void disposer.then((fn) => fn()));
+    );
   }, []);
 
-  const patchOverlay = useCallback((patch: Partial<OverlayConfig>) => {
-    setConfig((current) => {
-      if (!current) return current;
-      const overlay = { ...current.overlay, ...patch };
-      const next = { ...current, overlay };
+  useEffect(() => {
+    if (incomingId === undefined) return;
+    const timer = window.setTimeout(
+      () => dispatch({ type: 'promote', lineId: incomingId }),
+      PROMOTE_AFTER_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [incomingId]);
+
+  const patchOverlay = useCallback(
+    (patch: Partial<OverlayConfig>) => {
+      if (!config) return;
+      const next = { ...config, overlay: { ...config.overlay, ...patch } };
+      setConfig(next);
       void api.updateTranslatorConfig(next).catch(() => {});
-      return next;
-    });
-  }, []);
+    },
+    [config]
+  );
 
   const copyOriginal = useCallback(() => {
     if (line?.original)
@@ -117,40 +133,41 @@ export default function OverlayApp() {
   }, [line]);
 
   useEffect(() => {
-    const unlisten = onTranslatorAction((action) => {
-      switch (action) {
-        case 'toggleOriginal':
-          patchOverlay({ showOriginal: !config?.overlay.showOriginal });
-          break;
-        case 'toggleClickThrough':
-          patchOverlay({ clickThrough: !config?.overlay.clickThrough });
-          break;
-        case 'toggleLock':
-          patchOverlay({ lockToolbar: !config?.overlay.lockToolbar });
-          break;
-        case 'copyOriginal':
-          copyOriginal();
-          break;
-        case 'copyTranslation': {
-          const first = results.values().next().value;
-          if (first?.text)
-            void navigator.clipboard?.writeText(first.text).catch(() => {});
-          break;
+    return disposeListeners(
+      onTranslatorAction((action) => {
+        switch (action) {
+          case 'toggleOriginal':
+            patchOverlay({ showOriginal: !config?.overlay.showOriginal });
+            break;
+          case 'toggleClickThrough':
+            patchOverlay({ clickThrough: !config?.overlay.clickThrough });
+            break;
+          case 'toggleLock':
+            patchOverlay({ lockToolbar: !config?.overlay.lockToolbar });
+            break;
+          case 'copyOriginal':
+            copyOriginal();
+            break;
+          case 'copyTranslation': {
+            const first = results.values().next().value;
+            if (first?.text)
+              void navigator.clipboard?.writeText(first.text).catch(() => {});
+            break;
+          }
+          case 'selectText':
+            void api.openTranslatorPanel('threads');
+            break;
+          case 'selectProcess':
+            void api.openTranslatorPanel('process');
+            break;
+          case 'openHistory':
+            void api.openTranslatorPanel('history');
+            break;
+          default:
+            break;
         }
-        case 'selectText':
-          void api.openTranslatorPanel('threads');
-          break;
-        case 'selectProcess':
-          void api.openTranslatorPanel('process');
-          break;
-        case 'openHistory':
-          void api.openTranslatorPanel('history');
-          break;
-        default:
-          break;
-      }
-    });
-    return () => void unlisten.then((fn) => fn());
+      })
+    );
   }, [config, results, patchOverlay, copyOriginal]);
 
   useEffect(() => {
@@ -210,7 +227,10 @@ export default function OverlayApp() {
 
   return (
     <div
-      className="flex h-full w-full flex-col"
+      className={cn(
+        'flex h-full w-full',
+        overlay.toolbarPosition === 'bottom' ? 'flex-col-reverse' : 'flex-col'
+      )}
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
     >

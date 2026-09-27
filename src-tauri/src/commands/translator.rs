@@ -6,7 +6,7 @@ use crate::{
     luna_components::LUNA_ARCHIVE,
     magpie,
     models::TransferProgress,
-    overlay,
+    overlay, tool_windows,
     translate::{self, LlmInput},
     translator_models::{
         AttachCandidate, GameTranslatorSettings, HookThread, NounEntry, ProviderKeyStatus,
@@ -14,7 +14,7 @@ use crate::{
     },
 };
 use std::collections::HashSet;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, ipc::Channel};
+use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
 
 #[tauri::command]
 pub async fn translator_status(
@@ -54,7 +54,9 @@ pub async fn update_translator_config(
     config: TranslatorConfig,
 ) -> AppResult<TranslatorConfig> {
     let mut app_config = state.config.read().expect("config lock poisoned").clone();
+    let bounds = app_config.translator.overlay.bounds.clone();
     app_config.translator = config;
+    app_config.translator.overlay.bounds = bounds;
     let saved = save_config(&state, app_config).await?;
     hotkeys::apply(&app, &saved.translator.hotkeys);
     state.translator.config_changed();
@@ -136,7 +138,7 @@ pub fn emit_translator_config(app: &AppHandle, source: Option<&str>, config: &Tr
     );
 }
 
-fn emit_game_translator(
+pub fn emit_game_translator(
     app: &AppHandle,
     source: Option<&str>,
     game_id: &str,
@@ -169,30 +171,12 @@ pub async fn overlay_fit_height(
 
 #[tauri::command]
 pub async fn open_translator_settings(app: AppHandle, game_id: Option<String>) -> AppResult<()> {
-    let view = serde_json::json!({ "gameId": game_id });
-    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
-        let _ = window.emit_to(SETTINGS_LABEL, "translator-settings-view", &view);
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(&app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
-        .title("VNexus Translator Settings")
-        .initialization_script(format!("window.__VNX_SETTINGS_VIEW__ = {view};"))
-        .inner_size(1120.0, 780.0)
-        .min_inner_size(860.0, 560.0)
-        .build()
-        .map_err(|error| {
-            AppError::new(
-                "io",
-                format!("The translator settings could not open: {error}"),
-            )
-        })?;
-    Ok(())
+    tool_windows::show(
+        &app,
+        &tool_windows::SETTINGS,
+        serde_json::json!({ "gameId": game_id }),
+    )
 }
-
-const SETTINGS_LABEL: &str = "translator-settings";
 
 #[tauri::command]
 pub async fn install_translator_components(
@@ -287,25 +271,26 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
 
 #[tauri::command]
 pub async fn open_translator_panel(app: AppHandle, tab: String) -> AppResult<()> {
-    let window = match app.get_webview_window("translator") {
-        Some(window) => window,
-        None => WebviewWindowBuilder::new(&app, "translator", WebviewUrl::App("index.html".into()))
-            .title("VNexus Translator")
-            .inner_size(780.0, 560.0)
-            .min_inner_size(420.0, 320.0)
-            .build()
-            .map_err(|error| {
-                AppError::new(
-                    "io",
-                    format!("The translator panel could not open: {error}"),
-                )
-            })?,
-    };
-    let _ = window.show();
-    let _ = window.set_focus();
-    let _ = app.emit("translator-panel-tab", tab);
-    Ok(())
+    let panel =
+        tool_windows::panel(&tab).ok_or_else(|| AppError::invalid("tab", "Unknown panel"))?;
+    tool_windows::show(&app, panel, serde_json::json!({}))
 }
+
+#[tauri::command]
+pub async fn pick_window_process(state: State<'_, AppState>) -> AppResult<Option<u32>> {
+    let pid = background(|| Ok(game_window::pick_window_pid(WINDOW_PICK_TIMEOUT))).await?;
+    if let Some(pid) = pid {
+        state.translator.attach(pid);
+    }
+    Ok(pid)
+}
+
+#[tauri::command]
+pub fn cancel_window_pick() {
+    game_window::cancel_pick();
+}
+
+const WINDOW_PICK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[tauri::command]
 pub async fn set_provider_key(

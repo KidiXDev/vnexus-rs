@@ -44,7 +44,7 @@ const GROUPS: {
     ]
   },
   {
-    title: 'Text hook',
+    title: 'Text Hook',
     description: 'Fix what is being read.',
     actions: ['selectText', 'selectProcess', 'openHistory']
   },

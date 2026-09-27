@@ -7,7 +7,6 @@ import {
   useState
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
 import { Toaster } from '@/components/ui/sonner';
@@ -17,39 +16,9 @@ import { bootstrapQueryOptions } from '@/lib/query';
 const PageTransitionContext = createContext<() => Promise<void>>(() =>
   Promise.resolve()
 );
-const appWindow = getCurrentWindow();
 
 export function usePageTransition() {
   return useContext(PageTransitionContext);
-}
-
-function useWindowFrame() {
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    const update = async () => {
-      const [maximized, fullscreen] = await Promise.all([
-        appWindow.isMaximized(),
-        appWindow.isFullscreen()
-      ]);
-      if (!disposed)
-        document
-          .querySelector('#root')
-          ?.classList.toggle('window-flush', maximized || fullscreen);
-    };
-    void update();
-    void appWindow
-      .onResized(() => void update())
-      .then((value) => {
-        if (disposed) value();
-        else unlisten = value;
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-      document.querySelector('#root')?.classList.remove('window-flush');
-    };
-  }, []);
 }
 
 function FpsCounter() {
@@ -84,7 +53,6 @@ function FpsCounter() {
 }
 
 export function AppShell() {
-  useWindowFrame();
   const { data: showFpsCounter } = useQuery({
     ...bootstrapQueryOptions,
     select: (bootstrap) => bootstrap.config.showFpsCounter

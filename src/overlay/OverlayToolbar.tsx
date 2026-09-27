@@ -46,13 +46,13 @@ export function OverlayToolbar({
   const buttons: ToolButton[] = [
     {
       key: 'retranslate',
-      label: 'Re-translate',
+      label: 'Re-Translate',
       icon: RefreshCw,
       onClick: () => void api.translatorAction('retranslate')
     },
     {
       key: 'original',
-      label: 'Show original',
+      label: 'Show Original',
       icon: Eye,
       active: config.showOriginal,
       onClick: () => onPatch({ showOriginal: !config.showOriginal })
@@ -67,27 +67,27 @@ export function OverlayToolbar({
     },
     {
       key: 'click-through',
-      label: 'Click-through',
+      label: 'Click-Through',
       icon: MousePointerClick,
       active: config.clickThrough,
       onClick: () => onPatch({ clickThrough: !config.clickThrough })
     },
     {
       key: 'lock',
-      label: config.lockToolbar ? 'Unlock toolbar' : 'Lock toolbar',
+      label: config.lockToolbar ? 'Unlock Toolbar' : 'Lock Toolbar',
       icon: config.lockToolbar ? Lock : LockOpen,
       active: config.lockToolbar,
       onClick: () => onPatch({ lockToolbar: !config.lockToolbar })
     },
     {
       key: 'select-text',
-      label: 'Select text',
+      label: 'Select Text',
       icon: ScanText,
       onClick: () => void api.openTranslatorPanel('threads')
     },
     {
       key: 'select-process',
-      label: 'Select process',
+      label: 'Select Process',
       icon: SquareMousePointer,
       onClick: () => void api.openTranslatorPanel('process')
     },
@@ -99,26 +99,26 @@ export function OverlayToolbar({
     },
     {
       key: 'game-settings',
-      label: 'Game translator settings',
+      label: 'Game Translator Settings',
       icon: SlidersHorizontal,
       disabled: !status?.gameId,
       onClick: () => void api.openTranslatorSettings(status?.gameId ?? null)
     },
     {
       key: 'settings',
-      label: 'Translator settings',
+      label: 'Translator Settings',
       icon: Settings,
       onClick: () => void api.openTranslatorSettings(null)
     },
     {
       key: 'magpie',
-      label: 'Magpie scale',
+      label: 'Magpie Scale',
       icon: Maximize2,
       onClick: () => void api.translatorAction('magpieFullscreen')
     },
     {
       key: 'hide',
-      label: 'Hide overlay',
+      label: 'Hide Overlay',
       icon: X,
       onClick: () => void api.translatorAction('toggleOverlay')
     }
@@ -128,7 +128,7 @@ export function OverlayToolbar({
     <div className="flex items-center gap-0.5 rounded-md bg-black/70 px-1 py-0.5 backdrop-blur-sm">
       <button
         type="button"
-        aria-label="Move overlay"
+        aria-label="Move Overlay"
         onMouseDown={() => void getCurrentWindow().startDragging()}
         className="flex size-7 cursor-grab items-center justify-center rounded text-white/70 hover:bg-white/10 active:cursor-grabbing"
       >

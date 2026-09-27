@@ -2,7 +2,13 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "translator",
   "description": "Capability for the translation overlay and panel windows",
-  "windows": ["overlay", "translator", "translator-settings"],
+  "windows": [
+    "overlay",
+    "translator-settings",
+    "translator-threads",
+    "translator-process",
+    "translator-history"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -10,6 +16,9 @@
     "core:window:allow-set-size",
     "core:window:allow-set-position",
     "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
     "core:window:allow-hide",
     "core:window:allow-set-focus"
   ]
