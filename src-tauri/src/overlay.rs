@@ -28,9 +28,9 @@ pub fn show(app: &AppHandle, config: &OverlayConfig) {
     platform::start_tick(app.clone());
 }
 
-pub fn hide(app: &AppHandle) {
+pub fn close(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        platform::hide(&window);
+        let _ = window.destroy();
         crate::persist_config(app.clone());
     }
 }
@@ -285,6 +285,14 @@ mod platform {
                 loop {
                     std::thread::sleep(Duration::from_millis(100));
                     let Some(window) = app.get_webview_window(LABEL) else {
+                        TICKING.store(false, Ordering::Release);
+                        if app.get_webview_window(LABEL).is_some()
+                            && !TICKING.swap(true, Ordering::AcqRel)
+                        {
+                            last_game = RECT::default();
+                            last_topmost = None;
+                            continue;
+                        }
                         break;
                     };
                     if !window.is_visible().unwrap_or(false) {
@@ -298,7 +306,6 @@ mod platform {
                     follow(&app, &window, overlay, &mut last_game, &config);
                     click_through(&window, overlay, &config);
                 }
-                TICKING.store(false, Ordering::Release);
             })
             .ok();
     }

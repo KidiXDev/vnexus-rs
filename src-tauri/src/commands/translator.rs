@@ -264,6 +264,9 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
             let windowed = matches!(action, TranslatorAction::MagpieWindowed);
             magpie::toggle(app, state.translator.dir(), hwnd, &config, windowed)?;
         }
+        TranslatorAction::SelectText => open_panel(app, "threads")?,
+        TranslatorAction::SelectProcess => open_panel(app, "process")?,
+        TranslatorAction::OpenHistory => open_panel(app, "history")?,
         other => state.translator.action(other),
     }
     Ok(())
@@ -271,9 +274,13 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
 
 #[tauri::command]
 pub async fn open_translator_panel(app: AppHandle, tab: String) -> AppResult<()> {
+    open_panel(&app, &tab)
+}
+
+fn open_panel(app: &AppHandle, name: &str) -> AppResult<()> {
     let panel =
-        tool_windows::panel(&tab).ok_or_else(|| AppError::invalid("tab", "Unknown panel"))?;
-    tool_windows::show(&app, panel, serde_json::json!({}))
+        tool_windows::panel(name).ok_or_else(|| AppError::invalid("tab", "Unknown panel"))?;
+    tool_windows::show(app, panel, serde_json::json!({}))
 }
 
 #[tauri::command]

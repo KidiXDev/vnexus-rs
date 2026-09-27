@@ -37,6 +37,7 @@ pub enum Control {
     },
     Stop,
     ConfigChanged,
+    ComponentsInstalled,
     SelectThreads(Vec<String>),
     InsertHookCode(String),
     Attach(u32),
@@ -158,7 +159,7 @@ impl TranslatorService {
             .expect("translator runtime poisoned")
             .status
             .installed = true;
-        self.config_changed();
+        self.send(Control::ComponentsInstalled);
     }
 
     pub fn config_changed(&self) {

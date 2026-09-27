@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { TitleBar } from '@/components/TitleBar';
-import { disposeListeners } from '@/lib/api';
+import { useTauriEvent } from '@/hooks/use-tauri-event';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -15,18 +15,12 @@ export function readWindowView<T>(fallback: T): T {
   return (window.__VNX_VIEW__ as T | undefined) ?? fallback;
 }
 
+function onWindowView<T>(handler: (view: T) => void) {
+  return listen<T>('window-view', ({ payload }) => handler(payload));
+}
+
 export function useWindowViewEvents<T>(onView: (view: T) => void) {
-  const handler = useRef(onView);
-  useEffect(() => {
-    handler.current = onView;
-  });
-  useEffect(
-    () =>
-      disposeListeners(
-        listen<T>('window-view', ({ payload }) => handler.current(payload))
-      ),
-    []
-  );
+  useTauriEvent<T>(onWindowView, onView);
 }
 
 export function ToolWindow({

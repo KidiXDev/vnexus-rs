@@ -215,3 +215,11 @@ fn punctuation_only_lines_are_detected() {
     assert!(only_punctuation(""));
     assert!(!only_punctuation("「あ」"));
 }
+
+#[test]
+fn compiled_patterns_are_reused_and_invalid_ones_skipped() {
+    let first = super::compiled("a+b").expect("valid pattern");
+    let second = super::compiled("a+b").expect("valid pattern");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert!(super::compiled("(unclosed").is_none());
+}

@@ -17,6 +17,7 @@ import type {
 } from '@/types/translator';
 
 export const translatorConfigKey = ['translator-config'] as const;
+export const translatorStatusKey = ['translator-status'];
 export const gameTranslatorKey = (gameId: string) =>
   ['game-translator', gameId] as const;
 
@@ -55,6 +56,9 @@ export function useTranslatorConfig() {
   const persist = useDebouncedCallback((next: TranslatorConfig) => {
     void api
       .updateTranslatorConfig(next)
+      .then(() =>
+        queryClient.invalidateQueries({ queryKey: translatorStatusKey })
+      )
       .catch((error) => toast.error(errorMessage(error)));
   }, SAVE_DELAY_MS);
 

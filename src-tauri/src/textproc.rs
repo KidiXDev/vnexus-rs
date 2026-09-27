@@ -2,10 +2,34 @@ use crate::translator_models::{
     NormalizeForm, NounEntry, ProcessorConfig, ProcessorKind, ReplaceRule,
 };
 use fancy_regex::{NoExpand, Regex};
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, LazyLock, Mutex, PoisonError},
+};
 use unicode_normalization::UnicodeNormalization;
 
 const PUNCTUATION: &str = "【】。，！？　‘’“”、《》；：…（）」「 ,·.'\"?/;:|[]{}-_=+`~!#$%^&*()\\";
+
+const REGEX_CACHE_LIMIT: usize = 512;
+
+static REGEX_CACHE: LazyLock<Mutex<HashMap<String, Option<Arc<Regex>>>>> =
+    LazyLock::new(Mutex::default);
+
+pub fn compiled(pattern: &str) -> Option<Arc<Regex>> {
+    let mut cache = REGEX_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(entry) = cache.get(pattern) {
+        return entry.clone();
+    }
+    if cache.len() >= REGEX_CACHE_LIMIT {
+        cache.clear();
+    }
+    let regex = Regex::new(pattern)
+        .inspect_err(|error| log::warn!("skipping invalid pattern {pattern:?}: {error}"))
+        .ok()
+        .map(Arc::new);
+    cache.insert(pattern.to_string(), regex.clone());
+    regex
+}
 
 pub struct Context<'a> {
     pub source_lang: &'a str,
@@ -85,16 +109,7 @@ fn apply_rule(rule: &ReplaceRule, line: &str) -> Option<String> {
     if !rule.case_sensitive {
         pattern = format!("(?i){pattern}");
     }
-    let regex = match Regex::new(&pattern) {
-        Ok(regex) => regex,
-        Err(error) => {
-            log::warn!(
-                "skipping invalid replacement pattern {:?}: {error}",
-                rule.pattern
-            );
-            return None;
-        }
-    };
+    let regex = compiled(&pattern)?;
     let replaced = if rule.regex {
         regex.try_replacen(line, 0, python_replacement(&rule.replacement).as_str())
     } else {
@@ -149,8 +164,7 @@ pub fn python_replacement(replacement: &str) -> String {
 }
 
 fn replace_pattern(line: &str, pattern: &str, replacement: &str) -> String {
-    Regex::new(pattern)
-        .ok()
+    compiled(pattern)
         .and_then(|regex| regex.try_replacen(line, 0, replacement).ok())
         .map_or_else(|| line.to_string(), |text| text.into_owned())
 }
@@ -197,8 +211,7 @@ pub fn noun_restore(text: &str, placeholders: &[(String, String)]) -> String {
     placeholders
         .iter()
         .fold(text.to_string(), |text, (placeholder, target)| {
-            Regex::new(&format!("(?i){}", fancy_regex::escape(placeholder)))
-                .ok()
+            compiled(&format!("(?i){}", fancy_regex::escape(placeholder)))
                 .and_then(|regex| regex.try_replacen(&text, 0, NoExpand(target)).ok())
                 .map_or(text.clone(), |replaced| replaced.into_owned())
         })
@@ -238,7 +251,7 @@ fn is_ascii_control(character: char) -> bool {
 }
 
 fn keep_ja_brackets(line: &str) -> String {
-    let sections: Vec<&str> = Regex::new("「[^」]*」")
+    let sections: Vec<&str> = compiled("「[^」]*」")
         .map(|regex| {
             regex
                 .find_iter(line)

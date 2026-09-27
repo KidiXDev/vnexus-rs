@@ -18,6 +18,7 @@ import type {
 import { displayReducer, initialDisplay } from '@/overlay/display-state';
 import { OverlayToolbar } from '@/overlay/OverlayToolbar';
 import { cn } from '@/lib/utils';
+import { useTauriEvent } from '@/hooks/use-tauri-event';
 import {
   originalStyle,
   panelStyle,
@@ -132,43 +133,30 @@ export default function OverlayApp() {
       void navigator.clipboard?.writeText(line.original).catch(() => {});
   }, [line]);
 
-  useEffect(() => {
-    return disposeListeners(
-      onTranslatorAction((action) => {
-        switch (action) {
-          case 'toggleOriginal':
-            patchOverlay({ showOriginal: !config?.overlay.showOriginal });
-            break;
-          case 'toggleClickThrough':
-            patchOverlay({ clickThrough: !config?.overlay.clickThrough });
-            break;
-          case 'toggleLock':
-            patchOverlay({ lockToolbar: !config?.overlay.lockToolbar });
-            break;
-          case 'copyOriginal':
-            copyOriginal();
-            break;
-          case 'copyTranslation': {
-            const first = results.values().next().value;
-            if (first?.text)
-              void navigator.clipboard?.writeText(first.text).catch(() => {});
-            break;
-          }
-          case 'selectText':
-            void api.openTranslatorPanel('threads');
-            break;
-          case 'selectProcess':
-            void api.openTranslatorPanel('process');
-            break;
-          case 'openHistory':
-            void api.openTranslatorPanel('history');
-            break;
-          default:
-            break;
-        }
-      })
-    );
-  }, [config, results, patchOverlay, copyOriginal]);
+  useTauriEvent(onTranslatorAction, (action) => {
+    switch (action) {
+      case 'toggleOriginal':
+        patchOverlay({ showOriginal: !config?.overlay.showOriginal });
+        break;
+      case 'toggleClickThrough':
+        patchOverlay({ clickThrough: !config?.overlay.clickThrough });
+        break;
+      case 'toggleLock':
+        patchOverlay({ lockToolbar: !config?.overlay.lockToolbar });
+        break;
+      case 'copyOriginal':
+        copyOriginal();
+        break;
+      case 'copyTranslation': {
+        const first = results.values().next().value;
+        if (first?.text)
+          void navigator.clipboard?.writeText(first.text).catch(() => {});
+        break;
+      }
+      default:
+        break;
+    }
+  });
 
   useEffect(() => {
     window.clearTimeout(hideTimer.current);

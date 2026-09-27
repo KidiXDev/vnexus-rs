@@ -28,7 +28,10 @@ import { OverlaySection } from '@/pages/translator/components/OverlaySection';
 import { ProcessingSection } from '@/pages/translator/components/ProcessingSection';
 import { ProvidersSection } from '@/pages/translator/components/ProvidersSection';
 import { ShortcutsTab } from '@/pages/translator/components/ShortcutsTab';
-import { useTranslatorConfig } from '@/pages/translator/use-translator-settings';
+import {
+  translatorStatusKey,
+  useTranslatorConfig
+} from '@/pages/translator/use-translator-settings';
 import type { TranslatorStatus } from '@/types/translator';
 
 type TranslatorTab =
@@ -48,7 +51,6 @@ const TABS: SegmentedTab<TranslatorTab>[] = [
   { value: 'shortcuts', label: 'Shortcuts', icon: Keyboard }
 ];
 
-const STATUS_KEY = ['translator-status'];
 const TITLE = 'Translator';
 const SUBTITLE = 'Hook, translate, and overlay visual novel text';
 
@@ -59,9 +61,8 @@ export default function TranslatorPage() {
     queryFn: api.providerKeyStatus
   });
   const status = useQuery({
-    queryKey: STATUS_KEY,
-    queryFn: api.translatorStatus,
-    refetchInterval: 4000
+    queryKey: translatorStatusKey,
+    queryFn: api.translatorStatus
   });
   const [tab, setTab] = useState<TranslatorTab>('general');
 
@@ -69,10 +70,13 @@ export default function TranslatorPage() {
     () =>
       disposeListeners(
         onTranslatorStatus((next) =>
-          queryClient.setQueryData<TranslatorStatus>(STATUS_KEY, (current) => ({
-            ...next,
-            hotkeyErrors: current?.hotkeyErrors ?? []
-          }))
+          queryClient.setQueryData<TranslatorStatus>(
+            translatorStatusKey,
+            (current) => ({
+              ...next,
+              hotkeyErrors: current?.hotkeyErrors ?? []
+            })
+          )
         )
       ),
     []
@@ -103,7 +107,7 @@ export default function TranslatorPage() {
           installed={status.data?.installed}
           onInstalled={() => {
             queryClient.setQueryData<TranslatorStatus>(
-              STATUS_KEY,
+              translatorStatusKey,
               (current) => current && { ...current, installed: true }
             );
             void status.refetch();

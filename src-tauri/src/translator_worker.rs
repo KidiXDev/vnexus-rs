@@ -32,6 +32,8 @@ const MERGE_WINDOW: Duration = Duration::from_millis(100);
 const ATTACH_INTERVAL: Duration = Duration::from_millis(500);
 const WINDOW_STABLE: Duration = Duration::from_millis(500);
 const PREVIEW_CHARS: usize = 100;
+const THREADS_PUBLISH_INTERVAL: Duration = Duration::from_millis(250);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(3600);
 const CONTEXT_CAP: usize = 24;
 
 #[path = "translator_pipeline.rs"]
@@ -95,7 +97,10 @@ struct Worker {
     deps: WorkerDeps,
     hook_tx: Sender<HookEvent>,
     active: Option<Active>,
+    installed: bool,
     last_attach: Instant,
+    threads_dirty: bool,
+    last_threads_publish: Instant,
 }
 
 pub fn run(deps: WorkerDeps) {
@@ -111,11 +116,15 @@ pub fn run(deps: WorkerDeps) {
             }
         })
         .ok();
+    let installed = LUNA_ARCHIVE.installed_sync(&deps.dir);
     let mut worker = Worker {
         deps,
         hook_tx,
         active: None,
+        installed,
         last_attach: Instant::now(),
+        threads_dirty: false,
+        last_threads_publish: Instant::now(),
     };
     worker.publish_default_status();
     worker.event_loop();
@@ -132,9 +141,10 @@ impl Worker {
                         break;
                     }
                 }
-                Err(RecvTimeoutError::Timeout) => self.on_tick(),
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            self.run_due();
         }
     }
 
@@ -143,29 +153,40 @@ impl Worker {
     }
 
     fn next_timeout(&self) -> Duration {
-        match self
-            .active
-            .as_ref()
-            .and_then(|active| active.pending_deadline)
-        {
-            Some(deadline) => deadline
-                .saturating_duration_since(Instant::now())
-                .min(ATTACH_INTERVAL),
-            None => ATTACH_INTERVAL,
-        }
+        let Some(active) = self.active.as_ref() else {
+            return IDLE_TIMEOUT;
+        };
+        let now = Instant::now();
+        let deadlines = [
+            active.pending_deadline,
+            (!active.injected).then(|| self.last_attach + ATTACH_INTERVAL),
+            self.threads_dirty
+                .then(|| self.last_threads_publish + THREADS_PUBLISH_INTERVAL),
+        ];
+        deadlines
+            .into_iter()
+            .flatten()
+            .min()
+            .map_or(IDLE_TIMEOUT, |deadline| {
+                deadline.saturating_duration_since(now)
+            })
     }
 
-    fn on_tick(&mut self) {
+    fn run_due(&mut self) {
+        let now = Instant::now();
         if self
             .active
             .as_ref()
             .and_then(|active| active.pending_deadline)
-            .is_some_and(|deadline| Instant::now() >= deadline)
+            .is_some_and(|deadline| now >= deadline)
         {
             self.flush_merge();
         }
-        if self.last_attach.elapsed() >= ATTACH_INTERVAL {
-            self.last_attach = Instant::now();
+        if self.threads_dirty && now >= self.last_threads_publish + THREADS_PUBLISH_INTERVAL {
+            self.publish_threads();
+        }
+        if now >= self.last_attach + ATTACH_INTERVAL {
+            self.last_attach = now;
             self.attach_tick();
         }
     }
@@ -176,6 +197,10 @@ impl Worker {
             Control::Start { game_id, title } => self.start(game_id, title),
             Control::Stop => self.stop(),
             Control::ConfigChanged => self.reload_config(),
+            Control::ComponentsInstalled => {
+                self.installed = true;
+                self.publish_status();
+            }
             Control::SelectThreads(keys) => self.select_threads(keys),
             Control::InsertHookCode(code) => self.insert_hook_code(code),
             Control::Attach(pid) => self.manual_attach(pid),
@@ -222,7 +247,6 @@ impl Worker {
                 .translator
                 .clone()
         });
-        let installed = LUNA_ARCHIVE.installed_sync(&self.deps.dir);
         let mut active = pipeline::merge(global, &settings, game_id, title);
         active.saved_keys = settings
             .hook
@@ -238,9 +262,9 @@ impl Worker {
             runtime.game_hwnd = None;
         }
         reset_generation();
-        let message = (!installed)
+        let message = (!self.installed)
             .then(|| "Install the translation components from the Translator page.".to_string());
-        self.set_status(|status| status.message = message.clone(), installed);
+        self.set_status(|status| status.message = message.clone());
     }
 
     fn stop(&mut self) {
@@ -249,7 +273,7 @@ impl Worker {
                 texthook::detach(*pid);
             }
         }
-        overlay::hide(&self.deps.app);
+        overlay::close(&self.deps.app);
         crate::tool_windows::close_panels(&self.deps.app);
         magpie::stop(&self.deps.app, &self.deps.dir);
         {
@@ -307,7 +331,7 @@ impl Worker {
         if active.injected {
             return;
         }
-        if !LUNA_ARCHIVE.installed_sync(&self.deps.dir) {
+        if !self.installed {
             return;
         }
         let pids = pipeline::candidate_pids(&self.deps.app, active);
@@ -328,7 +352,7 @@ impl Worker {
 
     fn attach_pids(&mut self, pids: Vec<u32>, hwnd: isize) {
         if let Err(error) = self.ensure_host_started() {
-            self.set_status(|status| status.message = Some(error.message.clone()), true);
+            self.set_status(|status| status.message = Some(error.message.clone()));
             return;
         }
         let Some(active) = self.active.as_mut() else {
@@ -346,7 +370,13 @@ impl Worker {
         self.runtime().game_hwnd = Some(hwnd);
         overlay::show(&self.deps.app, &overlay_config);
         if magpie_config.auto_scale {
-            let _ = magpie::start(&self.deps.app, &self.deps.dir, hwnd, &magpie_config);
+            let app = self.deps.app.clone();
+            let dir = self.deps.dir.clone();
+            std::thread::spawn(move || {
+                if let Err(error) = magpie::start(&app, &dir, hwnd, &magpie_config) {
+                    log::warn!("Magpie could not start: {}", error.message);
+                }
+            });
         }
         self.publish_status();
     }
@@ -462,10 +492,7 @@ impl Worker {
         };
         active.registry[index].text = pipeline::preview(&text);
         let key = active.registry[index].key.clone();
-        self.publish_threads();
-        let Some(active) = self.active.as_mut() else {
-            return;
-        };
+        self.threads_dirty = true;
         if active.paused || !active.selected.contains(&key) {
             return;
         }
@@ -572,7 +599,9 @@ impl Worker {
         }
     }
 
-    fn publish_threads(&self) {
+    fn publish_threads(&mut self) {
+        self.threads_dirty = false;
+        self.last_threads_publish = Instant::now();
         let Some(active) = self.active.as_ref() else {
             return;
         };
@@ -593,33 +622,29 @@ impl Worker {
     }
 
     fn publish_default_status(&self) {
-        let installed = LUNA_ARCHIVE.installed_sync(&self.deps.dir);
-        {
-            let mut runtime = self.runtime();
-            runtime.status = TranslatorStatus {
-                installed,
-                ..TranslatorStatus::default()
-            };
-        }
+        self.runtime().status = TranslatorStatus {
+            installed: self.installed,
+            ..TranslatorStatus::default()
+        };
         self.emit_status();
     }
 
-    fn set_status(&self, apply: impl FnOnce(&mut TranslatorStatus), installed: bool) {
+    fn set_status(&self, apply: impl FnOnce(&mut TranslatorStatus)) {
         {
             let mut runtime = self.runtime();
-            runtime.status = self.build_status(installed);
+            runtime.status = self.build_status();
             apply(&mut runtime.status);
         }
         self.emit_status();
     }
 
     fn publish_status(&self) {
-        let installed = LUNA_ARCHIVE.installed_sync(&self.deps.dir);
-        self.runtime().status = self.build_status(installed);
+        self.runtime().status = self.build_status();
         self.emit_status();
     }
 
-    fn build_status(&self, installed: bool) -> TranslatorStatus {
+    fn build_status(&self) -> TranslatorStatus {
+        let installed = self.installed;
         match self.active.as_ref() {
             Some(active) => TranslatorStatus {
                 installed,

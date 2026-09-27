@@ -1,10 +1,11 @@
 use crate::{
     error::{AppError, AppResult},
+    textproc,
     translator_models::{
         DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, NounEntry, OpenAiConfig, language_name,
     },
 };
-use fancy_regex::{Captures, Regex};
+use fancy_regex::Captures;
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde_json::{Value, json};
@@ -216,7 +217,7 @@ fn language_prompt(template: &str, input: &LlmInput) -> String {
 }
 
 fn dict_with_prompt(nouns: &[NounEntry], prompt: &str) -> (String, bool) {
-    let Ok(regex) = Regex::new(r"\{DictWithPrompt(.*?)\[(.*?)\]\}([\s\S]?)") else {
+    let Some(regex) = textproc::compiled(r"\{DictWithPrompt(.*?)\[(.*?)\]\}([\s\S]?)") else {
         return (prompt.to_string(), false);
     };
     if !regex.is_match(prompt).unwrap_or(false) {
@@ -265,7 +266,8 @@ fn dict_with_prompt(nouns: &[NounEntry], prompt: &str) -> (String, bool) {
 }
 
 fn context_prompt(prompt: &str, context: &[ContextTurn], configured: usize) -> String {
-    let Ok(regex) = Regex::new(r"\{context(Original|Translation|Both)\[(N|\d+)\]\}") else {
+    let Some(regex) = textproc::compiled(r"\{context(Original|Translation|Both)\[(N|\d+)\]\}")
+    else {
         return prompt.to_string();
     };
     regex

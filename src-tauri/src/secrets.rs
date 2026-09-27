@@ -8,49 +8,57 @@ use std::{
 #[derive(Clone)]
 pub struct SecretStore {
     path: PathBuf,
-    lock: Arc<Mutex<()>>,
+    cache: Arc<Mutex<Option<BTreeMap<String, String>>>>,
 }
 
 impl SecretStore {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            lock: Arc::new(Mutex::new(())),
+            cache: Arc::new(Mutex::new(None)),
         }
     }
 
     pub fn get(&self, id: &str) -> AppResult<Option<String>> {
-        let _guard = self.guard()?;
-        Ok(self.load()?.remove(id))
+        self.with_secrets(|secrets| Ok(secrets.get(id).cloned()))
     }
 
     pub fn ids(&self) -> AppResult<Vec<String>> {
-        let _guard = self.guard()?;
-        Ok(self.load()?.into_keys().collect())
+        self.with_secrets(|secrets| Ok(secrets.keys().cloned().collect()))
     }
 
     pub fn set(&self, id: &str, secret: Option<&str>) -> AppResult<()> {
-        let _guard = self.guard()?;
-        let mut secrets = self.load()?;
-        match secret.map(str::trim).filter(|secret| !secret.is_empty()) {
-            Some(secret) => secrets.insert(id.to_string(), secret.to_string()),
-            None => secrets.remove(id),
-        };
-        let json = serde_json::to_vec(&secrets)
-            .map_err(|_| AppError::new("io", "API keys could not be serialized"))?;
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let temporary = self.path.with_extension("tmp");
-        std::fs::write(&temporary, platform::protect(&json)?)?;
-        std::fs::rename(temporary, &self.path)?;
-        Ok(())
+        self.with_secrets(|secrets| {
+            let mut next = secrets.clone();
+            match secret.map(str::trim).filter(|secret| !secret.is_empty()) {
+                Some(secret) => next.insert(id.to_string(), secret.to_string()),
+                None => next.remove(id),
+            };
+            let json = serde_json::to_vec(&next)
+                .map_err(|_| AppError::new("io", "API keys could not be serialized"))?;
+            if let Some(parent) = self.path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let temporary = self.path.with_extension("tmp");
+            std::fs::write(&temporary, platform::protect(&json)?)?;
+            std::fs::rename(temporary, &self.path)?;
+            *secrets = next;
+            Ok(())
+        })
     }
 
-    fn guard(&self) -> AppResult<std::sync::MutexGuard<'_, ()>> {
-        self.lock
+    fn with_secrets<T>(
+        &self,
+        use_secrets: impl FnOnce(&mut BTreeMap<String, String>) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let mut cache = self
+            .cache
             .lock()
-            .map_err(|_| AppError::new("io", "The API key store is unavailable"))
+            .map_err(|_| AppError::new("io", "The API key store is unavailable"))?;
+        if cache.is_none() {
+            *cache = Some(self.load()?);
+        }
+        use_secrets(cache.as_mut().expect("secrets loaded"))
     }
 
     fn load(&self) -> AppResult<BTreeMap<String, String>> {
