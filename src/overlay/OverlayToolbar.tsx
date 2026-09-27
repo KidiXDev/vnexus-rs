@@ -117,10 +117,11 @@ export function OverlayToolbar({
       onClick: () => void api.translatorAction('magpieFullscreen')
     },
     {
-      key: 'hide',
-      label: 'Hide Overlay',
+      key: 'close',
+      label: 'Close Translator',
       icon: X,
-      onClick: () => void api.translatorAction('toggleOverlay')
+      disabled: !status?.gameId,
+      onClick: () => void api.translatorAction('toggleTranslator')
     }
   ];
 

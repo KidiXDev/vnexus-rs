@@ -194,7 +194,12 @@ impl Worker {
     // Session lifecycle
     fn on_control(&mut self, control: Control) -> bool {
         match control {
-            Control::Start { game_id, title } => self.start(game_id, title),
+            Control::Start {
+                game_id,
+                title,
+                manual,
+                process_name,
+            } => self.start(game_id, title, manual, process_name),
             Control::Stop => self.stop(),
             Control::ConfigChanged => self.reload_config(),
             Control::ComponentsInstalled => {
@@ -224,17 +229,24 @@ impl Worker {
             } => self.record_context(provider_id, query, sentence, reply),
             Control::Shutdown => {
                 self.stop();
+                magpie::stop(&self.deps.app, &self.deps.dir);
                 return true;
             }
         }
         false
     }
 
-    fn start(&mut self, game_id: String, title: String) {
+    fn start(
+        &mut self,
+        game_id: String,
+        title: String,
+        manual: bool,
+        process_name: Option<String>,
+    ) {
         let settings = self
             .with_state(|state| state.library.game_translator(&game_id))
             .unwrap_or_default();
-        if !settings.enabled {
+        if !settings.enabled && !manual {
             self.active = None;
             self.publish_default_status();
             return;
@@ -248,6 +260,9 @@ impl Worker {
                 .clone()
         });
         let mut active = pipeline::merge(global, &settings, game_id, title);
+        if active.process_name.is_none() {
+            active.process_name = process_name;
+        }
         active.saved_keys = settings
             .hook
             .threads
@@ -275,7 +290,6 @@ impl Worker {
         }
         overlay::close(&self.deps.app);
         crate::tool_windows::close_panels(&self.deps.app);
-        magpie::stop(&self.deps.app, &self.deps.dir);
         {
             let mut runtime = self.runtime();
             runtime.game_hwnd = None;
@@ -418,11 +432,7 @@ impl Worker {
     fn on_hook(&mut self, event: HookEvent) {
         match event {
             HookEvent::Connect(pid) => self.on_connect(pid),
-            HookEvent::Disconnect(pid) => {
-                if let Some(active) = self.active.as_mut() {
-                    active.attached.retain(|&attached| attached != pid);
-                }
-            }
+            HookEvent::Disconnect(pid) => self.on_disconnect(pid),
             HookEvent::ThreadCreate {
                 param,
                 hook_code,
@@ -449,6 +459,22 @@ impl Worker {
             texthook::insert_hook_code(pid, code);
         }
         self.publish_status();
+    }
+
+    fn on_disconnect(&mut self, pid: u32) {
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
+        active.attached.retain(|&attached| attached != pid);
+        let game_id = active.game_id.clone();
+        let orphaned = active.injected
+            && active.attached.is_empty()
+            && !self.with_state(|state| state.sessions.is_running(&game_id));
+        if orphaned {
+            self.stop();
+        } else {
+            self.publish_status();
+        }
     }
 
     fn on_thread_create(&mut self, param: ThreadParam, hook_code: String, name: String) {

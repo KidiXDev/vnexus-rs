@@ -301,6 +301,10 @@ impl Library {
         self.db.game_translator(id)
     }
 
+    pub fn game_executables(&self) -> AppResult<Vec<crate::db_translator::GameExecutable>> {
+        self.db.game_executables()
+    }
+
     pub fn set_game_translator(
         &self,
         id: &str,

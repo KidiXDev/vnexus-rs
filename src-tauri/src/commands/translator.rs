@@ -1,5 +1,6 @@
 use super::{AppState, background, save_config};
 use crate::{
+    db_translator::GameExecutable,
     error::{AppError, AppResult},
     game_window,
     hotkeys::{self, Hotkeys},
@@ -255,20 +256,25 @@ pub async fn attach_process(state: State<'_, AppState>, pid: u32) -> AppResult<(
 }
 
 #[tauri::command]
-pub async fn translator_action(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    action: TranslatorAction,
-) -> AppResult<()> {
-    run_action(&app, &state, action)
+pub async fn translator_action(app: AppHandle, action: TranslatorAction) -> AppResult<()> {
+    background(move || run_action(&app, &app.state::<AppState>(), action)).await
 }
 
 pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -> AppResult<()> {
     match action {
+        TranslatorAction::ToggleTranslator => toggle_translator(state)?,
         TranslatorAction::MagpieFullscreen | TranslatorAction::MagpieWindowed => {
-            let Some(hwnd) = state.translator.game_hwnd() else {
-                return Err(AppError::new("not_running", "No game window to scale"));
-            };
+            if !state.translator.status().installed {
+                return Err(AppError::new(
+                    "not_installed",
+                    "Install the translation components from the Translator page first",
+                ));
+            }
+            let hwnd = state
+                .translator
+                .game_hwnd()
+                .or_else(game_window::foreground_window)
+                .ok_or_else(|| AppError::new("not_running", "No game window to scale"))?;
             let config = state
                 .config
                 .read()
@@ -285,6 +291,68 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
         other => state.translator.action(other),
     }
     Ok(())
+}
+
+fn toggle_translator(state: &AppState) -> AppResult<()> {
+    if state.translator.status().game_id.is_some() {
+        state.translator.on_session_stopped();
+        return Ok(());
+    }
+    if let Some(game) = state.sessions.list().into_iter().next() {
+        state
+            .translator
+            .start_manual(game.game_id, game.title, None);
+        return Ok(());
+    }
+    let games = state.library.game_executables()?;
+    let running: Vec<RunningImage> = game_window::attach_candidates(&HashSet::new())
+        .into_iter()
+        .filter_map(|candidate| {
+            game_window::image_path(candidate.pid).map(|path| RunningImage {
+                path,
+                process_name: candidate.process_name,
+            })
+        })
+        .collect();
+    let (game, process_name) = detect_game(&games, &running).ok_or_else(|| {
+        AppError::new("not_running", "No running game from your library was found")
+    })?;
+    state
+        .translator
+        .start_manual(game.game_id.clone(), game.title.clone(), Some(process_name));
+    Ok(())
+}
+
+struct RunningImage {
+    path: String,
+    process_name: String,
+}
+
+fn detect_game<'a>(
+    games: &'a [GameExecutable],
+    running: &[RunningImage],
+) -> Option<(&'a GameExecutable, String)> {
+    let key = |path: &str| path.replace('/', "\\").to_lowercase();
+    let find = |matches: &dyn Fn(&str, &str) -> bool| {
+        running.iter().find_map(|image| {
+            let image_key = key(&image.path);
+            games
+                .iter()
+                .find(|game| matches(&key(&game.path), &image_key))
+                .map(|game| (game, image.process_name.clone()))
+        })
+    };
+    find(&|game, image| game == image).or_else(|| {
+        find(&|game, image| {
+            game.rsplit_once('\\')
+                .filter(|(folder, _)| folder.contains('\\'))
+                .is_some_and(|(folder, _)| {
+                    image
+                        .strip_prefix(folder)
+                        .is_some_and(|rest| rest.starts_with('\\'))
+                })
+        })
+    })
 }
 
 #[tauri::command]
@@ -441,4 +509,55 @@ fn nouns_from_characters(characters: &[crate::models::VndbCharacter]) -> Vec<Nou
         }
     }
     entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game(id: &str, path: &str) -> GameExecutable {
+        GameExecutable {
+            game_id: id.into(),
+            title: id.into(),
+            path: path.into(),
+        }
+    }
+
+    fn image(path: &str) -> RunningImage {
+        RunningImage {
+            path: path.into(),
+            process_name: path.rsplit('\\').next().unwrap().into(),
+        }
+    }
+
+    #[test]
+    fn detects_running_library_games() {
+        let games = [
+            game("launcher", r"C:\Games\Alpha\Launcher.exe"),
+            game("beta", r"D:/VN/Beta/beta.exe"),
+            game("root", r"E:\setup.exe"),
+        ];
+
+        let running = [
+            image(r"C:\Tools\notepad.exe"),
+            image(r"d:\vn\beta\BETA.EXE"),
+        ];
+        let (found, name) = detect_game(&games, &running).unwrap();
+        assert_eq!(
+            (found.game_id.as_str(), name.as_str()),
+            ("beta", "BETA.EXE")
+        );
+
+        let running = [image(r"C:\Games\Alpha\bin\alpha.exe")];
+        assert_eq!(detect_game(&games, &running).unwrap().0.game_id, "launcher");
+
+        let running = [
+            image(r"C:\Games\Alpha\bin\alpha.exe"),
+            image(r"D:\VN\Beta\beta.exe"),
+        ];
+        assert_eq!(detect_game(&games, &running).unwrap().0.game_id, "beta");
+
+        assert!(detect_game(&games, &[image(r"C:\Games\AlphaX\a.exe")]).is_none());
+        assert!(detect_game(&games, &[image(r"E:\other\tool.exe")]).is_none());
+    }
 }

@@ -25,9 +25,9 @@ mod platform {
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON},
             WindowsAndMessaging::{
-                EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetCursorPos, GetWindow,
-                GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
-                IsWindowVisible, WindowFromPoint,
+                EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetCursorPos, GetForegroundWindow,
+                GetWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+                GetWindowThreadProcessId, IsWindowVisible, WindowFromPoint,
             },
         },
     };
@@ -184,6 +184,20 @@ mod platform {
     }
 
     pub fn image_name(pid: u32) -> Option<String> {
+        image_path(pid).and_then(|path| path.rsplit(['\\', '/']).next().map(str::to_string))
+    }
+
+    pub fn foreground_window() -> Option<isize> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.0.is_null() {
+            return None;
+        }
+        let mut pid = 0_u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        (pid != 0 && pid != std::process::id()).then_some(hwnd.0 as isize)
+    }
+
+    pub fn image_path(pid: u32) -> Option<String> {
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
         let mut buffer = vec![0_u16; MAX_PATH as usize];
         let mut size = buffer.len() as u32;
@@ -197,8 +211,7 @@ mod platform {
         };
         let _ = unsafe { CloseHandle(handle) };
         result.ok()?;
-        let path = String::from_utf16_lossy(&buffer[..size as usize]);
-        path.rsplit(['\\', '/']).next().map(|name| name.to_string())
+        Some(String::from_utf16_lossy(&buffer[..size as usize]))
     }
 
     pub fn process_is_64bit(pid: u32) -> bool {
@@ -216,8 +229,19 @@ mod platform {
 
 #[cfg(windows)]
 pub use platform::{
-    attach_candidates, image_name, main_window_for, pick_window_pid, process_is_64bit,
+    attach_candidates, foreground_window, image_name, image_path, main_window_for, pick_window_pid,
+    process_is_64bit,
 };
+
+#[cfg(not(windows))]
+pub fn foreground_window() -> Option<isize> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn image_path(_pid: u32) -> Option<String> {
+    None
+}
 
 #[cfg(not(windows))]
 pub fn pick_window_pid(_timeout: Duration) -> Option<u32> {

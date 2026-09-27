@@ -7,7 +7,9 @@ import {
   Keyboard,
   Languages,
   PanelsTopLeft,
+  Play,
   Settings2,
+  Square,
   Wand2
 } from 'lucide-react';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
@@ -101,16 +103,20 @@ export default function TranslatorPage() {
       title={TITLE}
       subtitle={SUBTITLE}
       actions={
-        <ComponentsStatus
-          installed={status.data?.installed}
-          onInstalled={() => {
-            queryClient.setQueryData<TranslatorStatus>(
-              translatorStatusKey,
-              (current) => current && { ...current, installed: true }
-            );
-            void status.refetch();
-          }}
-        />
+        status.data?.installed ? (
+          <TranslatorToggle status={status.data} />
+        ) : (
+          <ComponentsStatus
+            installed={status.data?.installed}
+            onInstalled={() => {
+              queryClient.setQueryData<TranslatorStatus>(
+                translatorStatusKey,
+                (current) => current && { ...current, installed: true }
+              );
+              void status.refetch();
+            }}
+          />
+        )
       }
     >
       <div className="flex flex-col gap-8 pb-8">
@@ -156,6 +162,38 @@ export default function TranslatorPage() {
         </div>
       </div>
     </Page>
+  );
+}
+
+function TranslatorToggle({ status }: { status: TranslatorStatus }) {
+  const [pending, setPending] = useState(false);
+  const running = status.gameId !== null;
+
+  const toggle = async () => {
+    setPending(true);
+    try {
+      await api.translatorAction('toggleTranslator');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <Button
+      variant={running ? 'outline' : 'default'}
+      disabled={pending}
+      title={
+        running
+          ? `Translating ${status.gameTitle ?? 'the running game'}`
+          : 'Detect the running game and attach the translator'
+      }
+      onClick={() => void toggle()}
+    >
+      {running ? <Square /> : <Play />}
+      {running ? 'Stop Translator' : 'Start Translator'}
+    </Button>
   );
 }
 

@@ -38,6 +38,28 @@ impl Database {
         }
         Ok(())
     }
+
+    pub fn game_executables(&self) -> AppResult<Vec<GameExecutable>> {
+        let connection = self.connect()?;
+        let mut statement = connection.prepare(
+            "SELECT id,title,executable_path FROM games WHERE executable_path IS NOT NULL",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(GameExecutable {
+                game_id: row.get(0)?,
+                title: row.get(1)?,
+                path: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GameExecutable {
+    pub game_id: String,
+    pub title: String,
+    pub path: String,
 }
 
 #[cfg(test)]

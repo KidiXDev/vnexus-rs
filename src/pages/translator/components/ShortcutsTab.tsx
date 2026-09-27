@@ -23,6 +23,11 @@ const GROUPS: {
   actions: TranslatorAction[];
 }[] = [
   {
+    title: 'Translator',
+    description: 'Attach to the running game.',
+    actions: ['toggleTranslator']
+  },
+  {
     title: 'Overlay',
     description: 'Control the floating window.',
     actions: [

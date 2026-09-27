@@ -25,6 +25,7 @@ export type ToolbarPosition = 'top' | 'bottom';
 export type GrowDirection = 'down' | 'up';
 
 export type TranslatorAction =
+  | 'toggleTranslator'
   | 'toggleOverlay'
   | 'toggleClickThrough'
   | 'toggleOriginal'
@@ -281,6 +282,7 @@ export const PROCESSOR_LABELS: Record<ProcessorKind, string> = {
 };
 
 export const TRANSLATOR_ACTION_LABELS: Record<TranslatorAction, string> = {
+  toggleTranslator: 'Start/Stop Translator',
   toggleOverlay: 'Show/Hide Overlay',
   toggleClickThrough: 'Toggle Click-Through',
   toggleOriginal: 'Show/Hide Original Text',

@@ -34,6 +34,8 @@ pub enum Control {
     Start {
         game_id: String,
         title: String,
+        manual: bool,
+        process_name: Option<String>,
     },
     Stop,
     ConfigChanged,
@@ -145,7 +147,21 @@ impl TranslatorService {
     }
 
     pub fn on_session_started(&self, game_id: String, title: String) {
-        self.send(Control::Start { game_id, title });
+        self.send(Control::Start {
+            game_id,
+            title,
+            manual: false,
+            process_name: None,
+        });
+    }
+
+    pub fn start_manual(&self, game_id: String, title: String, process_name: Option<String>) {
+        self.send(Control::Start {
+            game_id,
+            title,
+            manual: true,
+            process_name,
+        });
     }
 
     pub fn on_session_stopped(&self) {

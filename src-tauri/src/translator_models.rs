@@ -443,6 +443,7 @@ impl Default for OverlayConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TranslatorAction {
+    ToggleTranslator,
     ToggleOverlay,
     ToggleClickThrough,
     ToggleOriginal,
