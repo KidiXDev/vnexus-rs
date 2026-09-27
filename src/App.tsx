@@ -23,14 +23,15 @@ import {
   loadGameDetailPage,
   loadGameEditorPage,
   loadSettingsPage,
-  loadStatisticsPage
+  loadStatisticsPage,
+  loadTranslatorPage
 } from '@/lib/routes';
 
 const GameDetailPage = lazy(loadGameDetailPage);
 const GameEditorPage = lazy(loadGameEditorPage);
 const SettingsPage = lazy(loadSettingsPage);
 const StatisticsPage = lazy(loadStatisticsPage);
-const TranslatorPage = lazy(() => import('@/pages/translator/TranslatorPage'));
+const TranslatorPage = lazy(loadTranslatorPage);
 const OverlayApp = lazy(() => import('@/overlay/OverlayApp'));
 const loadPanels = () => import('@/translator-panel/PanelApp');
 const ThreadsWindow = lazy(() =>

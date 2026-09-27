@@ -35,9 +35,7 @@ export function GameTranslatorDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          {open && (
-            <GameTranslatorForm gameId={gameId} vndbLinked={vndbLinked} />
-          )}
+          <GameTranslatorForm gameId={gameId} vndbLinked={vndbLinked} />
         </div>
         <DialogFooter className="border-t border-border/40 px-6 py-4">
           <Button

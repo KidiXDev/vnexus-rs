@@ -80,7 +80,7 @@ export function AppShell() {
             tabIndex={-1}
           >
             <div className="h-full">
-              <ErrorBoundary key={shownPath}>
+              <ErrorBoundary resetKey={shownPath}>
                 <Suspense fallback={null}>{content}</Suspense>
               </ErrorBoundary>
             </div>
