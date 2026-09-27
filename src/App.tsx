@@ -2,11 +2,10 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
-import { MigrationDialog } from '@/components/MigrationDialog';
 import { ErrorState } from '@/components/Page';
 import { api, errorMessage, onGameSession } from '@/lib/api';
 import {
@@ -76,7 +75,6 @@ function RoutedApp() {
   const bootstrap = useQuery(bootstrapQueryOptions);
   const setView = useUiStore((state) => state.setView);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
-  const [migrationDismissed, setMigrationDismissed] = useState(false);
   const runningCount = useUiStore((state) => Object.keys(state.running).length);
   useTranslatorSync();
 
@@ -145,12 +143,6 @@ function RoutedApp() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
-        {!migrationDismissed && (
-          <MigrationDialog
-            preview={bootstrap.data.legacyMigration}
-            onDone={() => setMigrationDismissed(true)}
-          />
-        )}
       </HashRouter>
     </ConfirmProvider>
   );

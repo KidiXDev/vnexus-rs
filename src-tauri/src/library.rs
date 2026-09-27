@@ -10,32 +10,8 @@ use crate::validation::{
     valid_web_url, validate_game_id,
 };
 use serde::{Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
-use uuid::Uuid;
-
-pub(crate) fn parse_size(value: &str) -> Option<u64> {
-    let mut parts = value.split_whitespace();
-    let number: f64 = parts.next()?.parse().ok()?;
-    let factor = match parts.next().unwrap_or("B").to_ascii_lowercase().as_str() {
-        "kb" => 1024.0,
-        "mb" => 1024.0 * 1024.0,
-        "gb" => 1024.0 * 1024.0 * 1024.0,
-        "tb" => 1024.0_f64.powi(4),
-        _ => 1.0,
-    };
-    (number.is_finite() && number >= 0.0).then_some((number * factor) as u64)
-}
-
-pub(crate) fn stable_uuid(seed: &str, index: usize, kind: &str) -> String {
-    let digest = Sha256::digest(format!("{seed}:{kind}:{index}"));
-    let mut bytes = [0_u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x50;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    Uuid::from_bytes(bytes).to_string()
-}
 
 #[derive(Clone, Debug)]
 pub struct Library {
@@ -540,6 +516,7 @@ fn is_reparse_point(_entry: &std::fs::DirEntry) -> AppResult<bool> {
 mod tests {
     use super::*;
     use crate::models::{GameSort, LibraryFilter, SortDirection};
+    use uuid::Uuid;
 
     fn database() -> Database {
         let path = std::env::temp_dir().join(format!("vnexus-db-{}.sqlite3", Uuid::new_v4()));

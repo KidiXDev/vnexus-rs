@@ -10,7 +10,7 @@ use crate::models::{
 use crate::validation::{normalized_rating, validate_cache_section};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -459,57 +459,6 @@ impl Database {
         Ok(results)
     }
 
-    pub fn commit_migration(
-        &self,
-        games: &[GameDetail],
-        cache: &[VndbCacheRecord],
-        fingerprint: &str,
-        source: &Path,
-    ) -> AppResult<Vec<ImportResult>> {
-        let mut connection = self.connect()?;
-        let transaction = connection.transaction()?;
-        let mut results =
-            self.import_games_on(&transaction, games, ConflictPolicy::KeepExisting)?;
-        for (game, result) in games.iter().zip(&mut results) {
-            if *result == ImportResult::Skipped
-                && game.cover_original.is_some()
-                && transaction.execute(
-                    "UPDATE games SET cover_source=?1,cover_provenance=?2,cover_original=?3,cover_320=?4,cover_640=?5 WHERE id=?6 AND cover_original IS NULL",
-                    params![game.cover_source, game.cover_provenance, game.cover_original, game.cover_320, game.cover_640, game.id],
-                )? > 0
-            {
-                *result = ImportResult::Replaced;
-            }
-        }
-        let accepted = games
-            .iter()
-            .zip(&results)
-            .filter_map(|(game, result)| {
-                (*result == ImportResult::Imported).then_some(game.id.as_str())
-            })
-            .collect::<std::collections::HashSet<_>>();
-        for item in cache
-            .iter()
-            .filter(|item| accepted.contains(item.game_id.as_str()))
-        {
-            self.set_cache_on(&transaction, item)?;
-        }
-        let imported = results
-            .iter()
-            .filter(|result| **result == ImportResult::Imported)
-            .count() as u64;
-        let skipped = results
-            .iter()
-            .filter(|result| **result == ImportResult::Skipped)
-            .count() as u64;
-        transaction.execute(
-            "INSERT OR REPLACE INTO legacy_migrations(fingerprint,source,status,imported,skipped,completed_at) VALUES(?1,?2,'library_complete',?3,?4,?5)",
-            params![fingerprint, source.to_string_lossy(), to_i64(imported)?, to_i64(skipped)?, OffsetDateTime::now_utc().unix_timestamp()],
-        )?;
-        transaction.commit()?;
-        Ok(results)
-    }
-
     fn import_games_on(
         &self,
         connection: &Connection,
@@ -589,27 +538,6 @@ impl Database {
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    }
-
-    pub fn migration_completed(&self, fingerprint: &str) -> AppResult<bool> {
-        Ok(self
-            .connect()?
-            .query_row(
-                "SELECT 1 FROM legacy_migrations WHERE fingerprint=?1 AND status='completed'",
-                [fingerprint],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some())
-    }
-
-    pub fn migration_library_completed(&self, fingerprint: &str) -> AppResult<bool> {
-        Ok(self.connect()?.query_row("SELECT 1 FROM legacy_migrations WHERE fingerprint=?1 AND status IN ('library_complete','completed')", [fingerprint], |_| Ok(())).optional()?.is_some())
-    }
-
-    pub fn finish_migration(&self, fingerprint: &str) -> AppResult<()> {
-        changed(self.connect()?.execute("UPDATE legacy_migrations SET status='completed',completed_at=?2 WHERE fingerprint=?1", params![fingerprint, OffsetDateTime::now_utc().unix_timestamp()])?, "Migration")?;
-        Ok(())
     }
 }
 

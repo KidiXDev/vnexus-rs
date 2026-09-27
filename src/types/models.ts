@@ -39,7 +39,6 @@ export interface AppConfig {
   vndbContent: VndbContentConfig;
   libraryView: LibraryViewConfig;
   window: WindowConfig;
-  legacyPromptDismissed: string | null;
   showFpsCounter: boolean;
   translator: TranslatorConfig;
 }
@@ -319,15 +318,6 @@ export type GameSessionEvent =
     }
   | { type: 'error'; gameId: string | null; code: string; message: string };
 
-export interface LegacyMigrationPreview {
-  detected: boolean;
-  source: string | null;
-  gameCount: number | null;
-  completed: boolean;
-  dismissed: boolean;
-  error: string | null;
-}
-
 export interface TransferWarning {
   category: string;
   message: string;
@@ -356,7 +346,6 @@ export interface BootstrapData {
   config: AppConfig;
   stats: LibraryStats;
   runningGames: RunningGame[];
-  legacyMigration: LegacyMigrationPreview;
   configWarning: string | null;
 }
 

@@ -1,11 +1,7 @@
 use crate::error::{AppError, AppResult};
-use crate::models::{
-    AppConfig, ExplicitLevel, FilteredContent, GameSort, LibraryFilter, SortDirection,
-    SpoilerLevel, ViewMode, ViolenceLevel,
-};
+use crate::models::AppConfig;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -107,92 +103,9 @@ impl ConfigStore {
         Ok(config)
     }
 
-    pub(crate) fn import_legacy(&self, values: HashMap<String, Value>) -> AppResult<()> {
-        let mut config = self.load()?.config;
-        if let Some(value) = values.get("discordRpc").and_then(Value::as_bool) {
-            config.discord_rpc = value;
-        }
-        config.vndb_content.explicit = match values.get("explicitContent").and_then(Value::as_i64) {
-            Some(0) => ExplicitLevel::Safe,
-            Some(1) => ExplicitLevel::Suggestive,
-            _ => ExplicitLevel::Explicit,
-        };
-        config.vndb_content.violence = match values.get("violenceContent").and_then(Value::as_i64) {
-            Some(0) => ViolenceLevel::Safe,
-            Some(2) => ViolenceLevel::Graphic,
-            _ => ViolenceLevel::Mild,
-        };
-        config.vndb_content.filtered = match values.get("contentFilter").and_then(Value::as_i64) {
-            Some(0) => FilteredContent::Hide,
-            _ => FilteredContent::Show,
-        };
-        config.vndb_content.spoiler = match values.get("spoilerLevel").and_then(Value::as_i64) {
-            Some(1) => SpoilerLevel::Minor,
-            Some(2) => SpoilerLevel::Major,
-            _ => SpoilerLevel::None,
-        };
-        config.library_view.mode = match values.get("viewMode").and_then(Value::as_str) {
-            Some("list") => ViewMode::List,
-            _ => ViewMode::Grid,
-        };
-        if let Some(value) = values
-            .get("gridSize")
-            .and_then(Value::as_u64)
-            .and_then(|value| u16::try_from(value).ok())
-        {
-            config.library_view.grid_size = value;
-        }
-        config.library_view.sort = match values.get("sortBy").and_then(Value::as_str) {
-            Some("title") => GameSort::Title,
-            Some("playtime") => GameSort::Playtime,
-            Some("dateAdded") => GameSort::DateAdded,
-            Some("releaseDate") => GameSort::ReleaseDate,
-            _ => GameSort::LastPlayed,
-        };
-        config.library_view.direction = match values.get("sortDirection").and_then(Value::as_str) {
-            Some("asc") => SortDirection::Asc,
-            _ => SortDirection::Desc,
-        };
-        config.library_view.filter = match values.get("filterBy").and_then(Value::as_str) {
-            Some("recent") => LibraryFilter::Recent,
-            Some("favorites" | "favorite") => LibraryFilter::Favorite,
-            Some("highPlaytime") => LibraryFilter::HighPlaytime,
-            _ => LibraryFilter::All,
-        };
-        if let Some(position) = values.get("windowPosition").and_then(Value::as_object) {
-            config.window.x = legacy_i32(position.get("x"));
-            config.window.y = legacy_i32(position.get("y"));
-        }
-        if let Some(size) = values.get("windowSize").and_then(Value::as_object) {
-            if let Some(width) = legacy_u32(size.get("width")) {
-                config.window.width = width;
-            }
-            if let Some(height) = legacy_u32(size.get("height")) {
-                config.window.height = height;
-            }
-        }
-        if let Some(maximized) = values.get("windowMaximized").and_then(Value::as_bool) {
-            config.window.maximized = maximized;
-        }
-        self.save(config)?;
-        Ok(())
-    }
-
     fn backup_path(&self) -> PathBuf {
         self.path.with_extension("vnxcfg.bak")
     }
-}
-
-fn legacy_i32(value: Option<&Value>) -> Option<i32> {
-    value
-        .and_then(Value::as_i64)
-        .and_then(|value| i32::try_from(value).ok())
-}
-
-fn legacy_u32(value: Option<&Value>) -> Option<u32> {
-    value
-        .and_then(Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
 }
 
 fn read_config(path: &Path) -> Result<AppConfig, String> {

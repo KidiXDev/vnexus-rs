@@ -11,7 +11,6 @@ import type {
   GameListQuery,
   GamePage,
   GameSessionEvent,
-  LegacyMigrationPreview,
   PackagePreview,
   RunningGame,
   Statistics,
@@ -111,21 +110,6 @@ export const api = {
   refreshGameFromVndb: (gameId: string) =>
     call<GameDetail>('refresh_game_from_vndb', { gameId }),
 
-  detectLegacyLibrary: () =>
-    call<LegacyMigrationPreview>('detect_legacy_library'),
-  migrateLegacyLibrary: (
-    sourceDir?: string,
-    onProgress?: (progress: TransferProgress) => void
-  ) => {
-    const progress = new Channel<TransferProgress>();
-    progress.onmessage = onProgress ?? (() => null);
-    return call<TransferReport>('migrate_legacy_library', {
-      sourceDir,
-      progress
-    });
-  },
-  dismissLegacyPrompt: (permanent: boolean) =>
-    call<void>('dismiss_legacy_prompt', { permanent }),
   inspectLibraryPackage: (path: string) =>
     call<PackagePreview>('inspect_library_package', { path }),
   importLibraryPackage: (
@@ -293,7 +277,6 @@ export const dialogs = {
       multiple: false,
       filters: [{ name: 'VNexus package', extensions: ['vnxpkg'] }]
     }),
-  migrationFolder: () => open({ directory: true, multiple: false }),
   exportPackage: () =>
     save({
       defaultPath: 'vnexus-library.vnxpkg',

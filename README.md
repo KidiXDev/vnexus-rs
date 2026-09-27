@@ -56,7 +56,6 @@ library stays on your own machine: there is no account, no cloud sync and no tel
 
 ### Data portability
 - Export and import your whole library as a `.vnxpkg` package
-- Migrate an existing library from the earlier Electron version of VNexus
 
 ## Installation
 

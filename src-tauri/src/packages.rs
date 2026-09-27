@@ -1,14 +1,11 @@
 use crate::assets::{AssetStore, PackageAssets};
 use crate::db::{Database, ImportResult, VndbCacheRecord};
 use crate::error::{AppError, AppResult};
-use crate::migration::{legacy_cover_name, map_legacy_value_bytes};
 use crate::models::{
     ConflictPolicy, GameDetail, PackagePreview, TransferProgress, TransferReport, TransferWarning,
 };
 use crate::validation::{normalized_rating, valid_game_detail};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -39,11 +36,12 @@ struct PackageData {
     vndb_cache: Vec<VndbCacheRecord>,
 }
 
+const PACKAGE_FORMAT: &str = "vnxpkg";
+const PACKAGE_VERSION: u32 = 2;
+
 struct LoadedPackage {
-    version: u32,
-    games: Value,
+    data: PackageData,
     cover_entries: HashMap<String, String>,
-    seed: String,
     uncompressed_bytes: u64,
 }
 
@@ -74,7 +72,7 @@ pub fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePreview> 
         ));
     }
     Ok(PackagePreview {
-        version: package.version,
+        version: PACKAGE_VERSION,
         game_count: ids.len() as u64,
         conflict_count: conflicts as u64,
         warnings,
@@ -110,156 +108,57 @@ pub fn import_package_with_progress(
     let mut cache = Vec::new();
     let mut games = Vec::new();
 
-    if package.version == 1 {
-        let values = package
-            .games
-            .as_array()
-            .ok_or_else(|| package_error("Legacy games.json is not an array"))?;
-        for (index, source) in values.iter().enumerate() {
-            progress(TransferProgress {
-                phase: "read".into(),
-                completed: index as u64,
-                total: values.len() as u64,
-            })?;
-            let mut value = source.clone();
-            let original_id = value
-                .as_object()
-                .and_then(|object| object.get("identifier_id"))
-                .and_then(Value::as_str)
-                .and_then(|id| Uuid::parse_str(id).ok())
-                .map(|id| id.to_string());
-            let original_conflict = original_id
-                .as_ref()
-                .is_some_and(|id| existing.contains_key(id));
-            if original_conflict
-                && matches!(policy, ConflictPolicy::ImportAsCopy)
-                && let Some(object) = value.as_object_mut()
-            {
-                object.insert(
-                    "identifier_id".into(),
-                    Value::String(Uuid::new_v4().to_string()),
-                );
-            }
-            let cover_name = legacy_cover_name(&value);
-            let cover_bytes = cover_name
-                .as_ref()
-                .and_then(|name| package.cover_entries.get(name))
-                .map(|entry| read_entry(&mut archive, entry, MAX_COVER))
-                .transpose()?;
-            if let Some(bytes) = &cover_bytes {
-                account_export(&mut uncompressed_bytes, bytes.len() as u64)?;
-            }
-            let mapped = map_legacy_value_bytes(
-                &value,
-                index,
-                &package.seed,
-                cover_name.as_deref().zip(cover_bytes.as_deref()),
-                &staging,
-            )?;
-            let mut mapped = mapped;
-            validate_legacy_cover(cover_bytes.is_some(), &mapped.game)?;
-            if original_conflict && matches!(policy, ConflictPolicy::KeepExisting) {
-                report.skipped += 1;
-                continue;
-            }
-            if existing.contains_key(&mapped.game.id) {
-                match policy {
-                    ConflictPolicy::KeepExisting => {
-                        report.skipped += 1;
-                        continue;
-                    }
-                    ConflictPolicy::ImportAsCopy => remap_staged_game(
-                        &mut mapped.game,
-                        staging.root(),
-                        &Uuid::new_v4().to_string(),
-                    )?,
-                    ConflictPolicy::Replace => {}
-                }
-            }
-            if let Some(value) = mapped.overview {
-                cache.push(VndbCacheRecord {
-                    game_id: mapped.game.id.clone(),
-                    section: "overview".into(),
-                    value: serde_json::to_value(value).map_err(json_error)?,
-                    fetched_at: mapped.game.updated_at,
-                });
-            }
-            if let Some(value) = mapped.screenshots {
-                cache.push(VndbCacheRecord {
-                    game_id: mapped.game.id.clone(),
-                    section: "screenshots".into(),
-                    value: serde_json::to_value(value).map_err(json_error)?,
-                    fetched_at: mapped.game.updated_at,
-                });
-            }
-            if let Some(value) = mapped.characters {
-                cache.push(VndbCacheRecord {
-                    game_id: mapped.game.id.clone(),
-                    section: "characters".into(),
-                    value: serde_json::to_value(value).map_err(json_error)?,
-                    fetched_at: mapped.game.updated_at,
-                });
-            }
-            report.warnings.extend(mapped.warnings);
-            games.push(mapped.game);
+    let mut remaps = HashMap::new();
+    let total = package.data.games.len() as u64;
+    for (index, mut game) in package.data.games.into_iter().enumerate() {
+        progress(TransferProgress {
+            phase: "read".into(),
+            completed: index as u64,
+            total,
+        })?;
+        game.rating = game
+            .rating
+            .and_then(|rating| normalized_rating(rating.into()));
+        validate_game(&game)?;
+        if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::KeepExisting) {
+            report.skipped += 1;
+            continue;
         }
-    } else {
-        let data: PackageData = serde_json::from_value(package.games)
-            .map_err(|_| package_error("Version 2 games.json is invalid"))?;
-        let mut remaps = HashMap::new();
-        let total = data.games.len() as u64;
-        let mut selected = Vec::new();
-        for (index, mut game) in data.games.into_iter().enumerate() {
-            progress(TransferProgress {
-                phase: "read".into(),
-                completed: index as u64,
-                total,
-            })?;
-            game.rating = game
-                .rating
-                .and_then(|rating| normalized_rating(rating.into()));
-            validate_game(&game)?;
-            if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::KeepExisting) {
-                report.skipped += 1;
-                continue;
-            }
-            if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::ImportAsCopy) {
-                let old = game.id.clone();
-                game.id = Uuid::new_v4().to_string();
-                remaps.insert(old, game.id.clone());
-            }
-            game.running = false;
-            let original_id = remaps
-                .iter()
-                .find_map(|(old, new)| (new == &game.id).then_some(old.as_str()))
-                .unwrap_or(&game.id);
-            if let Some(entry) = package.cover_entries.get(original_id) {
-                let bytes = read_entry(&mut archive, entry, MAX_COVER)?;
-                account_export(&mut uncompressed_bytes, bytes.len() as u64)?;
-                let source = game
-                    .cover_source
-                    .as_deref()
-                    .filter(|value| value.starts_with("https://"))
-                    .unwrap_or(entry);
-                let cover = staging.store_bytes(&game.id, source, &bytes)?;
-                game.cover_source = Some(cover.source);
-                game.cover_original = Some(cover.original);
-                game.cover_320 = Some(cover.cover_320);
-                game.cover_640 = Some(cover.cover_640);
-            } else {
-                game.cover_original = None;
-                game.cover_320 = None;
-                game.cover_640 = None;
-            }
-            selected.push(game);
+        if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::ImportAsCopy) {
+            let old = game.id.clone();
+            game.id = Uuid::new_v4().to_string();
+            remaps.insert(old, game.id.clone());
         }
-        for mut item in data.vndb_cache {
-            if let Some(id) = remaps.get(&item.game_id) {
-                item.game_id = id.clone();
-            }
-            cache.push(item);
+        game.running = false;
+        let original_id = remaps
+            .iter()
+            .find_map(|(old, new)| (new == &game.id).then_some(old.as_str()))
+            .unwrap_or(&game.id);
+        if let Some(entry) = package.cover_entries.get(original_id) {
+            let bytes = read_entry(&mut archive, entry, MAX_COVER)?;
+            account_export(&mut uncompressed_bytes, bytes.len() as u64)?;
+            let source = game
+                .cover_source
+                .as_deref()
+                .filter(|value| value.starts_with("https://"))
+                .unwrap_or(entry);
+            let cover = staging.store_bytes(&game.id, source, &bytes)?;
+            game.cover_source = Some(cover.source);
+            game.cover_original = Some(cover.original);
+            game.cover_320 = Some(cover.cover_320);
+            game.cover_640 = Some(cover.cover_640);
+        } else {
+            game.cover_original = None;
+            game.cover_320 = None;
+            game.cover_640 = None;
         }
-        games = selected;
+        games.push(game);
+    }
+    for mut item in package.data.vndb_cache {
+        if let Some(id) = remaps.get(&item.game_id) {
+            item.game_id = id.clone();
+        }
+        cache.push(item);
     }
 
     for game in &mut games {
@@ -394,48 +293,26 @@ fn open_archive(path: &Path) -> AppResult<ZipArchive<File>> {
 fn load_package(archive: &mut ZipArchive<File>) -> AppResult<LoadedPackage> {
     let cover_entries = validate_archive(archive)?;
     let manifest_bytes = read_entry(archive, "manifest.json", MAX_MANIFEST)?;
-    let manifest: Value = serde_json::from_slice(&manifest_bytes)
+    let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|_| package_error("manifest.json is invalid"))?;
-    if manifest.get("format").and_then(Value::as_str) != Some("vnxpkg") {
+    if manifest.format != PACKAGE_FORMAT {
         return Err(package_error("The archive is not a VNexus package"));
     }
-    let version = match manifest.get("version") {
-        Some(Value::Number(number)) => number.as_u64().and_then(|value| u32::try_from(value).ok()),
-        Some(Value::String(value)) if value.starts_with('1') => Some(1),
-        _ => None,
-    }
-    .ok_or_else(|| package_error("The package version is invalid"))?;
-    if !(1..=2).contains(&version) {
+    if manifest.version != PACKAGE_VERSION {
         return Err(package_error("This package version is not supported"));
     }
-    let declared_count = manifest
-        .get("gameCount")
-        .and_then(Value::as_u64)
-        .and_then(|value| usize::try_from(value).ok())
-        .ok_or_else(|| package_error("The manifest game count is invalid"))?;
     let games_bytes = read_entry(archive, "data/games.json", MAX_GAMES_JSON)?;
-    let games: Value =
+    let data: PackageData =
         serde_json::from_slice(&games_bytes).map_err(|_| package_error("games.json is invalid"))?;
-    let actual_count = if version == 1 {
-        games.as_array().map(Vec::len)
-    } else {
-        games.get("games").and_then(Value::as_array).map(Vec::len)
-    }
-    .ok_or_else(|| package_error("games.json has the wrong shape"))?;
-    if actual_count != declared_count || actual_count > MAX_GAMES {
+    if data.games.len() != manifest.game_count || data.games.len() > MAX_GAMES {
         return Err(package_error(
             "The manifest game count does not match games.json",
         ));
     }
-    validate_package_ids(version, &games)?;
-    let mut seed = Sha256::new();
-    seed.update(&manifest_bytes);
-    seed.update(&games_bytes);
+    validate_package_ids(&data.games)?;
     Ok(LoadedPackage {
-        version,
-        games,
+        data,
         cover_entries,
-        seed: hex::encode(seed.finalize()),
         uncompressed_bytes: manifest_bytes.len() as u64 + games_bytes.len() as u64,
     })
 }
@@ -521,50 +398,21 @@ fn read_entry(archive: &mut ZipArchive<File>, name: &str, limit: u64) -> AppResu
 }
 
 fn package_ids(package: &LoadedPackage) -> AppResult<Vec<String>> {
-    let values = if package.version == 1 {
-        package.games.as_array()
-    } else {
-        package.games.get("games").and_then(Value::as_array)
-    }
-    .ok_or_else(|| package_error("games.json has the wrong shape"))?;
-    Ok(values
+    Ok(package
+        .data
+        .games
         .iter()
-        .filter_map(|value| {
-            let key = if package.version == 1 {
-                "identifier_id"
-            } else {
-                "id"
-            };
-            value
-                .get(key)
-                .and_then(Value::as_str)
-                .and_then(|id| Uuid::parse_str(id).ok())
-                .map(|id| id.to_string())
-        })
+        .map(|game| game.id.clone())
         .collect())
 }
 
-fn validate_package_ids(version: u32, games: &Value) -> AppResult<()> {
-    let values = if version == 1 {
-        games.as_array()
-    } else {
-        games.get("games").and_then(Value::as_array)
-    }
-    .ok_or_else(|| package_error("games.json has the wrong shape"))?;
-    let key = if version == 1 { "identifier_id" } else { "id" };
+fn validate_package_ids(games: &[GameDetail]) -> AppResult<()> {
     let mut seen = HashSet::new();
-    for value in values {
-        let parsed = value
-            .get(key)
-            .and_then(Value::as_str)
-            .and_then(|id| Uuid::parse_str(id).ok());
-        match parsed {
-            Some(id) if !seen.insert(id) => {
-                return Err(package_error("The package contains duplicate game UUIDs"));
-            }
-            Some(_) => {}
-            None if version == 2 => return Err(package_error("A version 2 game UUID is invalid")),
-            None => {}
+    for game in games {
+        let id = Uuid::parse_str(&game.id)
+            .map_err(|_| package_error("A package game UUID is invalid"))?;
+        if !seen.insert(id) {
+            return Err(package_error("The package contains duplicate game UUIDs"));
         }
     }
     Ok(())
@@ -603,27 +451,9 @@ fn account_export(total: &mut u64, bytes: u64) -> AppResult<()> {
 fn validate_game(game: &GameDetail) -> AppResult<()> {
     if !valid_game_detail(game) {
         return Err(package_error(
-            "A version 2 game contains invalid or oversized fields",
+            "A package game contains invalid or oversized fields",
         ));
     }
-    Ok(())
-}
-
-fn validate_legacy_cover(included: bool, game: &GameDetail) -> AppResult<()> {
-    if included && game.cover_original.is_none() {
-        return Err(package_error("A legacy package cover is not a valid image"));
-    }
-    Ok(())
-}
-
-fn remap_staged_game(game: &mut GameDetail, staging: &Path, new_id: &str) -> AppResult<()> {
-    let old_root = staging.join(&game.id);
-    let new_root = staging.join(new_id);
-    if old_root.exists() {
-        std::fs::rename(&old_root, &new_root)?;
-    }
-    rewrite_package_assets(game, &old_root, &new_root)?;
-    game.id = new_id.into();
     Ok(())
 }
 
@@ -739,10 +569,12 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_package_ids_are_rejected() {
-        let id = Uuid::new_v4().to_string();
-        let value = serde_json::json!({"games": [{"id": id}, {"id": id}]});
-        assert!(validate_package_ids(2, &value).is_err());
+    fn duplicate_and_invalid_package_ids_are_rejected() {
+        let first = game();
+        assert!(validate_package_ids(&[first.clone(), first.clone()]).is_err());
+        let mut invalid = first;
+        invalid.id = "not-a-uuid".into();
+        assert!(validate_package_ids(&[invalid]).is_err());
     }
 
     #[test]
@@ -758,10 +590,9 @@ mod tests {
     }
 
     #[test]
-    fn export_limit_and_malformed_legacy_cover_are_rejected() {
+    fn export_limit_is_rejected() {
         let mut total = MAX_TOTAL;
         assert!(account_export(&mut total, 1).is_err());
-        assert!(validate_legacy_cover(true, &game()).is_err());
     }
 
     #[test]

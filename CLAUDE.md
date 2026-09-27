@@ -27,7 +27,7 @@ Clippy runs with `--all-targets -- -D warnings`. Formatting: `cargo fmt` for Rus
 
 ## Hard constraints
 
-- **800-line limit per `.ts`/`.tsx`/`.rs` file**, enforced by `scripts/check-lines.ts` and oxlint `max-lines`. Larger Rust modules keep their tests in sibling files wired with `#[cfg(test)] #[path = "x_tests.rs"] mod tests;` (see `db.rs`, `session.rs`, `migration.rs`). `session_process.rs` is likewise a `#[path]` submodule of `session.rs`, not a top-level module.
+- **800-line limit per `.ts`/`.tsx`/`.rs` file**, enforced by `scripts/check-lines.ts` and oxlint `max-lines`. Larger Rust modules keep their tests in sibling files wired with `#[cfg(test)] #[path = "x_tests.rs"] mod tests;` (see `db.rs`, `session.rs`, `textproc.rs`). `session_process.rs` is likewise a `#[path]` submodule of `session.rs`, not a top-level module.
 - Vitest defaults to the node environment; component/hook tests need a `// @vitest-environment jsdom` first line.
 - The CSP in `src-tauri/tauri.conf.json` only allows images from `self`, `cover:` (`http://cover.localhost`), `data:` and `https://*.vndb.org`. Local images are served by the custom async `cover` protocol (`cover_protocol.rs`, frontend `localImage()` in `src/lib/covers.ts`), which only serves files under `app_local_data_dir/covers/` with immutable caching; Tauri's `asset` protocol is disabled because it reads files on the WebView2 UI thread and stalls scrolling. New remote image hosts need a CSP change; new local image locations must live under `covers/` with content-addressed names.
 
@@ -43,7 +43,7 @@ Adding or changing a backend command means updating, in lockstep:
 
 Errors cross the boundary as `AppError { code, message, field?, retryAfterMs? }` (`src-tauri/src/error.rs`). `From<rusqlite::Error>`/`From<io::Error>` log the detail and return a generic user-facing message.
 
-Long-running transfers (legacy migration, package import/export) stream progress over a Tauri `Channel<TransferProgress>`. Game session state is pushed as the global `game-session` event (`started` / `checkpoint` / `stopped` / `error`).
+Long-running transfers (package import/export) stream progress over a Tauri `Channel<TransferProgress>`. Game session state is pushed as the global `game-session` event (`started` / `checkpoint` / `stopped` / `error`).
 
 ### Backend (`src-tauri/src`)
 
@@ -57,7 +57,7 @@ Long-running transfers (legacy migration, package import/export) stream progress
 - `walkthrough.rs` finds a Seiya Saiga walkthrough for a game (`find_walkthrough`); a per-game `walkthrough_url` (HTTPS only, set in the editor) overrides it and the frontend then skips the lookup. It scans every `<a>` link on the Shift-JIS/CP932 index pages (main `kouryaku.html` plus the `galge.seiya-saiga.com` all-ages indexes), keeps only `https://*.seiya-saiga.com/game/<brand>/<page>.html` links, and caches them in memory plus `walkthroughs.json` (refresh after 12h, stale copy used when offline). Matching compares the game's Japanese title and main title against folded keys (full-width → ASCII, punctuation dropped, roman numerals → digits, platform markers removed): exact key 1.0, same main title before a `～`/`－`/` -` subtitle 0.9+, otherwise character-bigram Dice; differing installment numbers halve the score, console-only ports lose ties to PC, and anything below 0.85 is no match.
 - `walkthrough_page.rs` turns a Seiya Saiga walkthrough page into structured data for the in-app reader (`get_walkthrough_page`, only `https://*.seiya-saiga.com/game/**.html`). Pages mix Shift-JIS and EUC-JP, so `decode` reads the charset from the header or `<meta>`. It parses with `scraper` (html5ever), keeps only leaf tables, uses the first single-cell table as the title, drops image links, product rows, and link-only tables, and emits cells as lines of spans (`<br>` splits lines, `<hr>` is a rule, `<input type=checkbox>` marks a choice, `<font color>` becomes a theme-safe tone). The frontend renders it with React elements (never raw HTML) in `WalkthroughDialog`, which keeps Seiya Saiga links in-app and stores ticked choices in localStorage.
 - `config.rs` stores `AppConfig` as a compressed `config.vnxcfg` with a backup and atomic replace, and reports recoverable problems via `config_warning`.
-- `migration.rs` imports the previous (Electron-era) VNexus library from `%APPDATA%/VNexus` (AES-256-CBC encrypted stores) and is idempotent via a fingerprint in `legacy_migrations`. `packages.rs` handles `.vnxpkg` zip export/import with conflict policies and strict size limits. `transfers.rs` fronts both.
+- `packages.rs` handles `.vnxpkg` (version 2) zip export/import with conflict policies and strict size limits; `transfers.rs` fronts it.
 - `discord.rs` runs Rich Presence on its own thread; `commands::sync_discord` is re-run after config changes, game edits, and session start/stop.
 
 Data locations: `app_local_data_dir/{library.sqlite3, covers/, locale-emulator/}`, `app_config_dir/config.vnxcfg`.
@@ -65,7 +65,7 @@ Data locations: `app_local_data_dir/{library.sqlite3, covers/, locale-emulator/}
 ### Frontend (`src/`)
 
 - Routing: `HashRouter` in `App.tsx`. The library page is eager; detail, editor, and settings are `lazy` (loaders in `src/lib/routes.ts`, also used for hover preloading).
-- Server state lives in TanStack Query (`src/lib/query.ts`: `queryClient`, `queryKeys`). `bootstrap` loads once (`staleTime: Infinity`) and carries config, stats, running games, and legacy-migration status. The library list is an infinite query keyed `['library', ...]`.
+- Server state lives in TanStack Query (`src/lib/query.ts`: `queryClient`, `queryKeys`). `bootstrap` loads once (`staleTime: Infinity`) and carries config, stats, and running games. The library list is an infinite query keyed `['library', ...]`.
 - Session events do not refetch. `applyGameSessionEvent` **patches cached queries in place** (library pages, game detail, bootstrap stats) and only invalidates library queries whose filter/sort depends on playtime or last-played. While any game runs, `App.tsx` also polls `list_running_games` every 2s to reconcile.
 - Client UI state (view mode/sort, search, scroll positions, running map) lives in the Zustand store `src/stores/ui-store.ts`. Toasts use sonner (`toast` from `sonner`, `<Toaster>` mounted in `AppShell`).
 - UI primitives in `src/components/ui/` are shadcn (`base-vega` style, built on `@base-ui/react`, not Radix). Styling is Tailwind v4 via `@tailwindcss/vite` with tokens in `src/index.css`.

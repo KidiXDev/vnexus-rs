@@ -106,20 +106,11 @@ describe('frontend trust-boundary helpers', () => {
           height: 720,
           maximized: false
         },
-        legacyPromptDismissed: null,
         showFpsCounter: false,
         translator: {} as AppConfig['translator']
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],
-      legacyMigration: {
-        detected: false,
-        source: null,
-        gameCount: null,
-        completed: false,
-        dismissed: false,
-        error: null
-      },
       configWarning: null
     });
 

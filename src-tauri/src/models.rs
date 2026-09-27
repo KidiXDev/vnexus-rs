@@ -134,8 +134,6 @@ pub struct AppConfig {
     pub library_view: LibraryViewConfig,
     pub window: WindowConfig,
     #[serde(default)]
-    pub legacy_prompt_dismissed: Option<String>,
-    #[serde(default)]
     pub show_fps_counter: bool,
     #[serde(default)]
     pub translator: TranslatorConfig,
@@ -155,7 +153,6 @@ impl Default for AppConfig {
                 height: 720,
                 maximized: false,
             },
-            legacy_prompt_dismissed: None,
             show_fps_counter: false,
             translator: TranslatorConfig::default(),
         }
@@ -524,17 +521,6 @@ pub enum GameSessionEvent {
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LegacyMigrationPreview {
-    pub detected: bool,
-    pub source: Option<String>,
-    pub game_count: Option<u64>,
-    pub completed: bool,
-    pub dismissed: bool,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct TransferWarning {
     pub category: String,
     pub message: String,
@@ -574,7 +560,6 @@ pub struct BootstrapData {
     pub config: AppConfig,
     pub stats: LibraryStats,
     pub running_games: Vec<RunningGame>,
-    pub legacy_migration: LegacyMigrationPreview,
     pub config_warning: Option<String>,
 }
 

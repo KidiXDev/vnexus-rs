@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::{Connection, OptionalExtension};
 
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 pub fn initialize(connection: &Connection) -> AppResult<()> {
     // ponytail: FTS rowids mirror games.rowid; rebuild FTS before adding VACUUM support.
@@ -66,14 +66,6 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
             settings TEXT NOT NULL CHECK(json_valid(settings))
         );
-        CREATE TABLE IF NOT EXISTS legacy_migrations (
-            fingerprint TEXT PRIMARY KEY,
-            source TEXT NOT NULL,
-            status TEXT NOT NULL,
-            imported INTEGER NOT NULL DEFAULT 0,
-            skipped INTEGER NOT NULL DEFAULT 0,
-            completed_at INTEGER NOT NULL
-        );
         CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
             game_id UNINDEXED, title, alternate_title, developer, tags, tokenize='trigram'
         );
@@ -131,6 +123,9 @@ pub fn initialize(connection: &Connection) -> AppResult<()> {
             "UPDATE games SET rating = CASE WHEN rating <= 100 THEN rating / 10.0 END WHERE rating > 10",
             [],
         )?;
+    }
+    if previous_version < 6 {
+        connection.execute_batch("DROP TABLE IF EXISTS legacy_migrations;")?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())

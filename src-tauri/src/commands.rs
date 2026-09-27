@@ -5,9 +5,9 @@ use crate::{
     game_window,
     library::Library,
     models::{
-        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage,
-        LegacyMigrationPreview, RunningGame, Statistics, VndbCharacter, VndbOverview,
-        VndbScreenshot, VndbSearchItem, Walkthrough, WalkthroughPage,
+        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage, RunningGame,
+        Statistics, VndbCharacter, VndbOverview, VndbScreenshot, VndbSearchItem, Walkthrough,
+        WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -57,21 +57,11 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
     let config = state.config.read().expect("config lock poisoned").clone();
     let library = state.library.clone();
     let stats = background(move || library.stats()).await?;
-    let legacy = if stats.game_count == 0 {
-        let dismissed_fingerprint = config.legacy_prompt_dismissed.clone();
-        state.transfers.detect(dismissed_fingerprint).await?
-    } else {
-        LegacyMigrationPreview {
-            dismissed: config.legacy_prompt_dismissed.is_some(),
-            ..Default::default()
-        }
-    };
     Ok(BootstrapData {
         app_version: env!("CARGO_PKG_VERSION").into(),
         config,
         stats,
         running_games: state.sessions.list(),
-        legacy_migration: legacy,
         config_warning: state
             .config_warning
             .read()

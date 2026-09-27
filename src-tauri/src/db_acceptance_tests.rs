@@ -53,28 +53,6 @@ fn insert_games(db: &Database, games: impl IntoIterator<Item = GameDetail>) {
     transaction.commit().unwrap();
 }
 
-#[test]
-fn repeated_migration_repairs_only_a_missing_cover() {
-    let db = database();
-    let current = game(1, "Current title");
-    insert_games(&db, [current.clone()]);
-    let mut legacy = game(1, "Legacy title");
-    legacy.cover_source = Some("legacy.png".into());
-    legacy.cover_provenance = "custom".into();
-    legacy.cover_original = Some("original.png".into());
-    legacy.cover_320 = Some("320.webp".into());
-    legacy.cover_640 = Some("640.webp".into());
-
-    let result = db
-        .commit_migration(&[legacy], &[], "fingerprint", Path::new("legacy"))
-        .unwrap();
-    let repaired = db.get_game(&current.id).unwrap();
-
-    assert_eq!(result, [ImportResult::Replaced]);
-    assert_eq!(repaired.title, "Current title");
-    assert_eq!(repaired.cover_320.as_deref(), Some("320.webp"));
-}
-
 fn query(sort: GameSort, direction: SortDirection) -> GameListQuery {
     GameListQuery {
         cursor: None,

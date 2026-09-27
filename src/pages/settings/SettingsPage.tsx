@@ -1,22 +1,9 @@
 import { withMinimumDuration } from '@/lib/utils';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import {
-  DatabaseBackup,
-  FolderSearch,
-  HardDriveDownload,
-  Loader2
-} from 'lucide-react';
 import { useState } from 'react';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
-import { Button } from '@/components/ui/button';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldTitle
-} from '@/components/ui/field';
 import {
   Select,
   SelectContent,
@@ -141,13 +128,12 @@ export default function SettingsPage() {
   const setProgress = (next: TransferProgress | null) =>
     next ? progressModal.show(next) : progressModal.close();
   const [activeTransfer, setActiveTransfer] = useState<
-    'export' | 'import' | 'migration' | null
+    'export' | 'import' | null
   >(null);
   const [transferResult, setTransferResult] = useState<TransferResult | null>(
     null
   );
   const [inspectingPackage, setInspectingPackage] = useState(false);
-  const [selectingMigration, setSelectingMigration] = useState(false);
 
   const updateConfig = useMutation({
     scope: { id: 'settings-config' },
@@ -210,19 +196,6 @@ export default function SettingsPage() {
     onError: (error) => setTransferResult(errorResult(error))
   });
 
-  const migration = useMutation({
-    mutationFn: (sourceDir: string | null) =>
-      withMinimumDuration(
-        api.migrateLegacyLibrary(sourceDir ?? undefined, setProgress),
-        TRANSFER_MIN_MS
-      ),
-    onSuccess: async (report) => {
-      setTransferResult(reportResult('Migrated', report));
-      await refreshGameQueries();
-    },
-    onError: (error) => setTransferResult(errorResult(error))
-  });
-
   const finishTransfer = (open: boolean) => {
     if (open) return;
     setTransferResult(null);
@@ -272,41 +245,6 @@ export default function SettingsPage() {
     }
   }
 
-  function runMigration(sourceDir: string | null) {
-    setActiveTransfer('migration');
-    setProgress(initialProgress('Preparing Electron library'));
-    migration.mutate(sourceDir);
-  }
-
-  async function migrateDetectedLibrary() {
-    setSelectingMigration(true);
-    try {
-      const detected = await api.detectLegacyLibrary();
-      if (detected.detected) {
-        runMigration(null);
-        return;
-      }
-      const folder = await dialogs.migrationFolder();
-      if (typeof folder === 'string') runMigration(folder);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSelectingMigration(false);
-    }
-  }
-
-  async function chooseMigrationFolder() {
-    setSelectingMigration(true);
-    try {
-      const folder = await dialogs.migrationFolder();
-      if (typeof folder === 'string') runMigration(folder);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSelectingMigration(false);
-    }
-  }
-
   if (bootstrap.isPending) {
     return (
       <Page title="Settings" subtitle="Customize your VNexus experience">
@@ -327,23 +265,7 @@ export default function SettingsPage() {
   }
 
   const transferBusy =
-    importing.isPending ||
-    exporting.isPending ||
-    migration.isPending ||
-    inspectingPackage ||
-    selectingMigration;
-  const legacy = bootstrap.data.legacyMigration;
-  const migrationTitle = legacy.completed
-    ? 'Electron library migration recorded'
-    : legacy.detected
-      ? 'Electron library detected'
-      : 'No Electron library detected automatically';
-  const migrationDescription = legacy.error
-    ? legacy.error
-    : legacy.detected && legacy.gameCount !== null
-      ? `${legacy.gameCount} game${legacy.gameCount === 1 ? '' : 's'} found in the current Electron data folder.`
-      : 'Choose the Electron data folder to migrate a library from another location.';
-
+    importing.isPending || exporting.isPending || inspectingPackage;
   return (
     <Page title="Settings" subtitle="Customize your VNexus experience">
       <div className="grid grid-cols-1 gap-8 pb-8 lg:grid-cols-3">
@@ -463,47 +385,6 @@ export default function SettingsPage() {
               />
             </SettingRow>
           </SettingsSection>
-
-          <SettingsSection
-            title="Electron Library Migration"
-            description="Move library data into VNexus without changing the original Electron files"
-          >
-            <Field>
-              <div className="flex items-start gap-3 rounded-lg border border-border/40 bg-background/30 p-4">
-                <HardDriveDownload className="mt-0.5 size-5 shrink-0 text-primary" />
-                <FieldContent>
-                  <FieldTitle>{migrationTitle}</FieldTitle>
-                  <FieldDescription>{migrationDescription}</FieldDescription>
-                </FieldContent>
-              </div>
-              <FieldDescription>
-                Close Electron VNexus before starting. Migration copies data and
-                leaves the source untouched.
-              </FieldDescription>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Button
-                  variant="outline"
-                  onClick={() => void migrateDetectedLibrary()}
-                  disabled={transferBusy}
-                >
-                  {migration.isPending || selectingMigration ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <DatabaseBackup />
-                  )}
-                  Migrate Electron Library
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => void chooseMigrationFolder()}
-                  disabled={transferBusy}
-                >
-                  <FolderSearch />
-                  Choose Migration Folder
-                </Button>
-              </div>
-            </Field>
-          </SettingsSection>
         </div>
 
         <SettingsInfoPanel
@@ -563,20 +444,9 @@ export default function SettingsPage() {
       />
 
       <TransferProgressDialog
-        open={
-          progressModal.open &&
-          (activeTransfer === 'export' || activeTransfer === 'migration')
-        }
-        title={
-          activeTransfer === 'export'
-            ? 'Exporting Library'
-            : 'Migrating Library'
-        }
-        progress={
-          activeTransfer === 'export' || activeTransfer === 'migration'
-            ? progress
-            : null
-        }
+        open={progressModal.open && activeTransfer === 'export'}
+        title="Exporting Library"
+        progress={activeTransfer === 'export' ? progress : null}
         result={transferResult}
         onClose={progressModal.close}
         onOpenChangeComplete={(open) => {

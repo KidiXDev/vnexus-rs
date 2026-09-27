@@ -17,7 +17,6 @@ mod installer;
 mod library;
 mod luna_components;
 mod magpie;
-mod migration;
 mod models;
 mod overlay;
 mod packages;
@@ -42,7 +41,6 @@ use config::ConfigStore;
 use db::Database;
 use discord::DiscordService;
 use library::Library;
-use migration::LegacyPaths;
 use session::SessionManager;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -103,9 +101,6 @@ pub fn run() {
             commands::vndb_screenshot_thumbnail,
             commands::vndb_get_characters,
             commands::refresh_game_from_vndb,
-            commands::detect_legacy_library,
-            commands::migrate_legacy_library,
-            commands::dismiss_legacy_prompt,
             commands::inspect_library_package,
             commands::import_library_package,
             commands::export_library_package,
@@ -178,9 +173,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
     let loaded = config_store.load()?;
-    let legacy = LegacyPaths::from_root(app.path().config_dir()?.join("VNexus"));
     let library = Library::new(database.clone(), assets.clone());
-    let transfers = Transfers::new(database.clone(), assets, config_store.clone(), legacy);
+    let transfers = Transfers::new(database.clone(), assets);
     let translator_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(60))

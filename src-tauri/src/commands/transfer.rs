@@ -1,60 +1,10 @@
-use super::{AppState, background, save_config};
+use super::AppState;
 use crate::{
     error::{AppError, AppResult},
-    models::{
-        ConflictPolicy, LegacyMigrationPreview, PackagePreview, TransferProgress, TransferReport,
-    },
+    models::{ConflictPolicy, PackagePreview, TransferProgress, TransferReport},
 };
 use std::path::PathBuf;
 use tauri::{State, ipc::Channel};
-
-#[tauri::command]
-pub async fn detect_legacy_library(
-    state: State<'_, AppState>,
-) -> AppResult<LegacyMigrationPreview> {
-    let dismissed_fingerprint = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .legacy_prompt_dismissed
-        .clone();
-    state.transfers.detect(dismissed_fingerprint).await
-}
-
-#[tauri::command]
-pub async fn migrate_legacy_library(
-    state: State<'_, AppState>,
-    source_dir: Option<String>,
-    progress: Channel<TransferProgress>,
-) -> AppResult<TransferReport> {
-    let report = state
-        .transfers
-        .migrate(source_dir, move |value| {
-            progress
-                .send(value)
-                .map_err(|_| AppError::new("io", "The migration was cancelled"))
-        })
-        .await?;
-    let store = state.config_store.clone();
-    let loaded = background(move || store.load()).await?;
-    *state.config.write().expect("config lock poisoned") = loaded.config;
-    *state
-        .config_warning
-        .write()
-        .expect("config warning lock poisoned") = loaded.warning;
-    Ok(report)
-}
-
-#[tauri::command]
-pub async fn dismiss_legacy_prompt(state: State<'_, AppState>, permanent: bool) -> AppResult<()> {
-    if permanent {
-        let fingerprint = state.transfers.fingerprint().await?;
-        let mut config = state.config.read().expect("config lock poisoned").clone();
-        config.legacy_prompt_dismissed = fingerprint;
-        save_config(&state, config).await?;
-    }
-    Ok(())
-}
 
 #[tauri::command]
 pub async fn inspect_library_package(

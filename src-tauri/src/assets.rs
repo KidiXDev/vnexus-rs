@@ -1,5 +1,4 @@
 use crate::error::{AppError, AppResult};
-use crate::models::GameDetail;
 use crate::validation::validate_game_id;
 use futures_util::StreamExt;
 use image::{DynamicImage, ImageFormat, Limits, imageops::FilterType};
@@ -29,13 +28,6 @@ pub struct ProcessedCover {
     pub original: String,
     pub cover_320: String,
     pub cover_640: String,
-}
-
-pub(crate) struct AssetPromotion {
-    staging: PathBuf,
-    target: PathBuf,
-    promoted: Vec<PathBuf>,
-    committed: bool,
 }
 
 pub(crate) struct PackageAssets {
@@ -87,62 +79,6 @@ impl Drop for PackageAssets {
                 if let Some(backup) = backup {
                     let _ = std::fs::rename(backup, destination);
                 }
-            }
-        }
-        let _ = std::fs::remove_dir_all(&self.staging);
-    }
-}
-
-impl AssetPromotion {
-    pub(crate) fn new(staging: PathBuf, target: PathBuf) -> Self {
-        Self {
-            staging,
-            target,
-            promoted: Vec::new(),
-            committed: false,
-        }
-    }
-
-    pub(crate) fn promote(&mut self, game_id: &str) -> AppResult<()> {
-        let source = self.staging.join(game_id);
-        if !source.exists() {
-            return Ok(());
-        }
-        let target = self.target.join(game_id);
-        if target.exists() {
-            std::fs::remove_dir_all(&target)?;
-        }
-        std::fs::rename(source, &target)?;
-        self.promoted.push(target);
-        Ok(())
-    }
-
-    pub(crate) fn rewrite_paths(&self, game: &mut GameDetail) -> AppResult<()> {
-        for value in [
-            &mut game.cover_original,
-            &mut game.cover_320,
-            &mut game.cover_640,
-        ] {
-            if let Some(path) = value.as_ref() {
-                let relative = Path::new(path).strip_prefix(&self.staging).map_err(|_| {
-                    AppError::new("migration_invalid", "A staged cover escaped its directory")
-                })?;
-                *value = Some(self.target.join(relative).to_string_lossy().into_owned());
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn commit(&mut self) {
-        self.committed = true;
-    }
-}
-
-impl Drop for AssetPromotion {
-    fn drop(&mut self) {
-        if !self.committed {
-            for path in &self.promoted {
-                let _ = std::fs::remove_dir_all(path);
             }
         }
         let _ = std::fs::remove_dir_all(&self.staging);
@@ -497,7 +433,7 @@ mod tests {
     fn creates_bounded_webp_derivatives() {
         let root = std::env::temp_dir()
             .join(format!("vnexus-assets-{}", Uuid::new_v4()))
-            .join(format!(".migration-{}", Uuid::new_v4()));
+            .join(format!(".staging-{}", Uuid::new_v4()));
         let store = AssetStore::new(&root, Client::new()).unwrap();
         let mut source = Vec::new();
         DynamicImage::ImageRgb8(ImageBuffer::from_pixel(900, 1350, Rgb([10, 20, 30])))
