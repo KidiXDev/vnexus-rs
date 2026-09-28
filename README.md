@@ -166,5 +166,3 @@ VNexus is free software, licensed under the [GNU General Public License v3.0](LI
 - [VNDB](https://vndb.org) provides visual novel metadata.
 - [Seiya Saiga](https://seiya-saiga.com) hosts the walkthroughs shown in the reader.
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license details of the components
-VNexus downloads.
