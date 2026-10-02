@@ -1,3 +1,5 @@
+
+
 <div align="center">
 
 <img src="src-tauri/icons/128x128.png" alt="VNexus logo" width="96" height="96" />
@@ -17,6 +19,8 @@
 VNexus keeps your visual novel collection in one place. It tracks how long you play, pulls
 metadata from [VNDB](https://vndb.org), and can translate games while you play them. Your
 library stays on your own machine: there is no account, no cloud sync and no telemetry.
+
+https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 
 ## Features
 
