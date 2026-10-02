@@ -158,11 +158,10 @@ VNexus is free software, licensed under the [GNU General Public License v3.0](LI
 ## Acknowledgements
 
 - [LunaTranslator](https://github.com/HIllya51/LunaTranslator) by HIllya51 provides the text
-  hook engine behind the in-game translator. VNexus downloads it from the official release and
-  loads it unmodified.
+  hook engine behind the in-game translator.
 - [Magpie](https://github.com/Blinue/Magpie) by Blinue provides window upscaling.
 - [Locale Emulator](https://github.com/xupefei/Locale-Emulator) by xupefei runs games in a
   Japanese locale.
 - [VNDB](https://vndb.org) provides visual novel metadata.
-- [Seiya Saiga](https://seiya-saiga.com) hosts the walkthroughs shown in the reader.
+- [Seiya Saiga](https://seiya-saiga.com) hosts the walkthroughs.
 
