@@ -14,6 +14,7 @@ import {
   queryClient,
   reconcileRunningGames
 } from '@/lib/query';
+import { notifyUpdate } from '@/lib/updates';
 import { useTranslatorSync } from '@/pages/translator/use-translator-settings';
 import { useUiStore } from '@/stores/ui-store';
 import LibraryPage from '@/pages/library/LibraryPage';
@@ -88,6 +89,16 @@ function RoutedApp() {
   useEffect(() => {
     if (bootstrap.data?.configWarning) toast.info(bootstrap.data.configWarning);
   }, [bootstrap.data?.configWarning]);
+  const checkUpdates = bootstrap.data?.config.checkUpdates;
+  useEffect(() => {
+    if (!checkUpdates) return;
+    void api
+      .checkForUpdate()
+      .then((version) => {
+        if (version) notifyUpdate(version);
+      })
+      .catch(() => {});
+  }, [checkUpdates]);
 
   useEffect(() => {
     let disposed = false;

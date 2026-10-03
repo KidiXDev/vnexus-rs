@@ -121,7 +121,8 @@ describe('frontend trust-boundary helpers', () => {
         translator: {} as AppConfig['translator'],
         startup: 'off',
         closeToTray: true,
-        onGameLaunch: 'none'
+        onGameLaunch: 'none',
+        checkUpdates: true
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

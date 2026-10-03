@@ -47,6 +47,7 @@ export interface AppConfig {
   startup: StartupMode;
   closeToTray: boolean;
   onGameLaunch: GameLaunchAction;
+  checkUpdates: boolean;
 }
 
 export interface GameInput {

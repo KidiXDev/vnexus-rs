@@ -31,6 +31,7 @@ mod transfers;
 mod translate;
 mod translator;
 mod translator_models;
+mod updates;
 mod validation;
 mod vndb;
 mod walkthrough;
@@ -143,6 +144,7 @@ pub fn run() {
             commands::test_provider,
             commands::import_vndb_nouns,
             shell::open_external_url,
+            updates::check_for_update,
         ])
         .register_asynchronous_uri_scheme_protocol(
             cover_protocol::SCHEME,

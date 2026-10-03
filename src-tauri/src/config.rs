@@ -265,11 +265,12 @@ mod tests {
     fn configs_saved_before_the_app_behavior_settings_keep_current_behavior() {
         let mut saved = serde_json::to_value(AppConfig::default()).unwrap();
         let fields = saved.as_object_mut().unwrap();
-        for key in ["startup", "closeToTray", "onGameLaunch"] {
+        for key in ["startup", "closeToTray", "onGameLaunch", "checkUpdates"] {
             fields.remove(key);
         }
         let config: AppConfig = serde_json::from_value(saved).unwrap();
         assert!(config.close_to_tray);
+        assert!(config.check_updates);
     }
 
     #[test]

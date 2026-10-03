@@ -282,7 +282,7 @@ export default function SettingsPage() {
         <div className="space-y-6 lg:col-span-2">
           <SettingsSection
             title="General"
-            description="Control how VNexus starts and closes"
+            description="Control how VNexus starts, closes, and updates"
           >
             <SettingRow
               id="startup-mode"
@@ -323,6 +323,17 @@ export default function SettingsPage() {
                     onGameLaunch: onGameLaunch as AppConfig['onGameLaunch']
                   })
                 }
+              />
+            </SettingRow>
+            <SettingRow
+              id="check-updates"
+              title="Check for Updates"
+              description="Look for a new release on GitHub when VNexus starts."
+            >
+              <Switch
+                id="check-updates"
+                checked={config.checkUpdates}
+                onCheckedChange={(checked) => save({ checkUpdates: checked })}
               />
             </SettingRow>
           </SettingsSection>

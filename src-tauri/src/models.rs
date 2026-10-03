@@ -165,6 +165,8 @@ pub struct AppConfig {
     pub close_to_tray: bool,
     #[serde(default)]
     pub on_game_launch: GameLaunchAction,
+    #[serde(default = "enabled")]
+    pub check_updates: bool,
 }
 
 impl Default for AppConfig {
@@ -186,6 +188,7 @@ impl Default for AppConfig {
             startup: StartupMode::Off,
             close_to_tray: true,
             on_game_launch: GameLaunchAction::None,
+            check_updates: true,
         }
     }
 }

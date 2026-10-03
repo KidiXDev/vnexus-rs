@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PendingLabel } from '@/components/PendingLabel';
 import { appIcon } from '@/lib/app-icon';
@@ -12,8 +13,8 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { api, errorMessage } from '@/lib/api';
 import { formatPlaytime } from '@/lib/format';
-
-const REPOSITORY_URL = 'https://github.com/KidiXDev/vnexus-rs';
+import { notifyUpdate, openExternal, REPOSITORY_URL } from '@/lib/updates';
+import { withMinimumDuration } from '@/lib/utils';
 
 function GitHubIcon() {
   return (
@@ -23,10 +24,25 @@ function GitHubIcon() {
   );
 }
 
-function openRepository() {
-  void api
-    .openExternalUrl(REPOSITORY_URL)
-    .catch((error) => toast.error(errorMessage(error)));
+function UpdateButton() {
+  const check = useMutation({
+    mutationFn: () => withMinimumDuration(api.checkForUpdate()),
+    onSuccess: (version) => {
+      if (version) notifyUpdate(version);
+      else toast.success('VNexus is up to date.');
+    },
+    onError: (error) => toast.error(errorMessage(error))
+  });
+  return (
+    <Button
+      variant="outline"
+      className="w-full"
+      onClick={() => check.mutate()}
+      disabled={check.isPending}
+    >
+      <PendingLabel pending={check.isPending}>Check for Updates</PendingLabel>
+    </Button>
+  );
 }
 
 interface SettingsInfoPanelProps {
@@ -60,7 +76,7 @@ function AboutCard({
             size="icon-sm"
             aria-label="Open GitHub repository"
             title="GitHub repository"
-            onClick={openRepository}
+            onClick={() => openExternal(REPOSITORY_URL)}
           >
             <GitHubIcon />
           </Button>
@@ -98,6 +114,7 @@ function AboutCard({
             <dd>{formatPlaytime(totalPlaytimeSeconds)}</dd>
           </div>
         </dl>
+        <UpdateButton />
       </CardContent>
     </Card>
   );
