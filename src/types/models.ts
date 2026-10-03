@@ -33,6 +33,9 @@ export interface WindowConfig {
   maximized: boolean;
 }
 
+export type StartupMode = 'off' | 'window' | 'tray';
+export type GameLaunchAction = 'none' | 'minimize' | 'hide';
+
 export interface AppConfig {
   schemaVersion: number;
   discordRpc: boolean;
@@ -41,6 +44,9 @@ export interface AppConfig {
   window: WindowConfig;
   showFpsCounter: boolean;
   translator: TranslatorConfig;
+  startup: StartupMode;
+  closeToTray: boolean;
+  onGameLaunch: GameLaunchAction;
 }
 
 export interface GameInput {

@@ -125,6 +125,28 @@ pub struct WindowConfig {
     pub maximized: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartupMode {
+    #[default]
+    Off,
+    Window,
+    Tray,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameLaunchAction {
+    #[default]
+    None,
+    Minimize,
+    Hide,
+}
+
+fn enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -137,6 +159,12 @@ pub struct AppConfig {
     pub show_fps_counter: bool,
     #[serde(default)]
     pub translator: TranslatorConfig,
+    #[serde(default)]
+    pub startup: StartupMode,
+    #[serde(default = "enabled")]
+    pub close_to_tray: bool,
+    #[serde(default)]
+    pub on_game_launch: GameLaunchAction,
 }
 
 impl Default for AppConfig {
@@ -155,6 +183,9 @@ impl Default for AppConfig {
             },
             show_fps_counter: false,
             translator: TranslatorConfig::default(),
+            startup: StartupMode::Off,
+            close_to_tray: true,
+            on_game_launch: GameLaunchAction::None,
         }
     }
 }

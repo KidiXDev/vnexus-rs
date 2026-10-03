@@ -262,6 +262,17 @@ mod tests {
     }
 
     #[test]
+    fn configs_saved_before_the_app_behavior_settings_keep_current_behavior() {
+        let mut saved = serde_json::to_value(AppConfig::default()).unwrap();
+        let fields = saved.as_object_mut().unwrap();
+        for key in ["startup", "closeToTray", "onGameLaunch"] {
+            fields.remove(key);
+        }
+        let config: AppConfig = serde_json::from_value(saved).unwrap();
+        assert!(config.close_to_tray);
+    }
+
+    #[test]
     fn translator_processors_are_completed_and_deduplicated() {
         let mut config = AppConfig::default();
         let first = config.translator.processors[0].clone();

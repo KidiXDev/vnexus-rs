@@ -6,8 +6,8 @@ use crate::{
     library::Library,
     models::{
         AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage, RunningGame,
-        Statistics, VndbCharacter, VndbOverview, VndbScreenshot, VndbSearchItem, Walkthrough,
-        WalkthroughPage,
+        StartupMode, Statistics, VndbCharacter, VndbOverview, VndbScreenshot, VndbSearchItem,
+        Walkthrough, WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -82,6 +82,7 @@ pub async fn update_config(
         .expect("config lock poisoned")
         .translator
         .clone();
+    sync_startup(&state, config.startup)?;
     save_config(&state, config).await.inspect(|_| {
         tauri::async_runtime::spawn(sync_discord(app));
     })
@@ -89,6 +90,7 @@ pub async fn update_config(
 
 #[tauri::command]
 pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResult<AppConfig> {
+    sync_startup(&state, StartupMode::default())?;
     save_config(&state, AppConfig::default())
         .await
         .inspect(|saved| {
@@ -97,6 +99,14 @@ pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResu
             emit_translator_config(&app, None, &saved.translator);
             tauri::async_runtime::spawn(sync_discord(app));
         })
+}
+
+fn sync_startup(state: &AppState, mode: StartupMode) -> AppResult<()> {
+    let current = state.config.read().expect("config lock poisoned").startup;
+    if current == mode {
+        return Ok(());
+    }
+    crate::startup::register(mode)
 }
 
 async fn save_config(state: &AppState, config: AppConfig) -> AppResult<AppConfig> {

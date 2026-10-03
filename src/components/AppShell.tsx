@@ -58,6 +58,10 @@ export function AppShell() {
     ...bootstrapQueryOptions,
     select: (bootstrap) => bootstrap.config.showFpsCounter
   });
+  const { data: closeToTray = true } = useQuery({
+    ...bootstrapQueryOptions,
+    select: (bootstrap) => bootstrap.config.closeToTray
+  });
   const overlay = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLElement>(null);
   const { content, shownPath, blocking, coverPage } =
@@ -71,7 +75,7 @@ export function AppShell() {
   return (
     <PageTransitionContext.Provider value={coverPage}>
       <div className="flex h-full flex-col bg-background text-foreground select-none">
-        <TitleBar />
+        <TitleBar closeLabel={closeToTray ? 'Close to tray' : 'Exit'} />
         <div className="relative isolate flex min-h-0 flex-1 overflow-hidden">
           <Sidebar />
           <main

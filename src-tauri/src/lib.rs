@@ -23,6 +23,7 @@ mod packages;
 mod secrets;
 mod session;
 mod shell;
+mod startup;
 mod texthook;
 mod textproc;
 mod tool_windows;
@@ -41,6 +42,7 @@ use config::ConfigStore;
 use db::Database;
 use discord::DiscordService;
 use library::Library;
+use models::{GameLaunchAction, StartupMode};
 use session::SessionManager;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -68,6 +70,9 @@ pub(crate) fn user_agent() -> String {
 #[derive(Default)]
 struct LifecycleState {
     exiting: AtomicBool,
+    start_hidden: AtomicBool,
+    maximize_on_show: AtomicBool,
+    concealed_for_game: AtomicBool,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -154,6 +159,13 @@ pub fn run() {
         )
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished && webview.window().label() == "main" {
+                let start_hidden = webview
+                    .app_handle()
+                    .try_state::<LifecycleState>()
+                    .is_some_and(|lifecycle| lifecycle.start_hidden.swap(false, Ordering::AcqRel));
+                if start_hidden {
+                    return;
+                }
                 let window = webview.window();
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -182,6 +194,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
     let loaded = config_store.load()?;
+    let startup_mode = loaded.config.startup;
+    if startup_mode != StartupMode::Off
+        && let Err(error) = startup::register(startup_mode)
+    {
+        log::warn!("startup entry could not be refreshed: {}", error.message);
+    }
+    let start_hidden = startup_mode == StartupMode::Tray
+        && std::env::args().any(|arg| arg == startup::AUTOSTART_ARG);
     let library = Library::new(database.clone(), assets.clone());
     let transfers = Transfers::new(database.clone(), assets);
     let translator_client = reqwest::Client::builder()
@@ -222,7 +242,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .hotkeys
         .clone();
     app.manage(state);
-    app.manage(LifecycleState::default());
+    app.manage(LifecycleState {
+        start_hidden: AtomicBool::new(start_hidden),
+        ..LifecycleState::default()
+    });
     app.manage(hotkeys::Hotkeys::default());
     hotkeys::apply(app.handle(), &translator_hotkeys);
 
@@ -240,9 +263,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     .state::<AppState>()
                     .translator
                     .on_session_started(running.game_id.clone(), running.title.clone());
+                conceal_for_game(&handle);
             }
             models::GameSessionEvent::Stopped { .. } => {
                 handle.state::<AppState>().translator.on_session_stopped();
+                reveal_after_games(&handle);
             }
             _ => {}
         }
@@ -299,6 +324,12 @@ fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
+        if app
+            .try_state::<LifecycleState>()
+            .is_some_and(|lifecycle| lifecycle.maximize_on_show.swap(false, Ordering::AcqRel))
+        {
+            let _ = window.maximize();
+        }
         let _ = window.set_focus();
     }
 }
@@ -311,6 +342,42 @@ fn hide_main(app: &AppHandle) {
     }
 }
 
+fn conceal_for_game(app: &AppHandle) {
+    let action = app
+        .state::<AppState>()
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .on_game_launch;
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let concealed = match action {
+        GameLaunchAction::None => false,
+        GameLaunchAction::Minimize => window.minimize().is_ok(),
+        GameLaunchAction::Hide => {
+            hide_main(app);
+            true
+        }
+    };
+    if concealed {
+        app.state::<LifecycleState>()
+            .concealed_for_game
+            .store(true, Ordering::Release);
+    }
+}
+
+fn reveal_after_games(app: &AppHandle) {
+    if app.state::<AppState>().sessions.list().is_empty()
+        && app
+            .state::<LifecycleState>()
+            .concealed_for_game
+            .swap(false, Ordering::AcqRel)
+    {
+        show_main(app);
+    }
+}
+
 fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     if window.label() != "main" {
         return;
@@ -318,9 +385,20 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
+            let app = window.app_handle();
+            let close_to_tray = app
+                .state::<AppState>()
+                .config
+                .read()
+                .expect("config lock poisoned")
+                .close_to_tray;
+            if !close_to_tray {
+                request_exit(app);
+                return;
+            }
             capture_native_window(window);
             let _ = window.hide();
-            persist_config(window.app_handle().clone());
+            persist_config(app.clone());
         }
         WindowEvent::Moved(_)
         | WindowEvent::Resized(_)
@@ -397,7 +475,12 @@ fn restore_window(app: &AppHandle) {
         let _ = window.set_position(LogicalPosition::new(x, y));
     }
     if saved.maximized {
-        let _ = window.maximize();
+        let lifecycle = app.state::<LifecycleState>();
+        if lifecycle.start_hidden.load(Ordering::Acquire) {
+            lifecycle.maximize_on_show.store(true, Ordering::Release);
+        } else {
+            let _ = window.maximize();
+        }
     }
 }
 
@@ -437,7 +520,9 @@ pub(crate) fn persist_config(app: AppHandle) {
 }
 
 fn request_exit(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window("main")
+        && window.is_visible().unwrap_or(false)
+    {
         capture_window(&window);
     }
     let lifecycle = app.state::<LifecycleState>();

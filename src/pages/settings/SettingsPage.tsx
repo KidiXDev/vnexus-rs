@@ -38,6 +38,16 @@ import {
 } from './components/TransferProgressDialog';
 
 const selectOptions = {
+  startup: [
+    ['off', 'Off'],
+    ['window', 'Open Window'],
+    ['tray', 'Minimized to Tray']
+  ],
+  gameLaunch: [
+    ['none', 'Do Nothing'],
+    ['minimize', 'Minimize'],
+    ['hide', 'Hide to Tray']
+  ],
   explicit: [
     ['safe', 'Safe'],
     ['suggestive', 'Suggestive'],
@@ -270,6 +280,53 @@ export default function SettingsPage() {
     <Page title="Settings" subtitle="Customize your VNexus experience">
       <div className="grid grid-cols-1 gap-8 pb-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <SettingsSection
+            title="General"
+            description="Control how VNexus starts and closes"
+          >
+            <SettingRow
+              id="startup-mode"
+              title="Start with Windows"
+              description="Open VNexus automatically when you sign in to Windows."
+            >
+              <ContentSelect
+                id="startup-mode"
+                value={config.startup}
+                options={selectOptions.startup}
+                onChange={(startup) =>
+                  save({ startup: startup as AppConfig['startup'] })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              id="close-to-tray"
+              title="Close to Tray"
+              description="Keep VNexus running in the tray when the window is closed."
+            >
+              <Switch
+                id="close-to-tray"
+                checked={config.closeToTray}
+                onCheckedChange={(checked) => save({ closeToTray: checked })}
+              />
+            </SettingRow>
+            <SettingRow
+              id="game-launch-action"
+              title="When a Game Launches"
+              description="VNexus comes back once the last running game exits."
+            >
+              <ContentSelect
+                id="game-launch-action"
+                value={config.onGameLaunch}
+                options={selectOptions.gameLaunch}
+                onChange={(onGameLaunch) =>
+                  save({
+                    onGameLaunch: onGameLaunch as AppConfig['onGameLaunch']
+                  })
+                }
+              />
+            </SettingRow>
+          </SettingsSection>
+
           <SettingsSection
             title="Apps Integration"
             description="Connect VNexus with other apps"
