@@ -48,6 +48,7 @@ export interface AppConfig {
   closeToTray: boolean;
   onGameLaunch: GameLaunchAction;
   checkUpdates: boolean;
+  idleDetection: boolean;
 }
 
 export interface GameInput {

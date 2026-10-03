@@ -262,6 +262,28 @@ pub fn stop_process_tree(process: &ProcessTree) -> Result<(), windows::core::Err
     platform::stop(process)
 }
 
+#[cfg(windows)]
+pub fn system_idle_time() -> std::time::Duration {
+    use windows::Win32::{
+        System::SystemInformation::GetTickCount,
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+    };
+    let mut info = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+        return std::time::Duration::ZERO;
+    }
+    let idle_ms = unsafe { GetTickCount() }.wrapping_sub(info.dwTime);
+    std::time::Duration::from_millis(u64::from(idle_ms))
+}
+
+#[cfg(not(windows))]
+pub fn system_idle_time() -> std::time::Duration {
+    std::time::Duration::ZERO
+}
+
 fn command_line(program: &Path, args: &[String]) -> String {
     let mut command = quote_windows_argument(&program.to_string_lossy());
     for argument in args {

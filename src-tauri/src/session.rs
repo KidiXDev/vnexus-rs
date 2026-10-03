@@ -15,17 +15,20 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 #[path = "session_process.rs"]
 mod process;
 #[cfg(test)]
 use process::quote_windows_argument;
+use process::system_idle_time;
 #[cfg(windows)]
 use process::{ProcessTree, start_process_tree, stop_process_tree, wait_for_process_tree};
 
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
+const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(5);
+const IDLE_THRESHOLD: Duration = Duration::from_secs(5 * 60);
 const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
     [Duration::from_millis(100), Duration::from_millis(300)];
 const LOCALE_EMULATOR: PinnedArchive = PinnedArchive {
@@ -215,6 +218,7 @@ impl SessionManager {
             started: Instant::now(),
             order: self.next_order.fetch_add(1, Ordering::Relaxed),
             committed_seconds: AtomicU64::new(0),
+            idle: IdleClock::default(),
             finalized: AtomicBool::new(false),
             stop_requested: AtomicBool::new(false),
             persist_lock: tokio::sync::Mutex::new(()),
@@ -237,14 +241,29 @@ impl SessionManager {
         let checkpoint_manager = self.clone();
         let checkpoint_session = session.clone();
         tokio::spawn(async move {
+            let mut last_checkpoint = Instant::now();
+            let mut idle_counted_until = checkpoint_session.started;
             loop {
                 tokio::select! {
-                    _ = tokio::time::sleep(CHECKPOINT_INTERVAL) => {}
+                    _ = tokio::time::sleep(IDLE_POLL_INTERVAL) => {}
                     _ = checkpoint_session.cancel.notified() => return,
                 }
                 if checkpoint_session.finalized.load(Ordering::Acquire) {
                     return;
                 }
+                if checkpoint_manager.idle_detection_enabled() {
+                    checkpoint_session.idle.sample(
+                        system_idle_time(),
+                        Instant::now(),
+                        &mut idle_counted_until,
+                    );
+                } else {
+                    checkpoint_session.idle.clear_pending();
+                }
+                if last_checkpoint.elapsed() < CHECKPOINT_INTERVAL {
+                    continue;
+                }
+                last_checkpoint = Instant::now();
                 if let Err(error) = checkpoint_manager.persist(&checkpoint_session, true).await {
                     checkpoint_manager.emit(GameSessionEvent::Error {
                         game_id: Some(checkpoint_session.running.game_id.clone()),
@@ -286,7 +305,7 @@ impl SessionManager {
             return;
         }
         session.cancel.notify_waiters();
-        let session_seconds = session.started.elapsed().as_secs();
+        let session_seconds = session.played_seconds(true);
         let last_played_at = unix_now();
         let result = retry_final_persist(|| self.persist(&session, false)).await;
         self.remove_running(game_id, &session);
@@ -318,7 +337,7 @@ impl SessionManager {
 
     async fn persist(&self, session: &Session, emit_checkpoint: bool) -> AppResult<u64> {
         let _guard = session.persist_lock.lock().await;
-        let elapsed = session.started.elapsed().as_secs();
+        let elapsed = session.played_seconds(!emit_checkpoint);
         let committed = session.committed_seconds.load(Ordering::Acquire);
         if elapsed <= committed && emit_checkpoint {
             return Ok(session.running.total_playtime_seconds + committed);
@@ -334,7 +353,9 @@ impl SessionManager {
         })
         .await
         .map_err(join_error)??;
-        session.committed_seconds.store(elapsed, Ordering::Release);
+        session
+            .committed_seconds
+            .fetch_max(elapsed, Ordering::AcqRel);
         if emit_checkpoint {
             self.emit(GameSessionEvent::Checkpoint {
                 game_id,
@@ -392,6 +413,18 @@ impl SessionManager {
         }
     }
 
+    fn idle_detection_enabled(&self) -> bool {
+        self.app
+            .try_state::<crate::commands::AppState>()
+            .is_some_and(|state| {
+                state
+                    .config
+                    .read()
+                    .expect("config lock poisoned")
+                    .idle_detection
+            })
+    }
+
     fn emit(&self, event: GameSessionEvent) {
         if let Err(error) = self.app.emit("game-session", event) {
             log::debug!("failed to emit game session event: {error}");
@@ -431,6 +464,7 @@ struct Session {
     started: Instant,
     order: u64,
     committed_seconds: AtomicU64,
+    idle: IdleClock,
     finalized: AtomicBool,
     stop_requested: AtomicBool,
     persist_lock: tokio::sync::Mutex<()>,
@@ -439,13 +473,58 @@ struct Session {
 }
 
 impl Session {
+    fn played_seconds(&self, settled: bool) -> u64 {
+        self.idle.played(self.started.elapsed(), settled)
+    }
+
     fn running_now(&self) -> RunningGame {
         RunningGame {
-            total_playtime_seconds: self.running.total_playtime_seconds
-                + self.started.elapsed().as_secs(),
+            total_playtime_seconds: self.running.total_playtime_seconds + self.played_seconds(true),
             ..self.running.clone()
         }
     }
+}
+
+#[derive(Default)]
+struct IdleClock {
+    excluded_ms: AtomicU64,
+    pending_ms: AtomicU64,
+}
+
+impl IdleClock {
+    fn sample(&self, idle_for: Duration, now: Instant, counted_until: &mut Instant) {
+        if idle_for < IDLE_THRESHOLD {
+            self.pending_ms.store(millis(idle_for), Ordering::Release);
+            return;
+        }
+        self.pending_ms.store(0, Ordering::Release);
+        let idle_start = now
+            .checked_sub(idle_for)
+            .map_or(*counted_until, |start| start.max(*counted_until));
+        self.excluded_ms.fetch_add(
+            millis(now.saturating_duration_since(idle_start)),
+            Ordering::AcqRel,
+        );
+        *counted_until = now;
+    }
+
+    fn clear_pending(&self) {
+        self.pending_ms.store(0, Ordering::Release);
+    }
+
+    fn played(&self, elapsed: Duration, settled: bool) -> u64 {
+        let mut excluded = self.excluded_ms.load(Ordering::Acquire);
+        if !settled {
+            excluded += self.pending_ms.load(Ordering::Acquire);
+        }
+        elapsed
+            .saturating_sub(Duration::from_millis(excluded))
+            .as_secs()
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn join_error(error: tokio::task::JoinError) -> AppError {

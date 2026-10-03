@@ -122,7 +122,8 @@ describe('frontend trust-boundary helpers', () => {
         startup: 'off',
         closeToTray: true,
         onGameLaunch: 'none',
-        checkUpdates: true
+        checkUpdates: true,
+        idleDetection: false
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

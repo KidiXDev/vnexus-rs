@@ -36,3 +36,28 @@ async fn final_persistence_retries_twice_before_succeeding() {
     assert_eq!(result.unwrap(), 42);
     assert_eq!(attempts.load(Ordering::Relaxed), 3);
 }
+
+#[test]
+fn idle_stretches_are_excluded_from_playtime() {
+    let clock = IdleClock::default();
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let mut counted_until = start;
+
+    clock.sample(Duration::from_secs(30), at(600), &mut counted_until);
+    assert_eq!(clock.played(Duration::from_secs(600), false), 570);
+    assert_eq!(clock.played(Duration::from_secs(600), true), 600);
+
+    clock.sample(IDLE_THRESHOLD, at(900), &mut counted_until);
+    assert_eq!(clock.played(Duration::from_secs(900), true), 600);
+
+    clock.sample(
+        IDLE_THRESHOLD + Duration::from_secs(5),
+        at(905),
+        &mut counted_until,
+    );
+    assert_eq!(clock.played(Duration::from_secs(905), true), 600);
+
+    clock.sample(Duration::from_secs(1), at(965), &mut counted_until);
+    assert_eq!(clock.played(Duration::from_secs(965), true), 660);
+}

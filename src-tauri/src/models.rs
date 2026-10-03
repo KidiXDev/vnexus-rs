@@ -167,6 +167,8 @@ pub struct AppConfig {
     pub on_game_launch: GameLaunchAction,
     #[serde(default = "enabled")]
     pub check_updates: bool,
+    #[serde(default)]
+    pub idle_detection: bool,
 }
 
 impl Default for AppConfig {
@@ -189,6 +191,7 @@ impl Default for AppConfig {
             close_to_tray: true,
             on_game_launch: GameLaunchAction::None,
             check_updates: true,
+            idle_detection: false,
         }
     }
 }

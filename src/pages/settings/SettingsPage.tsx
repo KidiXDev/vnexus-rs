@@ -223,6 +223,21 @@ export default function SettingsPage() {
     updateConfig.mutate(next);
   };
 
+  async function setIdleDetection(enabled: boolean) {
+    if (
+      enabled &&
+      !(await confirm({
+        title: 'Enable Idle Detection?',
+        description:
+          'This feature is not recommended. VNexus stops counting playtime after 5 minutes without keyboard or mouse input anywhere in Windows. It may not work for you if you regularly use auto-play in visual novels or play with a controller, because that time will not be counted.',
+        confirmLabel: 'Enable Anyway',
+        destructive: false
+      }))
+    )
+      return;
+    save({ idleDetection: enabled });
+  }
+
   async function chooseImport() {
     try {
       const path = await dialogs.package();
@@ -334,6 +349,23 @@ export default function SettingsPage() {
                 id="check-updates"
                 checked={config.checkUpdates}
                 onCheckedChange={(checked) => save({ checkUpdates: checked })}
+              />
+            </SettingRow>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Playtime"
+            description="Adjust how VNexus tracks time spent in games"
+          >
+            <SettingRow
+              id="idle-detection"
+              title="Idle Detection"
+              description="Pause playtime after 5 minutes without keyboard or mouse input. Not recommended if you use auto-play."
+            >
+              <Switch
+                id="idle-detection"
+                checked={config.idleDetection}
+                onCheckedChange={(checked) => void setIdleDetection(checked)}
               />
             </SettingRow>
           </SettingsSection>
