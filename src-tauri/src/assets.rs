@@ -211,15 +211,16 @@ impl AssetStore {
                 "Screenshots must come from VNDB over HTTPS",
             ));
         }
-        let directory = self.root.join(SCREENSHOT_DIRECTORY);
-        let path = directory.join(format!("{}.webp", hex::encode(Sha256::digest(url))));
+        let path = self.screenshot_path(url);
         if path.is_file() {
             return Ok(path_string(&path));
         }
         let bytes = self.download(url).await?;
         tokio::task::spawn_blocking(move || {
             let (_, image) = decode_bounded(&bytes)?;
-            std::fs::create_dir_all(&directory)?;
+            if let Some(directory) = path.parent() {
+                std::fs::create_dir_all(directory)?;
+            }
             write_asset(
                 &path,
                 &encode_webp(&resize(&image, SCREENSHOT_THUMBNAIL_WIDTH))?,
@@ -230,11 +231,50 @@ impl AssetStore {
         .map_err(|_| AppError::new("io", "The screenshot-processing task stopped unexpectedly"))?
     }
 
+    fn screenshot_path(&self, url: &str) -> PathBuf {
+        self.root
+            .join(SCREENSHOT_DIRECTORY)
+            .join(format!("{}.webp", hex::encode(Sha256::digest(url))))
+    }
+
+    pub fn remove_screenshot_thumbnails(&self, urls: &[String]) -> AppResult<()> {
+        for url in urls {
+            match std::fs::remove_file(self.screenshot_path(url)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error.into());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     pub fn remove_game(&self, game_id: &str) -> AppResult<()> {
         validate_game_id(game_id)?;
         let directory = self.root.join(game_id);
         if directory.exists() {
             std::fs::remove_dir_all(directory)?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_orphaned_games(&self, is_known: impl Fn(&str) -> bool) -> AppResult<()> {
+        for entry in std::fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type()?.is_dir() && validate_game_id(&name).is_ok() && !is_known(&name) {
+                std::fs::remove_dir_all(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn clear(&self) -> AppResult<()> {
+        for entry in std::fs::read_dir(&self.root)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                std::fs::remove_dir_all(path)?;
+            }
         }
         Ok(())
     }
@@ -460,6 +500,36 @@ mod tests {
             image::image_dimensions(&regenerated.cover_640).unwrap(),
             (640, 960)
         );
+    }
+
+    #[test]
+    fn removes_only_orphaned_game_folders_and_listed_thumbnails() {
+        let root = std::env::temp_dir().join(format!("vnexus-assets-{}", Uuid::new_v4()));
+        let store = AssetStore::new(&root, Client::new()).unwrap();
+        let known = Uuid::new_v4().to_string();
+        let orphan = Uuid::new_v4().to_string();
+        let staging = format!(".package-{}", Uuid::new_v4());
+        for directory in [known.as_str(), orphan.as_str(), staging.as_str()] {
+            std::fs::create_dir_all(root.join(directory)).unwrap();
+        }
+        let kept_url = "https://t.vndb.org/sf/01/1.jpg".to_string();
+        let removed_url = "https://t.vndb.org/sf/02/2.jpg".to_string();
+        for url in [&kept_url, &removed_url] {
+            let path = store.screenshot_path(url);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"thumbnail").unwrap();
+        }
+
+        store.remove_orphaned_games(|id| id == known).unwrap();
+        store
+            .remove_screenshot_thumbnails(&[removed_url.clone(), removed_url.clone()])
+            .unwrap();
+
+        assert!(root.join(&known).is_dir());
+        assert!(!root.join(&orphan).exists());
+        assert!(root.join(&staging).is_dir());
+        assert!(store.screenshot_path(&kept_url).is_file());
+        assert!(!store.screenshot_path(&removed_url).exists());
     }
 
     #[test]

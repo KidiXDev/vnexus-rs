@@ -320,22 +320,35 @@ impl Library {
 
     pub fn delete(&self, id: &str) -> AppResult<()> {
         validate_game_id(id)?;
+        let screenshots = self
+            .db
+            .exclusive_screenshot_urls(id)
+            .unwrap_or_else(|error| {
+                log::warn!("screenshot cleanup lookup failed for {id}: {error}");
+                Vec::new()
+            });
         self.db.delete_game(id)?;
         if let Err(error) = self.assets.remove_game(id) {
             log::warn!("orphaned cover cleanup failed for {id}: {error}");
+        }
+        if let Err(error) = self.assets.remove_screenshot_thumbnails(&screenshots) {
+            log::warn!("screenshot thumbnail cleanup failed for {id}: {error}");
         }
         Ok(())
     }
 
     pub fn clear(&self) -> AppResult<()> {
         self.db.clear()?;
-        for entry in std::fs::read_dir(self.assets.root())? {
-            let path = entry?.path();
-            if path.is_dir() {
-                std::fs::remove_dir_all(path)?;
-            }
+        if let Err(error) = self.assets.clear() {
+            log::warn!("cover cleanup after clearing the library failed: {error}");
         }
         Ok(())
+    }
+
+    pub fn remove_orphaned_assets(&self) -> AppResult<()> {
+        let games = self.db.game_inventory()?;
+        self.assets
+            .remove_orphaned_games(|id| games.contains_key(id))
     }
 
     pub async fn refresh_install_size(&self, id: String) -> AppResult<Option<u64>> {

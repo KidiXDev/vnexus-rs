@@ -11,6 +11,7 @@ import {
 } from '@/lib/format';
 import {
   applyFavorite,
+  applyGameDeleted,
   applyGameSessionEvent,
   queryClient,
   queryKeys,
@@ -101,6 +102,31 @@ describe('frontend trust-boundary helpers', () => {
     expect(useUiStore.getState().scrollReset).toBe(scrollReset);
     expect(queryClient.getQueryState(allKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(favoritesKey)?.isInvalidated).toBe(true);
+  });
+
+  it('removes deleted games in place without resetting the library scroll', () => {
+    const allKey = [...queryKeys.library, '', 'all', 'title', 'asc'];
+    queryClient.clear();
+    queryClient.setQueryData<InfiniteData<GamePage>>(allKey, {
+      pages: [
+        { items: [listItem('first')], nextCursor: 'next', filteredCount: 3 },
+        {
+          items: [listItem('target'), listItem('last')],
+          nextCursor: null,
+          filteredCount: null
+        }
+      ],
+      pageParams: [undefined, 'next']
+    });
+    const { scrollReset } = useUiStore.getState();
+
+    applyGameDeleted('target');
+
+    const library = queryClient.getQueryData<InfiniteData<GamePage>>(allKey);
+    expect(library?.pages).toHaveLength(2);
+    expect(library?.pages[0].filteredCount).toBe(2);
+    expect(library?.pages[1].items.map((game) => game.id)).toEqual(['last']);
+    expect(useUiStore.getState().scrollReset).toBe(scrollReset);
   });
 
   it('patches checkpoint caches without rebuilding unaffected games', async () => {

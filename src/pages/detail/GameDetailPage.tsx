@@ -44,6 +44,7 @@ import { gameInputFromDetail } from '@/lib/games';
 import { withMinimumDuration } from '@/lib/utils';
 import {
   applyFavorite,
+  applyGameDeleted,
   queryClient,
   queryKeys,
   reconcileRunningGames,
@@ -152,8 +153,8 @@ export default function GameDetailPage() {
   });
   const remove = useMutation({
     mutationFn: () => withMinimumDuration(api.deleteGame(id)),
-    onSuccess: async () => {
-      await refreshGameQueries();
+    onSuccess: () => {
+      applyGameDeleted(id);
       toast.success(`${game.data?.title ?? 'Game'} was removed.`);
       navigate('/', { replace: true });
     },

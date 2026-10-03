@@ -205,6 +205,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let start_hidden = startup_mode == StartupMode::Tray
         && std::env::args().any(|arg| arg == startup::AUTOSTART_ARG);
     let library = Library::new(database.clone(), assets.clone());
+    if let Err(error) = library.remove_orphaned_assets() {
+        log::warn!("orphaned cover cleanup failed: {error}");
+    }
     let transfers = Transfers::new(database.clone(), assets);
     let translator_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))

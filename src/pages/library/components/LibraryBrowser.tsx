@@ -16,7 +16,7 @@ import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { applyFavorite, queryKeys, refreshGameQueries } from '@/lib/query';
+import { applyFavorite, applyGameDeleted, queryKeys } from '@/lib/query';
 import { prepareGamePage } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
@@ -360,7 +360,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
       withMinimumDuration(api.deleteGame(game.id)),
     onSuccess: (_, game) => {
       toast.success(`${game.title} was removed.`);
-      void refreshGameQueries();
+      applyGameDeleted(game.id);
     },
     onError: (error) => toast.error(errorMessage(error))
   });

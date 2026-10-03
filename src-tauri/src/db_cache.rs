@@ -1,6 +1,7 @@
 use crate::{
     db::Database,
     error::{AppError, AppResult},
+    models::VndbScreenshot,
     validation::validate_cache_section,
 };
 use rusqlite::{OptionalExtension, params};
@@ -31,6 +32,29 @@ impl Database {
                 .map_err(|_| AppError::new("database", "Cached VNDB data is invalid"))
         })
         .transpose()
+    }
+
+    pub fn exclusive_screenshot_urls(&self, game_id: &str) -> AppResult<Vec<String>> {
+        let value = self
+            .connect()?
+            .query_row(
+                "SELECT c.value FROM vndb_cache c
+                 JOIN games g ON g.id=c.game_id
+                 WHERE c.game_id=?1 AND c.section='screenshots' AND NOT EXISTS
+                   (SELECT 1 FROM games other WHERE other.vndb_id=g.vndb_id AND other.id<>g.id)",
+                [game_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        let Some(value) = value else {
+            return Ok(Vec::new());
+        };
+        let screenshots: Vec<VndbScreenshot> = serde_json::from_str(&value)
+            .map_err(|_| AppError::new("database", "Cached VNDB data is invalid"))?;
+        Ok(screenshots
+            .into_iter()
+            .map(|screenshot| screenshot.image.url)
+            .collect())
     }
 
     pub fn set_vndb_cache_for_linked<T: Serialize>(
@@ -104,6 +128,32 @@ mod tests {
             discord_hide_cover: false,
             walkthrough_url: None,
         }
+    }
+
+    #[test]
+    fn screenshot_urls_are_exclusive_only_without_other_linked_installs() {
+        let path = std::env::temp_dir().join(format!("vnexus-cache-{}.sqlite3", Uuid::new_v4()));
+        let database = Database::open(path).unwrap();
+        let first = database.create_game(&input("v1")).unwrap();
+        let second = database.create_game(&input("v1")).unwrap();
+        let url = "https://t.vndb.org/sf/01/1.jpg";
+        let screenshots =
+            serde_json::json!([{ "image": { "url": url, "sexual": 0.0, "violence": 0.0 } }]);
+        database
+            .set_vndb_cache_for_linked("v1", "screenshots", &screenshots, 1)
+            .unwrap();
+
+        assert!(
+            database
+                .exclusive_screenshot_urls(&first.id)
+                .unwrap()
+                .is_empty()
+        );
+        database.delete_game(&first.id).unwrap();
+        assert_eq!(
+            database.exclusive_screenshot_urls(&second.id).unwrap(),
+            [url]
+        );
     }
 
     #[test]

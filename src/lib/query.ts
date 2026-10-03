@@ -81,6 +81,32 @@ export async function refreshGameQueries(gameId?: string) {
   if (gameId)
     await queryClient.invalidateQueries({ queryKey: queryKeys.game(gameId) });
   await queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
+}
+
+export function applyGameDeleted(gameId: string) {
+  queryClient.setQueriesData<InfiniteData<GamePage>>(
+    { queryKey: queryKeys.library },
+    (data) =>
+      data?.pages.some((page) => page.items.some((game) => game.id === gameId))
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((game) => game.id !== gameId),
+              filteredCount:
+                page.filteredCount === null ? null : page.filteredCount - 1
+            }))
+          }
+        : data
+  );
+  queryClient.removeQueries({ queryKey: ['screenshot-thumbnail'] });
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.library,
+    refetchType: 'none'
+  });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
 }
 
 type CachedGameValues = Partial<
