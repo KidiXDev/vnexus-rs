@@ -5158,7 +5158,9 @@ dependencies = [
  "unicode-normalization",
  "uuid 1.24.0",
  "webp",
+ "webview2-com",
  "windows 0.62.2",
+ "windows-core 0.61.2",
  "zip",
 ]
 

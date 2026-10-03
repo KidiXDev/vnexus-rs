@@ -137,6 +137,7 @@ export const api = {
     return call<void>('export_library_package', { path, progress });
   },
   openExternalUrl: (url: string) => call<void>('open_external_url', { url }),
+  openLogsFolder: () => call<void>('open_logs_folder'),
   checkForUpdate: () => call<string | null>('check_for_update'),
 
   translatorStatus: () => call<TranslatorStatus>('translator_status'),

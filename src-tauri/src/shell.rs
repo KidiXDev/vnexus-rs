@@ -1,4 +1,18 @@
 use crate::error::{AppError, AppResult};
+use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub fn open_logs_folder(app: AppHandle) -> AppResult<()> {
+    let directory = app
+        .path()
+        .app_log_dir()
+        .map_err(|_| AppError::new("io", "The log folder could not be found"))?;
+    std::fs::create_dir_all(&directory)?;
+    tauri_plugin_opener::open_path(&directory, None::<&str>).map_err(|error| {
+        log::error!("failed to open the log folder: {error}");
+        AppError::new("io", "Windows could not open the log folder")
+    })
+}
 
 #[tauri::command]
 pub fn open_external_url(url: String) -> AppResult<()> {

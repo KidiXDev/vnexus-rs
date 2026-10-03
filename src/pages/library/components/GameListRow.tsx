@@ -37,7 +37,7 @@ export const GameListRow = memo(function GameListRow({
             cover640={game.cover640}
             eager={eager}
             displayWidth={64}
-            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-110"
+            className="h-full w-full object-cover"
           />
           {game.running && (
             <i className="absolute top-1 right-1 size-3 animate-pulse rounded-full bg-green-500" />
@@ -80,7 +80,7 @@ export const GameListRow = memo(function GameListRow({
             )}
           </div>
         </div>
-        <div className="shrink-0 text-right text-sm text-muted-foreground">
+        <div className="shrink-0 text-right text-sm text-muted-foreground tabular-nums">
           <div>{formatPlaytime(game.playtimeSeconds)}</div>
           <div className="mt-1 text-xs">
             {game.lastPlayedAt ? formatDate(game.lastPlayedAt) : 'Never Played'}

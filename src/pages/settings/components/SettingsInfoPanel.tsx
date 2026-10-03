@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { FolderOpen, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { PendingLabel } from '@/components/PendingLabel';
 import { appIcon } from '@/lib/app-icon';
@@ -40,7 +41,10 @@ function UpdateButton() {
       onClick={() => check.mutate()}
       disabled={check.isPending}
     >
-      <PendingLabel pending={check.isPending}>Check for Updates</PendingLabel>
+      <PendingLabel pending={check.isPending}>
+        <RefreshCw />
+        Check for Updates
+      </PendingLabel>
     </Button>
   );
 }
@@ -111,10 +115,24 @@ function AboutCard({
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-muted-foreground">Total playtime:</dt>
-            <dd>{formatPlaytime(totalPlaytimeSeconds)}</dd>
+            <dd className="tabular-nums">
+              {formatPlaytime(totalPlaytimeSeconds)}
+            </dd>
           </div>
         </dl>
         <UpdateButton />
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={() =>
+            void api
+              .openLogsFolder()
+              .catch((error) => toast.error(errorMessage(error)))
+          }
+        >
+          <FolderOpen />
+          Open Logs Folder
+        </Button>
       </CardContent>
     </Card>
   );

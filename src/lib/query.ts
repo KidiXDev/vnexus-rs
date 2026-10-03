@@ -1,5 +1,7 @@
 import { toast } from 'sonner';
 import {
+  MutationCache,
+  QueryCache,
   QueryClient,
   queryOptions,
   type InfiniteData
@@ -7,6 +9,7 @@ import {
 import { api } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
 import { preloadImage } from '@/lib/image-cache';
+import { logToFile } from '@/lib/log';
 import { useUiStore } from '@/stores/ui-store';
 import type {
   BootstrapData,
@@ -18,6 +21,13 @@ import type {
 } from '@/types/models';
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) =>
+      logToFile('warn', `Query ${JSON.stringify(query.queryKey)} failed`, error)
+  }),
+  mutationCache: new MutationCache({
+    onError: (error) => logToFile('warn', 'Action failed', error)
+  }),
   defaultOptions: {
     queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
     mutations: { retry: false }

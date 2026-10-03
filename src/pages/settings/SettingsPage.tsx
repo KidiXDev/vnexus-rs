@@ -342,7 +342,7 @@ export default function SettingsPage() {
             </SettingRow>
             <SettingRow
               id="check-updates"
-              title="Check for Updates"
+              title="Automatic Update Check"
               description="Look for a new release on GitHub when VNexus starts."
             >
               <Switch

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { ErrorState } from '@/components/Page';
+import { describeError, logToFile } from '@/lib/log';
 
 interface ErrorBoundaryProps {
   resetKey?: unknown;
@@ -32,6 +33,11 @@ export class ErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(error, info.componentStack);
+    logToFile(
+      'error',
+      'Render error',
+      `${describeError(error)}${info.componentStack ?? ''}`
+    );
   }
 
   render() {

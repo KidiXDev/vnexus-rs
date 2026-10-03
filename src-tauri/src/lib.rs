@@ -36,6 +36,7 @@ mod validation;
 mod vndb;
 mod walkthrough;
 mod walkthrough_page;
+mod webview_memory;
 
 use assets::AssetStore;
 use commands::AppState;
@@ -64,8 +65,19 @@ pub(crate) const APP_VERSION: &str = match option_env!("VNEXUS_VERSION") {
     None => "dev",
 };
 
+const LOG_FILE_BYTES: u128 = 2 * 1024 * 1024;
+const LOG_FILES_KEPT: usize = 3;
+
 pub(crate) fn user_agent() -> String {
     format!("VNexus/{APP_VERSION}")
+}
+
+fn log_panics() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default_hook(info);
+    }));
 }
 
 #[derive(Default)]
@@ -78,6 +90,7 @@ struct LifecycleState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    log_panics();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_main(app)
@@ -85,6 +98,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
+                .max_file_size(LOG_FILE_BYTES)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(LOG_FILES_KEPT))
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
@@ -145,6 +160,7 @@ pub fn run() {
             commands::test_provider,
             commands::import_vndb_nouns,
             shell::open_external_url,
+            shell::open_logs_folder,
             updates::check_for_update,
         ])
         .register_asynchronous_uri_scheme_protocol(
@@ -167,6 +183,7 @@ pub fn run() {
                     .try_state::<LifecycleState>()
                     .is_some_and(|lifecycle| lifecycle.start_hidden.swap(false, Ordering::AcqRel));
                 if start_hidden {
+                    webview_memory::set_background(webview.app_handle(), true);
                     return;
                 }
                 let window = webview.window();
@@ -328,6 +345,7 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
 
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        webview_memory::set_background(app, false);
         let _ = window.unminimize();
         let _ = window.show();
         if app
@@ -344,6 +362,7 @@ fn hide_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         capture_window(&window);
         let _ = window.hide();
+        webview_memory::set_background(app, true);
         persist_config(app.clone());
     }
 }
@@ -404,6 +423,7 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
             }
             capture_native_window(window);
             let _ = window.hide();
+            webview_memory::set_background(app, true);
             persist_config(app.clone());
         }
         WindowEvent::Moved(_)

@@ -54,7 +54,7 @@ function ScreenshotThumbnail({
       width={image.width ?? 640}
       height={image.height ?? 360}
       className="h-full w-full"
-      imageClassName={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 ${blur}`}
+      imageClassName={`h-full w-full object-cover ${blur}`}
     />
   );
 }

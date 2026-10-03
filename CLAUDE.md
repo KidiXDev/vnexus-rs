@@ -61,7 +61,10 @@ Long-running transfers (package import/export) stream progress over a Tauri `Cha
 - `packages.rs` handles `.vnxpkg` (version 2) zip export/import with conflict policies and strict size limits; `transfers.rs` fronts it.
 - `discord.rs` runs Rich Presence on its own thread; `commands::sync_discord` is re-run after config changes, game edits, and session start/stop.
 
-Data locations: `app_local_data_dir/{library.sqlite3, covers/, locale-emulator/}`, `app_config_dir/config.vnxcfg`.
+- Logging: `tauri-plugin-log` writes to `app_log_dir` (2 MB files, 3 kept; Settings → Open Logs Folder). Panics are logged by a hook in `lib.rs`. The frontend forwards uncaught errors, unhandled rejections, render errors, and failed queries/mutations through `logToFile` (`src/lib/log.ts`, the plugin's `plugin:log|log` command, granted by `log:default` in both capability files).
+- `webview_memory.rs` lowers the WebView2 memory target while the main window is hidden (tray, hide-on-launch, start minimized) and restores it on show. `webview2-com`/`windows-core` are pinned to the versions Tauri itself uses; bump them together with Tauri.
+
+Data locations: `app_local_data_dir/{library.sqlite3, covers/, locale-emulator/}`, `app_config_dir/config.vnxcfg`, `app_log_dir/`.
 
 ### Frontend (`src/`)
 

@@ -47,7 +47,7 @@ function ResultCard({
             src={remoteImage(item.image)}
             alt={item.title}
             className="h-full w-full"
-            imageClassName="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+            imageClassName="h-full w-full object-cover"
             loading="lazy"
           />
         ) : (

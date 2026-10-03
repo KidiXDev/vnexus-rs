@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -52,13 +52,21 @@ export function ErrorState({
 }) {
   return (
     <div
-      className="flex h-full min-h-48 flex-col items-center justify-center gap-3 text-center"
+      className="flex h-full min-h-48 flex-col items-center justify-center gap-4 p-6 text-center"
       role="alert"
     >
-      <strong>Couldn’t load this view</strong>
-      <span className="max-w-md text-sm text-muted-foreground">{message}</span>
+      <span className="flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+        <TriangleAlert className="size-6" aria-hidden="true" />
+      </span>
+      <div className="space-y-1.5">
+        <strong className="block text-base font-semibold">
+          Couldn’t load this view
+        </strong>
+        <p className="max-w-md text-sm text-muted-foreground">{message}</p>
+      </div>
       {retry && (
         <Button variant="outline" onClick={retry}>
+          <RotateCcw />
           Try again
         </Button>
       )}

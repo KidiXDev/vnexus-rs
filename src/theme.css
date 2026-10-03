@@ -122,6 +122,14 @@
   ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
     cursor: pointer;
   }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--primary);
+  }
   *::-webkit-scrollbar {
     width: 8px;
     height: 8px;

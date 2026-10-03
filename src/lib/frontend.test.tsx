@@ -17,6 +17,7 @@ import {
   queryKeys,
   reconcileRunningGames
 } from '@/lib/query';
+import { describeError } from '@/lib/log';
 import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 import type {
@@ -65,6 +66,17 @@ describe('frontend trust-boundary helpers', () => {
     expect(formatDate(new Date(2026, 8, 26, 12).getTime(), now)).toBe(
       '26 Sep, 2026'
     );
+  });
+
+  it('describes logged errors with their backend code when present', () => {
+    const backend = Object.assign(new Error('Game was not found'), {
+      code: 'not_found'
+    });
+    expect(describeError(backend)).toBe('[not_found] Game was not found');
+    expect(describeError(new TypeError('boom'))).toContain('TypeError: boom');
+    expect(describeError('plain')).toBe('plain');
+    expect(describeError({ reason: 1 })).toBe('{"reason":1}');
+    expect(describeError(Symbol('x'))).toBe('Symbol(x)');
   });
 
   it('renders supported VNDB markup without activating unsafe links', () => {
