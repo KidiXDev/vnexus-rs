@@ -5,9 +5,9 @@ use crate::{
     game_window,
     library::Library,
     models::{
-        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage, RunningGame,
-        StartupMode, Statistics, VndbCharacter, VndbOverview, VndbScreenshot, VndbSearchItem,
-        Walkthrough, WalkthroughPage,
+        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage, LinkedGame,
+        RunningGame, StartupMode, Statistics, VndbCharacter, VndbOverview, VndbScreenshot,
+        VndbSearchItem, Walkthrough, WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -164,6 +164,7 @@ pub async fn create_game(
     let mut linked_cover_is_vndb = false;
     let overview = match input.vndb_id.clone() {
         Some(id) => {
+            ensure_vndb_unlinked(&state, &id).await?;
             let overview = state.vndb.overview(&id).await?;
             fill_linked_input(&mut input, &overview);
             linked_cover_is_vndb = input.cover_source.as_deref()
@@ -233,6 +234,7 @@ pub async fn update_game(
         }
         None => {
             if let Some(vndb_id) = input.vndb_id.clone() {
+                ensure_vndb_unlinked(&state, &vndb_id).await?;
                 let overview = state.vndb.overview(&vndb_id).await?;
                 fill_linked_input(&mut input, &overview);
                 let cover_is_vndb = input.cover_source.as_deref()
@@ -499,6 +501,21 @@ pub async fn refresh_game_from_vndb(
         .await?;
     tauri::async_runtime::spawn(sync_discord(app));
     Ok(updated)
+}
+
+#[tauri::command]
+pub async fn find_game_by_vndb_id(
+    state: State<'_, AppState>,
+    vndb_id: String,
+) -> AppResult<Option<LinkedGame>> {
+    let library = state.library.clone();
+    background(move || library.linked_game(&vndb_id)).await
+}
+
+async fn ensure_vndb_unlinked(state: &AppState, vndb_id: &str) -> AppResult<()> {
+    let library = state.library.clone();
+    let vndb_id = vndb_id.to_owned();
+    background(move || library.ensure_vndb_unlinked(&vndb_id)).await
 }
 
 fn validate_vndb_id(id: &str) -> AppResult<()> {

@@ -2,7 +2,8 @@ use crate::assets::AssetStore;
 use crate::db::{CoverRecord, Database};
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    GameDetail, GameInput, GameListQuery, GamePage, LibraryStats, Statistics, VndbOverview,
+    GameDetail, GameInput, GameListQuery, GamePage, LibraryStats, LinkedGame, Statistics,
+    VndbOverview,
 };
 use crate::validation::{
     MAX_ARGUMENTS, MAX_CUSTOM_TAGS, MAX_DESCRIPTION_BYTES, MAX_PATH_BYTES, MAX_SHORT_TEXT,
@@ -286,6 +287,24 @@ impl Library {
     pub async fn games(&self, ids: Vec<String>) -> AppResult<Vec<GameDetail>> {
         let db = self.db.clone();
         blocking(move || ids.into_iter().map(|id| db.get_game(&id)).collect()).await
+    }
+
+    pub fn linked_game(&self, vndb_id: &str) -> AppResult<Option<LinkedGame>> {
+        if !valid_vndb_id(vndb_id) {
+            return Err(AppError::invalid("vndbId", "VNDB IDs must look like v123"));
+        }
+        self.db.game_linked_to(vndb_id)
+    }
+
+    pub fn ensure_vndb_unlinked(&self, vndb_id: &str) -> AppResult<()> {
+        match self.linked_game(vndb_id)? {
+            Some(game) => Err(AppError::new(
+                "duplicate_game",
+                format!("“{}” is already in your library", game.title),
+            )
+            .with_field("vndbId")),
+            None => Ok(()),
+        }
     }
 
     pub fn favorite(&self, id: &str, favorite: bool) -> AppResult<()> {
@@ -587,6 +606,32 @@ mod tests {
             game.walkthrough_url = Some(rejected.into());
             assert!(validate_input(&game).is_err(), "{rejected}");
         }
+    }
+
+    #[test]
+    fn vndb_entries_can_only_be_added_once() {
+        let db = database();
+        let assets_root = std::env::temp_dir().join(format!("vnexus-assets-{}", Uuid::new_v4()));
+        let library = Library::new(
+            db.clone(),
+            AssetStore::new(assets_root, reqwest::Client::new()).unwrap(),
+        );
+        library.ensure_vndb_unlinked("v17").unwrap();
+        let game = db
+            .create_game(&GameInput {
+                vndb_id: Some("v17".into()),
+                ..input("Ever17")
+            })
+            .unwrap();
+
+        let error = library.ensure_vndb_unlinked("v17").unwrap_err();
+        assert_eq!(error.code, "duplicate_game");
+        assert!(error.message.contains("Ever17"));
+        assert_eq!(
+            library.linked_game("v17").unwrap().map(|linked| linked.id),
+            Some(game.id)
+        );
+        assert!(library.linked_game("not-an-id").is_err());
     }
 
     #[test]

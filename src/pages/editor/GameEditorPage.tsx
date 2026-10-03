@@ -7,7 +7,7 @@ import { PencilLine, WandSparkles } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { api, errorMessage } from '@/lib/api';
+import { api, BackendError, errorMessage } from '@/lib/api';
 import { gameInputFromDetail } from '@/lib/games';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
 import { useModal } from '@/hooks/use-modal';
@@ -119,8 +119,29 @@ export default function GameEditorPage() {
       toast.success(`${saved.title} was ${editMode ? 'updated' : 'added'}.`);
       navigate(`/game/${saved.id}`, { replace: true });
     },
-    onError: (error) => toast.error(errorMessage(error))
+    onError: (error) => void reportSaveError(error)
   });
+  async function reportSaveError(error: unknown) {
+    const existing =
+      error instanceof BackendError &&
+      error.code === 'duplicate_game' &&
+      input.vndbId
+        ? await api.findGameByVndbId(input.vndbId).catch(() => null)
+        : null;
+    if (!existing) {
+      toast.error(errorMessage(error));
+      return;
+    }
+    if (
+      await confirm({
+        title: 'Game Already Exists',
+        description: `“${existing.title}” is already in your library. Each VNDB entry can only be added once.`,
+        confirmLabel: 'View Game',
+        destructive: false
+      })
+    )
+      navigate(`/game/${existing.id}`);
+  }
   const refresh = useMutation({
     mutationFn: () =>
       withMinimumDuration(api.refreshGameFromVndb(id as string)),

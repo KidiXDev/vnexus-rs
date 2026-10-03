@@ -11,6 +11,7 @@ import type {
   GameListQuery,
   GamePage,
   GameSessionEvent,
+  LinkedGame,
   PackagePreview,
   RunningGame,
   Statistics,
@@ -109,6 +110,8 @@ export const api = {
     call<VndbCharacter[]>('vndb_get_characters', { vndbId, refresh }),
   refreshGameFromVndb: (gameId: string) =>
     call<GameDetail>('refresh_game_from_vndb', { gameId }),
+  findGameByVndbId: (vndbId: string) =>
+    call<LinkedGame | null>('find_game_by_vndb_id', { vndbId }),
 
   inspectLibraryPackage: (path: string) =>
     call<PackagePreview>('inspect_library_package', { path }),

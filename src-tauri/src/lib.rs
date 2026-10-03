@@ -116,6 +116,7 @@ pub fn run() {
             commands::vndb_screenshot_thumbnail,
             commands::vndb_get_characters,
             commands::refresh_game_from_vndb,
+            commands::find_game_by_vndb_id,
             commands::inspect_library_package,
             commands::import_library_package,
             commands::export_library_package,

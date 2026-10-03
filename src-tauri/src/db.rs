@@ -5,7 +5,7 @@ use crate::db_query::{
 use crate::error::{AppError, AppResult};
 use crate::models::{
     ConflictPolicy, GameDetail, GameInput, GameListItem, GameListQuery, GamePage, LibraryStats,
-    SortDirection, VndbOverview,
+    LinkedGame, SortDirection, VndbOverview,
 };
 use crate::validation::{normalized_rating, validate_cache_section};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
@@ -303,6 +303,22 @@ impl Database {
         statement
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()
+            .map_err(Into::into)
+    }
+
+    pub fn game_linked_to(&self, vndb_id: &str) -> AppResult<Option<LinkedGame>> {
+        self.connect()?
+            .query_row(
+                "SELECT id,title FROM games WHERE vndb_id=?1 ORDER BY date_added_at,id LIMIT 1",
+                [vndb_id],
+                |row| {
+                    Ok(LinkedGame {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
             .map_err(Into::into)
     }
 

@@ -242,6 +242,11 @@ export interface WalkthroughTable {
   rows: WalkthroughCell[][];
 }
 
+export interface LinkedGame {
+  id: string;
+  title: string;
+}
+
 export interface WalkthroughPage {
   url: string;
   title: string;
