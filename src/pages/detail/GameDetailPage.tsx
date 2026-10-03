@@ -43,6 +43,7 @@ import { formatReleaseDate } from '@/lib/format';
 import { gameInputFromDetail } from '@/lib/games';
 import { withMinimumDuration } from '@/lib/utils';
 import {
+  applyFavorite,
   queryClient,
   queryKeys,
   reconcileRunningGames,
@@ -107,8 +108,8 @@ export default function GameDetailPage() {
   );
 
   const favorite = useMutation({
-    mutationFn: () => api.setFavorite(id, !game.data?.favorite),
-    onSuccess: () => void refreshGameQueries(id),
+    mutationFn: (value: boolean) => api.setFavorite(id, value),
+    onSuccess: (_, value) => applyFavorite(id, value),
     onError: (error) => toast.error(errorMessage(error))
   });
   const gameTranslator = useQuery({
@@ -293,7 +294,7 @@ export default function GameDetailPage() {
               data.favorite ? 'Remove from favorites' : 'Add to favorites'
             }
             disabled={favorite.isPending}
-            onClick={() => favorite.mutate()}
+            onClick={() => favorite.mutate(!data.favorite)}
           >
             <Heart
               className={data.favorite ? 'fill-red-500 text-red-500' : ''}

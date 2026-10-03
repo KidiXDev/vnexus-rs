@@ -10,6 +10,7 @@ import {
   formatSessionDuration
 } from '@/lib/format';
 import {
+  applyFavorite,
   applyGameSessionEvent,
   queryClient,
   queryKeys,
@@ -74,6 +75,32 @@ describe('frontend trust-boundary helpers', () => {
     expect(plainVndbText('[b]Title[/b] [spoiler]secret[/spoiler]')).toBe(
       'Title secret'
     );
+  });
+
+  it('applies favorites in place without resetting the library scroll', () => {
+    const allKey = [...queryKeys.library, '', 'all', 'title', 'asc'];
+    const favoritesKey = [...queryKeys.library, '', 'favorite', 'title', 'asc'];
+    queryClient.clear();
+    const loaded: InfiniteData<GamePage> = {
+      pages: [
+        { items: [listItem('first')], nextCursor: 'next', filteredCount: 2 },
+        { items: [listItem('target')], nextCursor: null, filteredCount: 2 }
+      ],
+      pageParams: [undefined, 'next']
+    };
+    queryClient.setQueryData(allKey, loaded);
+    queryClient.setQueryData(favoritesKey, loaded);
+    const { scrollReset } = useUiStore.getState();
+
+    applyFavorite('target', true);
+
+    const library = queryClient.getQueryData<InfiniteData<GamePage>>(allKey);
+    expect(library?.pages).toHaveLength(2);
+    expect(library?.pages[0]).toBe(loaded.pages[0]);
+    expect(library?.pages[1].items[0].favorite).toBe(true);
+    expect(useUiStore.getState().scrollReset).toBe(scrollReset);
+    expect(queryClient.getQueryState(allKey)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(favoritesKey)?.isInvalidated).toBe(true);
   });
 
   it('patches checkpoint caches without rebuilding unaffected games', async () => {

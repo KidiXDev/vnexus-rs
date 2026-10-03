@@ -16,7 +16,7 @@ import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
-import { queryKeys, refreshGameQueries } from '@/lib/query';
+import { applyFavorite, queryKeys, refreshGameQueries } from '@/lib/query';
 import { prepareGamePage } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
@@ -352,7 +352,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
   const favorite = useMutation({
     mutationFn: (game: GameListItem) =>
       api.setFavorite(game.id, !game.favorite),
-    onSuccess: (_, game) => void refreshGameQueries(game.id),
+    onSuccess: (_, game) => applyFavorite(game.id, !game.favorite),
     onError: (error) => toast.error(errorMessage(error))
   });
   const remove = useMutation({

@@ -83,12 +83,17 @@ export async function refreshGameQueries(gameId?: string) {
   await queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap });
 }
 
+type CachedGameValues = Partial<
+  Pick<
+    GameListItem,
+    'running' | 'playtimeSeconds' | 'lastPlayedAt' | 'favorite'
+  >
+>;
+
 function patchGame<T extends GameListItem | GameDetail>(
   game: T,
   gameId: string,
-  values: Partial<
-    Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>
-  >
+  values: CachedGameValues
 ) {
   if (game.id !== gameId) return game;
   const changed = Object.entries(values).some(
@@ -97,12 +102,7 @@ function patchGame<T extends GameListItem | GameDetail>(
   return changed ? ({ ...game, ...values } as T) : game;
 }
 
-function patchCachedGame(
-  gameId: string,
-  values: Partial<
-    Pick<GameListItem, 'running' | 'playtimeSeconds' | 'lastPlayedAt'>
-  >
-) {
+function patchCachedGame(gameId: string, values: CachedGameValues) {
   queryClient.setQueriesData<InfiniteData<GamePage>>(
     { queryKey: queryKeys.library },
     (data) => {
@@ -122,6 +122,14 @@ function patchCachedGame(
   queryClient.setQueryData<GameDetail>(queryKeys.game(gameId), (game) =>
     game ? patchGame(game, gameId, values) : game
   );
+}
+
+export function applyFavorite(gameId: string, favorite: boolean) {
+  patchCachedGame(gameId, { favorite });
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.library,
+    predicate: (query) => query.queryKey[2] === 'favorite'
+  });
 }
 
 export function reconcileRunningGames(games: RunningGame[]) {
