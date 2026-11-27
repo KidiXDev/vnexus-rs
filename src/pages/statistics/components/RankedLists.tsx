@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router';
 
 import { CoverImage } from '@/components/CoverImage';
 import { formatDuration } from '@/lib/statistics';
-import type { GamePlaytime, PlaySession, TagPlaytime } from '@/types/models';
+import type { GamePlaytime, PlaySession } from '@/types/models';
 
 import { EmptyHistory, StatisticsPanel } from './StatisticsPanel';
 
@@ -89,35 +89,6 @@ export function TopGamesList({ games }: { games: GamePlaytime[] }) {
             </li>
           ))}
         </ol>
-      )}
-    </StatisticsPanel>
-  );
-}
-
-export function TopTagsList({ tags }: { tags: TagPlaytime[] }) {
-  const max = tags[0]?.playtimeSeconds ?? 0;
-  return (
-    <StatisticsPanel
-      title="Favorite Tags"
-      description="Tags weighted by the playtime of their games"
-    >
-      {tags.length === 0 ? (
-        <EmptyList label="Play tagged games to see your favorite tags." />
-      ) : (
-        <ul className="space-y-3">
-          {tags.map((tag) => (
-            <li key={tag.tag}>
-              <span className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="truncate font-medium">{tag.tag}</span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {formatDuration(tag.playtimeSeconds)} · {tag.gameCount}{' '}
-                  {tag.gameCount === 1 ? 'game' : 'games'}
-                </span>
-              </span>
-              <ShareBar value={tag.playtimeSeconds} max={max} />
-            </li>
-          ))}
-        </ul>
       )}
     </StatisticsPanel>
   );

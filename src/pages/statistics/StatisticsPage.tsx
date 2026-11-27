@@ -12,18 +12,18 @@ import {
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
-import { formatDuration, playStreaks } from '@/lib/statistics';
+import { formatDuration, formatPercent, playStreaks } from '@/lib/statistics';
 
+import {
+  FavoriteTagsChart,
+  PlaytimeShareChart
+} from './components/DistributionCharts';
 import {
   ActivityChart,
   HourChart,
   WeekdayChart
 } from './components/PlaytimeCharts';
-import {
-  RecentSessionsList,
-  TopGamesList,
-  TopTagsList
-} from './components/RankedLists';
+import { RecentSessionsList, TopGamesList } from './components/RankedLists';
 
 const title = 'Statistics';
 const subtitle = 'Your reading habits at a glance';
@@ -36,12 +36,14 @@ function StatTile({
   icon: Icon,
   label,
   value,
-  detail
+  detail,
+  progress
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
   detail: string;
+  progress?: number;
 }) {
   return (
     <div className="glassmorphism rounded-xl border-border/30 p-4">
@@ -54,6 +56,17 @@ function StatTile({
       <span className="mt-0.5 block text-xs text-muted-foreground">
         {detail}
       </span>
+      {typeof progress === 'number' ? (
+        <span
+          className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted"
+          aria-hidden="true"
+        >
+          <span
+            className="block h-full rounded-full bg-chart-1"
+            style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+          />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -84,6 +97,8 @@ export default function StatisticsPage() {
   const data = statistics.data;
   const hasHistory = data.sessionCount > 0;
   const streaks = playStreaks(data.daily);
+  const playedRatio =
+    data.gameCount > 0 ? data.playedCount / data.gameCount : 0;
 
   return (
     <Page title={title} subtitle={subtitle}>
@@ -99,7 +114,12 @@ export default function StatisticsPage() {
             icon={Gamepad2}
             label="Games Played"
             value={`${data.playedCount} / ${data.gameCount}`}
-            detail={`${data.gameCount - data.playedCount} not started yet`}
+            detail={
+              data.gameCount > 0
+                ? `${formatPercent(playedRatio)} of library · ${data.gameCount - data.playedCount} unplayed`
+                : 'No games in library'
+            }
+            progress={data.gameCount > 0 ? playedRatio : undefined}
           />
           <StatTile
             icon={History}
@@ -129,7 +149,17 @@ export default function StatisticsPage() {
           />
         </div>
 
-        <ActivityChart daily={data.daily} hasHistory={hasHistory} />
+        <div className="grid gap-6 xl:grid-cols-3">
+          <ActivityChart
+            daily={data.daily}
+            hasHistory={hasHistory}
+            className="xl:col-span-2"
+          />
+          <PlaytimeShareChart
+            games={data.topGames}
+            totalPlaytimeSeconds={data.totalPlaytimeSeconds}
+          />
+        </div>
 
         <div className="grid gap-6 xl:grid-cols-2">
           <WeekdayChart byWeekday={data.byWeekday} hasHistory={hasHistory} />
@@ -138,7 +168,7 @@ export default function StatisticsPage() {
 
         <div className="grid gap-6 xl:grid-cols-3">
           <TopGamesList games={data.topGames} />
-          <TopTagsList tags={data.topTags} />
+          <FavoriteTagsChart tags={data.topTags} />
           <RecentSessionsList sessions={data.recentSessions} />
         </div>
       </div>
