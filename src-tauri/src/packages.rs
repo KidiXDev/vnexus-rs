@@ -323,7 +323,7 @@ fn validate_archive(archive: &mut ZipArchive<File>) -> AppResult<HashMap<String,
     let mut total = 0_u64;
     for index in 0..archive.len() {
         let file = archive.by_index(index).map_err(zip_error)?;
-        let name = file.name().to_owned();
+        let name = file.name().map_err(zip_error)?;
         if file.encrypted()
             || file.is_symlink()
             || name.contains('\\')
@@ -373,7 +373,7 @@ fn validate_archive(archive: &mut ZipArchive<File>) -> AppResult<HashMap<String,
                 3 | 4 => parts[2],
                 _ => return Err(package_error("A cover entry has an invalid path")),
             };
-            if covers.insert(key.to_owned(), name.clone()).is_some() {
+            if covers.insert(key.to_owned(), name.into_owned()).is_some() {
                 return Err(package_error("A game has duplicate cover entries"));
             }
         }
