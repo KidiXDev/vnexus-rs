@@ -2,19 +2,23 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSeiyaWalkthrough } from '@/lib/walkthrough';
-import type { WalkthroughPage } from '@/types/models';
+import type { GameDetail, WalkthroughPage } from '@/types/models';
+import { useGameWalkthrough } from '../use-game-walkthrough';
 import { WalkthroughDialog } from './WalkthroughDialog';
 
 const { api } = vi.hoisted(() => ({
   api: {
+    findWalkthrough: vi.fn(),
     getWalkthroughPage: vi.fn(),
     openExternalUrl: vi.fn(() => Promise.resolve())
   }
@@ -128,6 +132,27 @@ describe('WalkthroughDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(await screen.findByText('D.C.4', { selector: 'h2' })).toBeTruthy();
+  });
+});
+
+describe('useGameWalkthrough', () => {
+  it('can retry a failed automatic lookup and open the recovered walkthrough', async () => {
+    api.findWalkthrough
+      .mockRejectedValueOnce(new Error('Seiya Saiga could not be reached'))
+      .mockResolvedValueOnce({ url: FIRST, title: 'D.C.4' });
+    const client = new QueryClient();
+    const game = { id: 'game-1', title: 'D.C.4' } as GameDetail;
+    const { result } = renderHook(() => useGameWalkthrough(game), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+    });
+
+    await waitFor(() => expect(result.current.retry).toBeTypeOf('function'));
+    act(() => result.current.retry?.());
+    await waitFor(() => expect(result.current.url).toBe(FIRST));
+    act(() => result.current.show());
+    expect(result.current.reader?.open).toBe(true);
   });
 });
 

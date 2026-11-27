@@ -1,5 +1,14 @@
 use super::*;
 
+#[test]
+fn dns_fallback_uses_address_records() {
+    let lookup: DnsLookup = serde_json::from_str(
+        r#"{"Answer":[{"type":5,"data":"alias.example."},{"type":1,"data":"192.0.2.1"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(lookup.addresses(), [SocketAddr::from(([192, 0, 2, 1], 0))]);
+}
+
 fn catalog(titles: &[&str]) -> Catalog {
     let links = titles
         .iter()

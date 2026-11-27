@@ -512,6 +512,7 @@ export default function GameDetailPage() {
               game={data}
               walkthroughUrl={walkthrough.url}
               searchingWalkthrough={walkthrough.searching}
+              onRetryWalkthrough={walkthrough.retry}
               refreshingSize={size.isPending}
               onRefreshSize={() => size.mutate()}
               onOpenWalkthrough={walkthrough.show}

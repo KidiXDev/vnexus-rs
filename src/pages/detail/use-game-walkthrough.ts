@@ -33,6 +33,7 @@ export function useGameWalkthrough(game: GameDetail | undefined) {
   return {
     url,
     searching: lookup.isFetching,
+    retry: !url && lookup.isError ? () => void lookup.refetch() : null,
     show,
     reader: readable ? { url, open, onOpenChange: setOpen } : null
   };

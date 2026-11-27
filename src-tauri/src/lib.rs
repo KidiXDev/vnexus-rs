@@ -206,11 +206,6 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .timeout(Duration::from_secs(30))
         .user_agent(crate::user_agent())
         .build()?;
-    let walkthrough_client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(30))
-        .user_agent(crate::user_agent())
-        .build()?;
     let assets = AssetStore::new(local_data.join("covers"), cover_client)?;
     let config_store = ConfigStore::new(config_dir.join("config.vnxcfg"));
     let loaded = config_store.load()?;
@@ -251,10 +246,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             local_data.join("locale-emulator"),
         ),
         discord: DiscordService::new(),
-        walkthroughs: WalkthroughFinder::new(
-            walkthrough_client,
-            local_data.join("walkthroughs.json"),
-        ),
+        walkthroughs: WalkthroughFinder::new(local_data.join("walkthroughs.json"))?,
         translator,
     };
     let translator_hotkeys = state

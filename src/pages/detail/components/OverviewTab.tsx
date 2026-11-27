@@ -27,6 +27,7 @@ export function OverviewTab({
   game,
   walkthroughUrl,
   searchingWalkthrough,
+  onRetryWalkthrough,
   refreshingSize,
   onRefreshSize,
   onOpenWalkthrough
@@ -34,6 +35,7 @@ export function OverviewTab({
   game: GameDetail;
   walkthroughUrl: string | null;
   searchingWalkthrough: boolean;
+  onRetryWalkthrough: (() => void) | null;
   refreshingSize: boolean;
   onRefreshSize: () => void;
   onOpenWalkthrough: () => void;
@@ -175,6 +177,21 @@ export function OverviewTab({
                 <BookOpen /> View Walkthrough
               </Button>
             )}
+            {onRetryWalkthrough && (
+              <div>
+                <output className="block text-sm text-destructive">
+                  Could not look up the walkthrough.
+                </output>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={searchingWalkthrough}
+                  onClick={onRetryWalkthrough}
+                >
+                  Retry walkthrough lookup
+                </Button>
+              </div>
+            )}
             {game.vndbId ? (
               <>
                 <Button
@@ -206,6 +223,7 @@ export function OverviewTab({
               </>
             ) : (
               !walkthroughUrl &&
+              !onRetryWalkthrough &&
               !searchingWalkthrough && (
                 <p className="text-sm text-muted-foreground">
                   No external resources available.

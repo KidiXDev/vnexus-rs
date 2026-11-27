@@ -5,7 +5,13 @@ use crate::{
 };
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashSet,
+    net::{Ipv4Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 use time::OffsetDateTime;
 use tokio::sync::Mutex;
 
@@ -14,6 +20,7 @@ const SOURCES: [&str; 3] = [
     "https://galge.seiya-saiga.com/game/kouryaku.html",
     "https://galge.seiya-saiga.com/",
 ];
+const DNS_ENDPOINT: &str = "https://cloudflare-dns.com/dns-query";
 const REFRESH_AFTER_SECS: i64 = 12 * 60 * 60;
 const RETRY_AFTER_SECS: i64 = 30 * 60;
 const MAX_PAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -58,13 +65,44 @@ pub struct WalkthroughFinder {
     catalog: Mutex<Option<Arc<Catalog>>>,
 }
 
+#[derive(Deserialize)]
+struct DnsAnswer {
+    #[serde(rename = "type")]
+    record_type: u16,
+    data: String,
+}
+
+#[derive(Deserialize)]
+struct DnsLookup {
+    #[serde(rename = "Answer", default)]
+    answers: Vec<DnsAnswer>,
+}
+
+impl DnsLookup {
+    fn addresses(&self) -> Vec<SocketAddr> {
+        self.answers
+            .iter()
+            .filter(|answer| answer.record_type == 1)
+            .filter_map(|answer| answer.data.parse::<Ipv4Addr>().ok())
+            .map(|ip| SocketAddr::from((ip, 0)))
+            .collect()
+    }
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
+        .user_agent(crate::user_agent())
+}
+
 impl WalkthroughFinder {
-    pub fn new(http: reqwest::Client, cache_path: PathBuf) -> Self {
-        Self {
-            http,
+    pub fn new(cache_path: PathBuf) -> reqwest::Result<Self> {
+        Ok(Self {
+            http: client_builder().build()?,
             cache_path,
             catalog: Mutex::new(None),
-        }
+        })
     }
 
     pub async fn find(&self, titles: &[&str]) -> AppResult<Option<Walkthrough>> {
@@ -73,9 +111,10 @@ impl WalkthroughFinder {
     }
 
     pub async fn page(&self, url: &str) -> AppResult<WalkthroughPage> {
-        let page = Url::parse(url).ok().filter(is_seiya_page).ok_or_else(|| {
+        let mut page = Url::parse(url).ok().filter(is_seiya_page).ok_or_else(|| {
             AppError::invalid("url", "Only Seiya Saiga walkthrough pages open in VNexus")
         })?;
+        let _ = page.set_scheme("https");
         let html = self.fetch_html(&page).await?;
         tokio::task::spawn_blocking(move || walkthrough_page::parse(&html, &page))
             .await
@@ -169,9 +208,7 @@ impl WalkthroughFinder {
     async fn fetch_html(&self, page: &Url) -> AppResult<String> {
         let unreachable = || AppError::new("network", "Seiya Saiga could not be reached");
         let response = self
-            .http
-            .get(page.clone())
-            .send()
+            .request_page(page)
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| {
@@ -191,6 +228,42 @@ impl WalkthroughFinder {
             ));
         }
         Ok(walkthrough_page::decode(&bytes, content_type.as_deref()))
+    }
+
+    async fn request_page(&self, page: &Url) -> reqwest::Result<reqwest::Response> {
+        let error = match self.http.get(page.clone()).send().await {
+            Err(error) if error.is_connect() || error.is_timeout() => error,
+            result => return result,
+        };
+        let Some(host @ ("seiya-saiga.com" | "galge.seiya-saiga.com")) = page.host_str() else {
+            return Err(error);
+        };
+
+        let mut lookup = Url::parse(DNS_ENDPOINT).expect("static DNS endpoint");
+        lookup
+            .query_pairs_mut()
+            .append_pair("name", host)
+            .append_pair("type", "A");
+        let addresses = self
+            .http
+            .get(lookup)
+            .header(reqwest::header::ACCEPT, "application/dns-json")
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<DnsLookup>()
+            .await?
+            .addresses();
+        if addresses.is_empty() {
+            return Err(error);
+        }
+        client_builder()
+            .resolve_to_addrs(host, &addresses)
+            .build()?
+            .get(page.clone())
+            .send()
+            .await
     }
 }
 
