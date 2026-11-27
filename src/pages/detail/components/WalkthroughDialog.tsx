@@ -168,7 +168,7 @@ function Cell({
                     'text-muted-foreground line-through decoration-muted-foreground/60'
                 )}
               >
-                <span>
+                <span className="cursor-text select-text">
                   <Spans spans={line.spans} onLink={onLink} />
                 </span>
               </FieldLabel>
