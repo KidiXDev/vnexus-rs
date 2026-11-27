@@ -8,6 +8,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { ErrorState } from '@/components/Page';
 import { api, errorMessage, onGameSession } from '@/lib/api';
+import { appIcon } from '@/lib/app-icon';
 import {
   applyGameSessionEvent,
   bootstrapQueryOptions,
@@ -57,9 +58,11 @@ function windowLabel(): string {
 
 function StartupLoading() {
   return (
-    <output className="flex h-full flex-col items-center justify-center gap-4 bg-background text-sm text-muted-foreground">
-      <Loader2 className="size-7 animate-spin text-primary motion-reduce:animate-none" />
-      <span>Starting VNexus…</span>
+    <output
+      aria-label="Starting VNexus"
+      className="grid h-full place-items-center bg-background"
+    >
+      <img src={appIcon} width={64} height={64} alt="" />
     </output>
   );
 }
