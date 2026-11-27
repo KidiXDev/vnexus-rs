@@ -11,7 +11,9 @@ use crate::{
     },
     session::SessionManager,
     transfers::Transfers,
+    translate,
     translator::TranslatorService,
+    translator_models::language_name,
     validation::valid_vndb_id,
     vndb::VndbClient,
     walkthrough::WalkthroughFinder,
@@ -416,6 +418,38 @@ pub async fn get_walkthrough_page(
     url: String,
 ) -> AppResult<WalkthroughPage> {
     state.walkthroughs.page(&url).await
+}
+
+#[tauri::command]
+pub async fn translate_walkthrough(texts: Vec<String>, target: String) -> AppResult<Vec<String>> {
+    if target == "ja" || language_name(&target).is_none() {
+        return Err(AppError::invalid("target", "Choose a translation language"));
+    }
+    if texts.len() > 4096
+        || texts.iter().map(String::len).sum::<usize>() > 256 * 1024
+        || texts
+            .iter()
+            .any(|text| text.is_empty() || text.len() > 8 * 1024)
+    {
+        return Err(AppError::invalid(
+            "texts",
+            "This walkthrough is too large to translate",
+        ));
+    }
+    let client = translate::client()?;
+    let mut translated = Vec::with_capacity(texts.len());
+    for batch in texts.chunks(32) {
+        let escaped: Vec<String> = batch
+            .iter()
+            .map(|text| {
+                text.replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+            })
+            .collect();
+        translated.extend(translate::google_batch(&client, &escaped, "ja", &target).await?);
+    }
+    Ok(translated)
 }
 
 #[tauri::command]

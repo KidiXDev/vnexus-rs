@@ -102,6 +102,8 @@ export const api = {
     call<Walkthrough | null>('find_walkthrough', { gameId }),
   getWalkthroughPage: (url: string) =>
     call<WalkthroughPage>('get_walkthrough_page', { url }),
+  translateWalkthrough: (texts: string[], target: string) =>
+    call<string[]>('translate_walkthrough', { texts, target }),
   getVndbScreenshots: (vndbId: string, refresh = false) =>
     call<VndbScreenshot[]>('vndb_get_screenshots', { vndbId, refresh }),
   getScreenshotThumbnail: (url: string) =>

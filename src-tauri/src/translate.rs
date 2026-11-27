@@ -39,29 +39,39 @@ pub async fn google(
             lines.push(String::new());
             continue;
         }
-        let body = json!([[[line], google_lang(source), google_lang(target)], "wt_lib"]);
-        let response = client
-            .post(GOOGLE_URL)
-            .header(CONTENT_TYPE, "application/json+protobuf")
-            .header("X-Goog-Api-Key", GOOGLE_KEY)
-            .header(USER_AGENT, BROWSER_AGENT)
-            .body(body.to_string())
-            .send()
-            .await
-            .map_err(network_error)?;
-        let response = checked(response).await?;
-        let value: Value = response
-            .json()
-            .await
-            .map_err(|_| AppError::new("translation", "Google returned an unreadable response"))?;
-        let translated = value
-            .get(0)
-            .and_then(|value| value.get(0))
-            .and_then(Value::as_str)
-            .ok_or_else(|| AppError::new("translation", "Google returned no translation"))?;
-        lines.push(unescape_html(translated));
+        lines.extend(google_batch(client, &[line], source, target).await?);
     }
     Ok(lines.join("\n"))
+}
+
+pub async fn google_batch(
+    client: &reqwest::Client,
+    texts: &[impl AsRef<str> + serde::Serialize],
+    source: &str,
+    target: &str,
+) -> AppResult<Vec<String>> {
+    let body = json!([[texts, google_lang(source), google_lang(target)], "wt_lib"]);
+    let response = client
+        .post(GOOGLE_URL)
+        .header(CONTENT_TYPE, "application/json+protobuf")
+        .header("X-Goog-Api-Key", GOOGLE_KEY)
+        .header(USER_AGENT, BROWSER_AGENT)
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(network_error)?;
+    let value: (Vec<String>,) = checked(response)
+        .await?
+        .json()
+        .await
+        .map_err(|_| AppError::new("translation", "Google returned an unreadable response"))?;
+    if value.0.len() != texts.len() {
+        return Err(AppError::new(
+            "translation",
+            "Google returned an incomplete translation",
+        ));
+    }
+    Ok(value.0.iter().map(|text| unescape_html(text)).collect())
 }
 
 fn google_lang(code: &str) -> &str {
@@ -80,7 +90,12 @@ pub fn unescape_html(text: &str) -> String {
     while let Some(start) = rest.find('&') {
         output.push_str(&rest[..start]);
         rest = &rest[start..];
-        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+        let Some(end) = rest
+            .as_bytes()
+            .iter()
+            .take(12)
+            .position(|&byte| byte == b';')
+        else {
             output.push('&');
             rest = &rest[1..];
             continue;

@@ -127,6 +127,7 @@ pub fn run() {
             commands::vndb_get_overview,
             commands::find_walkthrough,
             commands::get_walkthrough_page,
+            commands::translate_walkthrough,
             commands::vndb_get_screenshots,
             commands::vndb_screenshot_thumbnail,
             commands::vndb_get_characters,

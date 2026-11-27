@@ -10,6 +10,7 @@ import {
   screen,
   waitFor
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSeiyaWalkthrough } from '@/lib/walkthrough';
 import type { GameDetail, WalkthroughPage } from '@/types/models';
@@ -20,6 +21,7 @@ const { api } = vi.hoisted(() => ({
   api: {
     findWalkthrough: vi.fn(),
     getWalkthroughPage: vi.fn(),
+    translateWalkthrough: vi.fn(),
     openExternalUrl: vi.fn(() => Promise.resolve())
   }
 }));
@@ -100,12 +102,53 @@ beforeEach(() => {
   localStorage.clear();
   api.openExternalUrl.mockClear();
   api.getWalkthroughPage.mockReset();
+  api.translateWalkthrough.mockReset();
   api.getWalkthroughPage.mockImplementation((url: string) =>
     Promise.resolve(page(url, url === FIRST ? 'D.C.4' : 'D.C.5'))
   );
 });
 
 describe('WalkthroughDialog', () => {
+  it('translates to Indonesian and restores the original with choices intact', async () => {
+    api.translateWalkthrough.mockResolvedValueOnce([
+      '◆Simpan 01',
+      'Bicara dengan Nino'
+    ]);
+    const user = userEvent.setup();
+    renderDialog();
+    const choice = await screen.findByRole('checkbox', { name: '二乃と話す' });
+    await user.click(choice);
+
+    const picker = screen.getByRole('combobox', { name: 'Translate walkthrough' });
+    await user.click(picker);
+    await user.type(
+      screen.getByRole('combobox', { name: 'Search languages' }),
+      'indon'
+    );
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await user.click(await screen.findByRole('option', { name: 'Indonesian' }));
+
+    const translated = await screen.findByRole('checkbox', {
+      name: 'Bicara dengan Nino'
+    });
+    expect(translated.getAttribute('aria-checked')).toBe('true');
+    expect(api.translateWalkthrough).toHaveBeenCalledWith(
+      ['◆セーブ01', '二乃と話す'],
+      'id'
+    );
+    expect(screen.getByRole('button', { name: 'D.C.5' })).toBeTruthy();
+
+    await user.click(picker);
+    await user.click(
+      await screen.findByRole('option', { name: 'Original (Japanese)' })
+    );
+    expect(
+      (await screen.findByRole('checkbox', { name: '二乃と話す' })).getAttribute(
+        'aria-checked'
+      )
+    ).toBe('true');
+  });
+
   it('remembers ticked choices per page', async () => {
     renderDialog();
     const choice = await screen.findByRole('checkbox');

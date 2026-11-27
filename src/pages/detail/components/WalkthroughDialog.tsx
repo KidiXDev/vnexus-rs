@@ -1,10 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ExternalLink, Languages } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ErrorState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue
+} from '@/components/ui/combobox';
 import {
   Dialog,
   DialogContent,
@@ -18,7 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { isSeiyaWalkthrough } from '@/lib/walkthrough';
+import { isSeiyaWalkthrough, translateWalkthroughPage } from '@/lib/walkthrough';
 import type {
   WalkthroughCell,
   WalkthroughLine,
@@ -26,6 +36,14 @@ import type {
   WalkthroughSpan,
   WalkthroughTone
 } from '@/types/models';
+import { TRANSLATOR_LANGUAGES } from '@/types/translator';
+
+const translationOptions = [
+  { value: '', label: 'Original (Japanese)' },
+  ...TRANSLATOR_LANGUAGES.filter(({ code }) => code !== 'ja').map(
+    ({ code, name }) => ({ value: code, label: name })
+  )
+];
 
 const toneClasses: Record<WalkthroughTone, string> = {
   red: 'text-red-400',
@@ -252,6 +270,8 @@ export function WalkthroughDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [history, setHistory] = useState([url]);
+  const [language, setLanguage] = useState(translationOptions[0]);
+  const target = language.value;
   const current = history.at(-1) ?? url;
   const page = useQuery({
     queryKey: queryKeys.walkthroughPage(current),
@@ -260,6 +280,22 @@ export function WalkthroughDialog({
     staleTime: 60 * 60_000,
     retry: 1
   });
+  const original = page.data;
+  const translation = useQuery({
+    queryKey: queryKeys.walkthroughTranslation(
+      current,
+      target,
+      page.dataUpdatedAt
+    ),
+    queryFn:
+      original && target
+        ? () => translateWalkthroughPage(original, target)
+        : skipToken,
+    enabled: open,
+    staleTime: Infinity,
+    retry: false
+  });
+  const displayed = translation.data ?? original;
   const followLink = (href: string) => {
     if (isSeiyaWalkthrough(href)) setHistory((items) => [...items, href]);
     else openExternal(href);
@@ -281,10 +317,42 @@ export function WalkthroughDialog({
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <DialogTitle className="truncate">
-              {page.data?.title ?? 'Walkthrough'}
+              {displayed?.title ?? 'Walkthrough'}
             </DialogTitle>
             <DialogDescription>Walkthrough from Seiya Saiga</DialogDescription>
           </div>
+          <Combobox
+            items={translationOptions}
+            value={language}
+            itemToStringLabel={(option) => option.label}
+            onValueChange={(option) =>
+              setLanguage(option ?? translationOptions[0])
+            }
+            disabled={!original}
+          >
+            <ComboboxTrigger
+              render={<Button size="sm" variant="outline" />}
+              aria-label="Translate walkthrough"
+            >
+              <Languages />
+              <ComboboxValue />
+            </ComboboxTrigger>
+            <ComboboxContent>
+              <ComboboxInput
+                aria-label="Search languages"
+                placeholder="Search languages…"
+                showTrigger={false}
+              />
+              <ComboboxEmpty>No matching languages.</ComboboxEmpty>
+              <ComboboxList>
+                {(option: (typeof translationOptions)[number]) => (
+                  <ComboboxItem key={option.value} value={option}>
+                    {option.label}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
           <Button
             variant="outline"
             size="sm"
@@ -294,6 +362,24 @@ export function WalkthroughDialog({
           </Button>
         </DialogHeader>
         <div key={current} className="min-h-0 flex-1 overflow-y-auto p-6">
+          {translation.isFetching ? (
+            <output className="mb-4 block text-sm text-muted-foreground">
+              Translating with Google…
+            </output>
+          ) : translation.isError ? (
+            <div className="mb-4 flex items-center gap-3">
+              <output className="text-sm text-destructive">
+                {errorMessage(translation.error)}
+              </output>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void translation.refetch()}
+              >
+                Retry translation
+              </Button>
+            </div>
+          ) : null}
           {page.isPending ? (
             <WalkthroughLoading />
           ) : page.isError ? (
@@ -301,9 +387,9 @@ export function WalkthroughDialog({
               message={errorMessage(page.error)}
               retry={() => void page.refetch()}
             />
-          ) : (
-            <WalkthroughContent page={page.data} onLink={followLink} />
-          )}
+          ) : displayed ? (
+            <WalkthroughContent page={displayed} onLink={followLink} />
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>
