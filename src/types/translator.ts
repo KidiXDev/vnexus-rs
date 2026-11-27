@@ -206,6 +206,11 @@ export interface TranslatorLine {
 
 export interface TranslatorStatus {
   installed: boolean;
+  components: {
+    state: 'missing' | 'current' | 'updateAvailable' | 'reinstall';
+    installedVersion: string | null;
+    targetVersion: string;
+  } | null;
   gameId: string | null;
   gameTitle: string | null;
   attached: number[];

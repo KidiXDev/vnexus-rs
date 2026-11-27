@@ -105,17 +105,16 @@ export default function TranslatorPage() {
       subtitle={SUBTITLE}
       actions={
         status.data?.installed ? (
-          <TranslatorToggle status={status.data} />
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-muted-foreground">
+              LunaTranslator {status.data.components?.installedVersion}
+            </span>
+            <TranslatorToggle status={status.data} />
+          </div>
         ) : (
           <ComponentsStatus
-            installed={status.data?.installed}
-            onInstalled={() => {
-              queryClient.setQueryData<TranslatorStatus>(
-                translatorStatusKey,
-                (current) => current && { ...current, installed: true }
-              );
-              void status.refetch();
-            }}
+            components={status.data?.components}
+            onInstalled={() => void status.refetch()}
           />
         )
       }
@@ -199,10 +198,10 @@ function TranslatorToggle({ status }: { status: TranslatorStatus }) {
 }
 
 function ComponentsStatus({
-  installed,
+  components,
   onInstalled
 }: {
-  installed: boolean | undefined;
+  components: TranslatorStatus['components'] | undefined;
   onInstalled: () => void;
 }) {
   const [progress, setProgress] = useState<number | null>(null);
@@ -226,17 +225,29 @@ function ComponentsStatus({
     }
   };
 
-  if (installed) return null;
+  if (!components) return null;
+
+  const action = {
+    missing: 'Install Components',
+    current: 'Install Components',
+    updateAvailable: 'Update Components',
+    reinstall: 'Reinstall Components'
+  }[components.state];
+  const detectedVersion = components.installedVersion
+    ? `Detected ${components.installedVersion}. `
+    : components.state === 'reinstall'
+      ? 'Existing components could not be verified. '
+      : '';
 
   return (
     <Button
-      disabled={progress !== null || installed === undefined}
-      title="LunaTranslator hook engine and Magpie. About 66 MB, verified after download."
+      disabled={progress !== null}
+      title={`${detectedVersion}LunaTranslator ${components.targetVersion} hook engine and Magpie. Verified after download.`}
       onClick={() => void install()}
     >
       <Download />
       {progress === null
-        ? 'Install Components (66 MB)'
+        ? `${action} (${components.targetVersion})`
         : `Installing… ${progress}%`}
     </Button>
   );

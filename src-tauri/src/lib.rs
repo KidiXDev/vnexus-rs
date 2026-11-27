@@ -230,7 +230,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     let translator = translator::TranslatorService::new(
         app.handle().clone(),
-        local_data.join("luna"),
+        luna_components::component_dir(&local_data),
         translator_client,
         secrets::SecretStore::new(config_dir.join("translator-keys.bin")),
     );

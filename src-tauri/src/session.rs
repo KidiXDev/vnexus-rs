@@ -40,6 +40,7 @@ const LOCALE_EMULATOR: PinnedArchive = PinnedArchive {
     entries: &[("", "")],
     verify_files: &["LEProc.exe"],
     marker: ".leproc.sha256",
+    version: None,
 };
 
 #[derive(Clone)]

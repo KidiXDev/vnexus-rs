@@ -1,3 +1,4 @@
+use crate::luna_components::ComponentStatus;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -546,6 +547,7 @@ pub struct TranslatorLine {
 #[serde(rename_all = "camelCase")]
 pub struct TranslatorStatus {
     pub installed: bool,
+    pub components: Option<ComponentStatus>,
     pub game_id: Option<String>,
     pub game_title: Option<String>,
     pub attached: Vec<u32>,

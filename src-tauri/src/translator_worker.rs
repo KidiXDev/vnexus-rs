@@ -5,7 +5,7 @@ use super::{
 use crate::{
     commands::AppState,
     game_window,
-    luna_components::LUNA_ARCHIVE,
+    luna_components::{self, ComponentStatus},
     magpie, overlay,
     secrets::SecretStore,
     texthook,
@@ -97,7 +97,7 @@ struct Worker {
     deps: WorkerDeps,
     hook_tx: Sender<HookEvent>,
     active: Option<Active>,
-    installed: bool,
+    components: ComponentStatus,
     last_attach: Instant,
     threads_dirty: bool,
     last_threads_publish: Instant,
@@ -116,12 +116,12 @@ pub fn run(deps: WorkerDeps) {
             }
         })
         .ok();
-    let installed = LUNA_ARCHIVE.installed_sync(&deps.dir);
+    let components = luna_components::detect(&deps.dir);
     let mut worker = Worker {
         deps,
         hook_tx,
         active: None,
-        installed,
+        components,
         last_attach: Instant::now(),
         threads_dirty: false,
         last_threads_publish: Instant::now(),
@@ -203,7 +203,7 @@ impl Worker {
             Control::Stop => self.stop(),
             Control::ConfigChanged => self.reload_config(),
             Control::ComponentsInstalled => {
-                self.installed = true;
+                self.components = ComponentStatus::current();
                 self.publish_status();
             }
             Control::SelectThreads(keys) => self.select_threads(keys),
@@ -277,7 +277,7 @@ impl Worker {
             runtime.game_hwnd = None;
         }
         reset_generation();
-        let message = (!self.installed)
+        let message = (!self.components.installed())
             .then(|| "Install the translation components from the Translator page.".to_string());
         self.set_status(|status| status.message = message.clone());
     }
@@ -345,7 +345,7 @@ impl Worker {
         if active.injected {
             return;
         }
-        if !self.installed {
+        if !self.components.installed() {
             return;
         }
         let pids = pipeline::candidate_pids(&self.deps.app, active);
@@ -396,7 +396,7 @@ impl Worker {
     }
 
     fn manual_attach(&mut self, pid: u32) {
-        if self.ensure_host_started().is_err() {
+        if !self.components.installed() || self.ensure_host_started().is_err() {
             return;
         }
         let name = game_window::image_name(pid);
@@ -649,7 +649,8 @@ impl Worker {
 
     fn publish_default_status(&self) {
         self.runtime().status = TranslatorStatus {
-            installed: self.installed,
+            installed: self.components.installed(),
+            components: Some(self.components.clone()),
             ..TranslatorStatus::default()
         };
         self.emit_status();
@@ -670,10 +671,12 @@ impl Worker {
     }
 
     fn build_status(&self) -> TranslatorStatus {
-        let installed = self.installed;
+        let installed = self.components.installed();
+        let components = Some(self.components.clone());
         match self.active.as_ref() {
             Some(active) => TranslatorStatus {
                 installed,
+                components,
                 game_id: Some(active.game_id.clone()),
                 game_title: Some(active.title.clone()),
                 attached: active.attached.clone(),
@@ -684,6 +687,7 @@ impl Worker {
             },
             None => TranslatorStatus {
                 installed,
+                components,
                 ..TranslatorStatus::default()
             },
         }

@@ -18,6 +18,8 @@ use crate::{
 use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
 
+static COMPONENT_INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tauri::command]
 pub async fn translator_status(
     app: AppHandle,
@@ -199,6 +201,10 @@ pub async fn install_translator_components(
     state: State<'_, AppState>,
     progress: Channel<TransferProgress>,
 ) -> AppResult<()> {
+    let _install = COMPONENT_INSTALL.lock().await;
+    if state.translator.status().installed {
+        return Ok(());
+    }
     let dir = state.translator.dir().to_path_buf();
     LUNA_ARCHIVE
         .ensure(

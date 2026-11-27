@@ -23,6 +23,7 @@ pub struct PinnedArchive {
     pub entries: &'static [(&'static str, &'static str)],
     pub verify_files: &'static [&'static str],
     pub marker: &'static str,
+    pub version: Option<&'static str>,
 }
 
 impl PinnedArchive {
@@ -41,11 +42,12 @@ impl PinnedArchive {
         let destination = destination.to_path_buf();
         let verify_files = self.verify_files;
         let marker = self.marker;
-        blocking(move || install_valid(&destination, verify_files, marker)).await
+        let version = self.version;
+        blocking(move || install_valid(&destination, verify_files, marker, version)).await
     }
 
     pub fn installed_sync(&self, destination: &Path) -> bool {
-        install_valid(destination, self.verify_files, self.marker).unwrap_or(false)
+        install_valid(destination, self.verify_files, self.marker, self.version).unwrap_or(false)
     }
 
     async fn install(&self, destination: &Path, progress: Option<Progress<'_>>) -> AppResult<()> {
@@ -68,6 +70,7 @@ impl PinnedArchive {
             entries: self.entries,
             verify_files: self.verify_files,
             marker: self.marker,
+            version: self.version,
         };
         let archive_for_install = archive.clone();
         let destination = destination.to_path_buf();
@@ -142,6 +145,7 @@ struct ExtractSpec {
     entries: &'static [(&'static str, &'static str)],
     verify_files: &'static [&'static str],
     marker: &'static str,
+    version: Option<&'static str>,
 }
 
 impl ExtractSpec {
@@ -152,13 +156,14 @@ impl ExtractSpec {
         let staging = parent.join(format!(".install-{}.staging", Uuid::new_v4()));
         std::fs::create_dir_all(&staging)?;
         let result = self.extract(archive, &staging).and_then(|_| {
-            let hashes = marker_contents(&staging, self.verify_files).map_err(|_| {
-                AppError::new(
-                    "io",
-                    format!("{} archive is missing required files", self.label),
-                )
-            })?;
-            std::fs::write(staging.join(self.marker), hashes)?;
+            let contents =
+                marker_contents(&staging, self.verify_files, self.version).map_err(|_| {
+                    AppError::new(
+                        "io",
+                        format!("{} archive is missing required files", self.label),
+                    )
+                })?;
+            std::fs::write(staging.join(self.marker), contents)?;
             replace_directory(&staging, destination)
         });
         if staging.exists() {
@@ -247,15 +252,27 @@ fn mapped_targets(entries: &[(&str, &str)], relative: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn marker_contents(directory: &Path, verify_files: &[&str]) -> AppResult<String> {
-    verify_files
-        .iter()
-        .map(|file| hash_file(&directory.join(file)))
-        .collect::<AppResult<Vec<_>>>()
-        .map(|hashes| hashes.join("\n"))
+fn marker_contents(
+    directory: &Path,
+    verify_files: &[&str],
+    version: Option<&str>,
+) -> AppResult<String> {
+    let mut lines = Vec::new();
+    if let Some(version) = version {
+        lines.push(format!("version={version}"));
+    }
+    for file in verify_files {
+        lines.push(hash_file(&directory.join(file))?);
+    }
+    Ok(lines.join("\n"))
 }
 
-fn install_valid(directory: &Path, verify_files: &[&str], marker: &str) -> AppResult<bool> {
+pub(crate) fn install_valid(
+    directory: &Path,
+    verify_files: &[&str],
+    marker: &str,
+    version: Option<&str>,
+) -> AppResult<bool> {
     let marker = directory.join(marker);
     if !marker.is_file()
         || verify_files
@@ -269,7 +286,7 @@ fn install_valid(directory: &Path, verify_files: &[&str], marker: &str) -> AppRe
         Err(error) if error.kind() == std::io::ErrorKind::InvalidData => return Ok(false),
         Err(error) => return Err(error.into()),
     };
-    Ok(expected.trim() == marker_contents(directory, verify_files)?)
+    Ok(expected.trim() == marker_contents(directory, verify_files, version)?)
 }
 
 fn replace_directory(staging: &Path, destination: &Path) -> AppResult<()> {
@@ -330,6 +347,7 @@ mod tests {
         ],
         verify_files: &["Host.dll", "Tool/a.dll"],
         marker: ".install.sha256",
+        version: None,
     };
 
     fn archive(entries: &[(&str, &[u8])]) -> PathBuf {
@@ -368,10 +386,10 @@ mod tests {
             b"runtime"
         );
         assert!(!destination.join("unused.bin").exists());
-        assert!(install_valid(&destination, SPEC.verify_files, SPEC.marker).unwrap());
+        assert!(install_valid(&destination, SPEC.verify_files, SPEC.marker, None).unwrap());
 
         std::fs::write(destination.join("Host.dll"), b"tampered").unwrap();
-        assert!(!install_valid(&destination, SPEC.verify_files, SPEC.marker).unwrap());
+        assert!(!install_valid(&destination, SPEC.verify_files, SPEC.marker, None).unwrap());
         let _ = std::fs::remove_dir_all(destination);
         let _ = std::fs::remove_file(archive);
     }
@@ -382,6 +400,57 @@ mod tests {
         let destination = std::env::temp_dir().join(format!("vnexus-installer-{}", Uuid::new_v4()));
         assert!(SPEC.install(&archive, &destination).is_err());
         assert!(!destination.exists());
+        let _ = std::fs::remove_file(archive);
+    }
+
+    #[test]
+    fn detects_luna_versions_and_repairs_unverified_components() {
+        use crate::luna_components::{self, ComponentState, LUNA_ARCHIVE};
+
+        let root = std::env::temp_dir().join(format!("vnexus-luna-{}", Uuid::new_v4()));
+        let current = luna_components::component_dir(&root);
+        let state = || luna_components::detect(&current).state;
+        assert_eq!(state(), ComponentState::Missing);
+
+        let archive = archive(&[
+            ("LunaTranslator_x64/files/LunaHook/LunaHost64.dll", b"host"),
+            ("LunaTranslator_x64/files/LunaHook/LunaHook32.dll", b"32"),
+            ("LunaTranslator_x64/files/LunaHook/LunaHook64.dll", b"64"),
+            ("LunaTranslator_x64/files/LunaSubprocess32.exe", b"helper32"),
+            ("LunaTranslator_x64/files/LunaSubprocess64.exe", b"helper64"),
+            ("LunaTranslator_x64/files/Magpie/Magpie.Core.exe", b"magpie"),
+        ]);
+        let mut spec = ExtractSpec {
+            label: LUNA_ARCHIVE.label,
+            max_unpacked: LUNA_ARCHIVE.max_unpacked,
+            entries: LUNA_ARCHIVE.entries,
+            verify_files: LUNA_ARCHIVE.verify_files,
+            marker: LUNA_ARCHIVE.marker,
+            version: None,
+        };
+        let legacy = root.join("luna");
+        spec.install(&archive, &legacy).unwrap();
+        let old_marker = std::fs::read(legacy.join(spec.marker)).unwrap();
+        spec.install(&archive, &current).unwrap();
+        assert_eq!(state(), ComponentState::Reinstall);
+
+        let previous = root.join("luna-v10.17.1.11");
+        spec.version = Some("10.17.1.11");
+        spec.install(&archive, &previous).unwrap();
+        assert_eq!(state(), ComponentState::UpdateAvailable);
+        let previous_status = serde_json::to_value(luna_components::detect(&current)).unwrap();
+        assert_eq!(previous_status["installedVersion"], "10.17.1.11");
+
+        spec.version = LUNA_ARCHIVE.version;
+        spec.install(&archive, &current).unwrap();
+        assert_eq!(state(), ComponentState::Current);
+        assert_eq!(std::fs::read(legacy.join(spec.marker)).unwrap(), old_marker);
+        std::fs::write(current.join(LUNA_ARCHIVE.verify_files[0]), b"damaged").unwrap();
+        assert_eq!(state(), ComponentState::UpdateAvailable);
+        std::fs::write(previous.join(spec.marker), b"version=wrong").unwrap();
+        assert_eq!(state(), ComponentState::Reinstall);
+
+        let _ = std::fs::remove_dir_all(root);
         let _ = std::fs::remove_file(archive);
     }
 

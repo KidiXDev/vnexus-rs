@@ -1,4 +1,5 @@
 use crate::{
+    luna_components::ComponentStatus,
     secrets::SecretStore,
     textproc,
     translate::{self},
@@ -169,12 +170,15 @@ impl TranslatorService {
     }
 
     pub fn components_installed(&self) {
-        self.inner
-            .runtime
-            .write()
-            .expect("translator runtime poisoned")
-            .status
-            .installed = true;
+        {
+            let mut runtime = self
+                .inner
+                .runtime
+                .write()
+                .expect("translator runtime poisoned");
+            runtime.status.installed = true;
+            runtime.status.components = Some(ComponentStatus::current());
+        }
         self.send(Control::ComponentsInstalled);
     }
 
