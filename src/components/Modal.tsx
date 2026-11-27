@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+
+import { PendingLabel } from '@/components/PendingLabel';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,7 +11,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog';
-import { PendingLabel } from '@/components/PendingLabel';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,7 +20,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import type { ReactNode } from 'react';
 
 export function Modal({
   open,

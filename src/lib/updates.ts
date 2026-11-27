@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+
 import { api, errorMessage } from '@/lib/api';
 
 export const REPOSITORY_URL = 'https://github.com/KidiXDev/vnexus-rs';

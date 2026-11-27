@@ -1,4 +1,3 @@
-import { PendingLabel } from '@/components/PendingLabel';
 import {
   Check,
   Database,
@@ -12,6 +11,8 @@ import {
   SearchIcon
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+
+import { PendingLabel } from '@/components/PendingLabel';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { api, dialogs } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { GameInput } from '@/types/models';
+
 import { DatePicker } from './DatePicker';
 import {
   CoverPicker,

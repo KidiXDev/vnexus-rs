@@ -1,3 +1,4 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Copy,
   Eye,
@@ -17,7 +18,7 @@ import {
   X
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+
 import { api } from '@/lib/api';
 import type { OverlayConfig, TranslatorStatus } from '@/types/translator';
 

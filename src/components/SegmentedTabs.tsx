@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export interface SegmentedTab<T extends string> {

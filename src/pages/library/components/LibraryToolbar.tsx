@@ -9,6 +9,7 @@ import {
   X
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -196,7 +197,7 @@ export function LibraryToolbar({
                     </Badge>
                   )}
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="glassmorphism border-border/30 w-full">
+                <DropdownMenuContent className="glassmorphism w-full border-border/30">
                   {filters.map((item) => (
                     <DropdownMenuItem
                       key={item.value}
@@ -288,7 +289,7 @@ export function LibraryToolbar({
         </div>
       </div>
       {hasActiveFilters && (
-        <div className="animate-in fade-in slide-in-from-top-1 flex shrink-0 flex-wrap items-center gap-2 motion-reduce:animate-none">
+        <div className="flex shrink-0 animate-in flex-wrap items-center gap-2 fade-in slide-in-from-top-1 motion-reduce:animate-none">
           <span className="text-sm text-muted-foreground">Active filters:</span>
           {search && (
             <Badge

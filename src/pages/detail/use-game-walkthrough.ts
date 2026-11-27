@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
+
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { isSeiyaWalkthrough } from '@/lib/walkthrough';

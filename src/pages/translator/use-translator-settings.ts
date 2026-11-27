@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useDebouncedCallback } from 'use-debounce';
+import { useEffect } from 'react';
 import { toast } from 'sonner';
+import { useDebouncedCallback } from 'use-debounce';
+
 import {
   api,
   disposeListeners,

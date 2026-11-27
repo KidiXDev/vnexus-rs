@@ -1,8 +1,9 @@
+import { Download, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Download, Trash2 } from 'lucide-react';
-import { ErrorState, LoadingState } from '@/components/Page';
+
 import { useConfirm } from '@/components/ConfirmProvider';
+import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';

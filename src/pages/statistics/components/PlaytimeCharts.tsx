@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import {
@@ -15,6 +16,7 @@ import {
   type PlaytimeBucket
 } from '@/lib/statistics';
 import type { DailyPlaytime } from '@/types/models';
+
 import { EmptyHistory, StatisticsPanel } from './StatisticsPanel';
 
 const chartConfig = {
@@ -50,7 +52,7 @@ function playtimeTooltipRow(
   return (
     <span className="flex w-full items-center justify-between gap-4">
       <span className="text-muted-foreground">Playtime</span>
-      <span className="font-mono font-medium tabular-nums text-foreground">
+      <span className="font-mono font-medium text-foreground tabular-nums">
         {formatDuration(item.payload?.seconds ?? 0)}
       </span>
     </span>

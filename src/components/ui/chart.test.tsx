@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BarChart } from 'recharts';
 import { describe, expect, it } from 'vitest';
+
 import { ChartContainer } from '@/components/ui/chart';
 
 describe('ChartContainer', () => {

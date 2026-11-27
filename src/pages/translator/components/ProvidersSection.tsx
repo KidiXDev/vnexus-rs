@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bot,
   ChevronDown,
@@ -12,8 +12,9 @@ import {
   RotateCcw,
   Trash2
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+
 import { ActionContextMenu } from '@/components/ActionContextMenu';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { PendingLabel } from '@/components/PendingLabel';

@@ -2,6 +2,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+
 import { useModal } from './use-modal';
 
 describe('useModal', () => {

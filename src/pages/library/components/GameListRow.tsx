@@ -1,9 +1,11 @@
 import { memo } from 'react';
+
 import { CoverImage } from '@/components/CoverImage';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, formatPlaytime } from '@/lib/format';
 import { cn, staggerStyle } from '@/lib/utils';
 import type { GameListItem } from '@/types/models';
+
 import type { GameActionHandlers } from './GameActions';
 
 export const GameListRow = memo(function GameListRow({

@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import {
   ArrowLeft,
   BookOpen,
@@ -18,12 +17,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { CoverImage } from '@/components/CoverImage';
-import { Spinner } from '@/components/ui/spinner';
-import { RemoteImage } from '@/components/RemoteImage';
+import { toast } from 'sonner';
+
 import { useConfirm } from '@/components/ConfirmProvider';
-import { deleteGameConfirmation } from '@/lib/confirmations';
+import { CoverImage } from '@/components/CoverImage';
 import { ErrorState } from '@/components/Page';
+import { RemoteImage } from '@/components/RemoteImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -36,12 +35,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, dialogs, errorMessage } from '@/lib/api';
+import { deleteGameConfirmation } from '@/lib/confirmations';
 import { coverSources } from '@/lib/covers';
 import { formatReleaseDate } from '@/lib/format';
 import { gameInputFromDetail } from '@/lib/games';
-import { withMinimumDuration } from '@/lib/utils';
 import {
   applyFavorite,
   applyGameDeleted,
@@ -50,17 +50,19 @@ import {
   reconcileRunningGames,
   refreshGameQueries
 } from '@/lib/query';
+import { withMinimumDuration } from '@/lib/utils';
+import { gameTranslatorKey } from '@/pages/translator/use-translator-settings';
 import { useUiStore } from '@/stores/ui-store';
 import type { BootstrapData, GameInput } from '@/types/models';
 import type { GameTranslatorSettings } from '@/types/translator';
+
 import { CharactersTab } from './components/CharactersTab';
 import { GameTranslatorDialog } from './components/GameTranslatorDialog';
-import { gameTranslatorKey } from '@/pages/translator/use-translator-settings';
 import { OverviewTab } from './components/OverviewTab';
-import { WalkthroughDialog } from './components/WalkthroughDialog';
-import { useGameWalkthrough } from './use-game-walkthrough';
 import { PlayingControls } from './components/PlayingControls';
 import { ScreenshotsTab } from './components/ScreenshotsTab';
+import { WalkthroughDialog } from './components/WalkthroughDialog';
+import { useGameWalkthrough } from './use-game-walkthrough';
 
 type DetailTab = 'overview' | 'screenshots' | 'characters';
 const MIN_LAUNCHING_MS = 1200;
@@ -69,7 +71,7 @@ function DetailLoading() {
   return (
     <div className="h-full overflow-hidden">
       <div className="relative h-[60vh] min-h-96 bg-muted/20">
-        <div className="absolute right-6 top-4 flex gap-2">
+        <div className="absolute top-4 right-6 flex gap-2">
           <Skeleton className="size-9" />
           <Skeleton className="size-9" />
         </div>
@@ -317,7 +319,7 @@ export default function GameDetailPage() {
             <div className="absolute inset-0 bg-linear-to-t from-background via-background/60 to-transparent" />
           </div>
         )}
-        <div className="container absolute inset-x-0 bottom-0 mx-auto p-6">
+        <div className="absolute inset-x-0 bottom-0 container mx-auto p-6">
           <div className="flex items-end gap-6">
             <div className="w-32 shrink-0 sm:w-48">
               <div className="relative aspect-2/3 overflow-hidden rounded-xl border border-border/20 shadow-2xl">
@@ -329,7 +331,7 @@ export default function GameDetailPage() {
                   displayWidth={192}
                 />
                 {isRunning && (
-                  <span className="absolute right-2 top-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
+                  <span className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
                     <i className="size-2 animate-pulse rounded-full bg-green-500" />{' '}
                     Running
                   </span>
@@ -495,7 +497,7 @@ export default function GameDetailPage() {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="relative z-10 transition-colors duration-300 data-active:bg-transparent data-active:border-transparent data-active:shadow-none dark:data-active:bg-transparent dark:data-active:border-transparent"
+                  className="relative z-10 transition-colors duration-300 data-active:border-transparent data-active:bg-transparent data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent"
                 >
                   <span className="relative z-20 capitalize">{value}</span>
                 </TabsTrigger>
@@ -505,7 +507,7 @@ export default function GameDetailPage() {
         </Tabs>
         <div
           key={tab}
-          className="animate-in fade-in slide-in-from-bottom-1 mt-8 duration-200 motion-reduce:animate-none"
+          className="mt-8 animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
         >
           {tab === 'overview' && (
             <OverviewTab

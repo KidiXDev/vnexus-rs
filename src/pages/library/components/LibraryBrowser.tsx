@@ -1,5 +1,3 @@
-import { withMinimumDuration } from '@/lib/utils';
-import { toast } from 'sonner';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -9,20 +7,24 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Filter, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
+
 import { usePageTransition } from '@/components/AppShell';
 import { useConfirm } from '@/components/ConfirmProvider';
-import { deleteGameConfirmation } from '@/lib/confirmations';
 import { ErrorState, LoadingState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
+import { deleteGameConfirmation } from '@/lib/confirmations';
 import { applyFavorite, applyGameDeleted, queryKeys } from '@/lib/query';
 import { prepareGamePage } from '@/lib/query';
+import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
+
+import { GameContextMenu, type GameActionHandlers } from './GameActions';
 import { GameCard } from './GameCard';
 import { GameListRow } from './GameListRow';
-import { GameContextMenu, type GameActionHandlers } from './GameActions';
 import { useLibraryLookahead } from './use-library-lookahead';
 
 function useResizeWidth(ref: React.RefObject<HTMLDivElement | null>) {
@@ -107,7 +109,7 @@ const LIST_ROW_HEIGHT = 136;
 function CardPlaceholder() {
   return (
     <div className="aspect-2/3 w-full overflow-hidden rounded-md border border-border/30 bg-card">
-      <Skeleton className="size-full rounded-none animate-none" />
+      <Skeleton className="size-full animate-none rounded-none" />
     </div>
   );
 }
@@ -115,7 +117,7 @@ function CardPlaceholder() {
 function RowPlaceholder() {
   return (
     <div className="flex h-32 items-center gap-4 rounded-xl border border-border/30 bg-card p-4">
-      <Skeleton className="h-24 w-16 shrink-0 rounded-lg animate-none" />
+      <Skeleton className="h-24 w-16 shrink-0 animate-none rounded-lg" />
       <div className="flex-1 space-y-2">
         <Skeleton className="h-5 w-1/3 animate-none" />
         <Skeleton className="h-4 w-1/5 animate-none" />
@@ -263,7 +265,7 @@ function ListBrowser({
   return (
     <div
       ref={parent}
-      className="custom-scrollbar h-full overflow-y-auto overflow-x-hidden"
+      className="custom-scrollbar h-full overflow-x-hidden overflow-y-auto"
       style={{ contain: 'strict', overflowAnchor: 'none' }}
       data-scrolling={virtualizer.isScrolling || undefined}
       onScroll={onScroll}

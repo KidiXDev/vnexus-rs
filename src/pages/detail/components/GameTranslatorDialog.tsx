@@ -1,4 +1,6 @@
 import { ExternalLink } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -7,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { GameTranslatorForm } from '@/pages/translator/components/GameTranslatorForm';
 

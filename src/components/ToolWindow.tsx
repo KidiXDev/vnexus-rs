@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import type { ReactNode } from 'react';
+
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { TitleBar } from '@/components/TitleBar';
-import { useTauriEvent } from '@/hooks/use-tauri-event';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useTauriEvent } from '@/hooks/use-tauri-event';
 
 declare global {
   interface Window {

@@ -11,14 +11,16 @@ import {
   X
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+
 import { CoverImage } from '@/components/CoverImage';
 import { PendingLabel } from '@/components/PendingLabel';
-import { plainVndbText } from '@/components/VndbText';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
+import { plainVndbText } from '@/components/VndbText';
 import { api, dialogs } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { GameInput } from '@/types/models';
+
 import {
   CoverPicker,
   DiscordFields,
@@ -64,7 +66,7 @@ function Stepper({
               disabled={index > reachable}
               onClick={() => onStep(index)}
               aria-current={current ? 'step' : undefined}
-              className="flex items-center gap-3 rounded-lg p-1 pr-2 text-left transition-colors enabled:hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
+              className="flex items-center gap-3 rounded-lg p-1 pr-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none enabled:hover:bg-muted/60 disabled:opacity-60"
             >
               <span
                 className={cn(

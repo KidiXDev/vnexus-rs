@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+
 import type { LibraryViewConfig, RunningGame, ViewMode } from '@/types/models';
 
 interface UiState {

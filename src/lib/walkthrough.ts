@@ -16,8 +16,7 @@ export async function translateWalkthroughPage(
     rows.flat().flatMap((cell) => cell.lines)
   );
   for (const line of lines)
-    if (line.kind === 'text')
-      for (const span of line.spans) collect(span.text);
+    if (line.kind === 'text') for (const span of line.spans) collect(span.text);
 
   const originals = [...texts];
   if (originals.length === 0) return page;

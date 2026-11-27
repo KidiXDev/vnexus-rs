@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+
 import { ErrorState } from '@/components/Page';
 import { describeError, logToFile } from '@/lib/log';
 

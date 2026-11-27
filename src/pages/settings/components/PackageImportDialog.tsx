@@ -1,6 +1,7 @@
-import { PendingLabel } from '@/components/PendingLabel';
 import { PackageOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
+
+import { PendingLabel } from '@/components/PendingLabel';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -25,6 +26,7 @@ import type {
   PackagePreview,
   TransferProgress
 } from '@/types/models';
+
 import {
   TransferProgressPanel,
   TransferResultPanel,

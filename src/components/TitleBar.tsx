@@ -1,8 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, X } from 'lucide-react';
 import { useEffect, type MouseEvent } from 'react';
-import { appIcon } from '@/lib/app-icon';
+
 import { Button } from '@/components/ui/button';
+import { appIcon } from '@/lib/app-icon';
 
 const appWindow = getCurrentWindow();
 
@@ -52,7 +53,7 @@ export function TitleBar({
 
   return (
     <header
-      className="drag glassmorphism relative z-100 flex h-9 shrink-0 select-none items-center justify-between border-x-0 border-t-0 border-b-border/30 text-foreground"
+      className="drag glassmorphism relative z-100 flex h-9 shrink-0 items-center justify-between border-x-0 border-t-0 border-b-border/30 text-foreground select-none"
       role="toolbar"
       aria-label="Window controls"
       tabIndex={-1}

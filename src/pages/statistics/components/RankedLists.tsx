@@ -1,7 +1,9 @@
 import { useNavigate } from 'react-router';
+
 import { CoverImage } from '@/components/CoverImage';
 import { formatDuration } from '@/lib/statistics';
 import type { GamePlaytime, PlaySession, TagPlaytime } from '@/types/models';
+
 import { EmptyHistory, StatisticsPanel } from './StatisticsPanel';
 
 const sessionDate = new Intl.DateTimeFormat(undefined, {
@@ -68,7 +70,7 @@ export function TopGamesList({ games }: { games: GamePlaytime[] }) {
                 className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary"
                 onClick={() => navigate(`/game/${game.gameId}`)}
               >
-                <span className="w-5 shrink-0 text-center text-sm tabular-nums text-muted-foreground">
+                <span className="w-5 shrink-0 text-center text-sm text-muted-foreground tabular-nums">
                   {index + 1}
                 </span>
                 <Thumbnail title={game.title} cover320={game.cover320} />
@@ -77,7 +79,7 @@ export function TopGamesList({ games }: { games: GamePlaytime[] }) {
                     <span className="truncate text-sm font-medium">
                       {game.title}
                     </span>
-                    <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+                    <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
                       {formatDuration(game.playtimeSeconds)}
                     </span>
                   </span>
@@ -107,7 +109,7 @@ export function TopTagsList({ tags }: { tags: TagPlaytime[] }) {
             <li key={tag.tag}>
               <span className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="truncate font-medium">{tag.tag}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">
+                <span className="shrink-0 text-muted-foreground tabular-nums">
                   {formatDuration(tag.playtimeSeconds)} · {tag.gameCount}{' '}
                   {tag.gameCount === 1 ? 'game' : 'games'}
                 </span>
@@ -148,7 +150,7 @@ export function RecentSessionsList({ sessions }: { sessions: PlaySession[] }) {
                     {sessionDate.format(session.startedAt * 1000)}
                   </span>
                 </span>
-                <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
                   {formatDuration(session.seconds)}
                 </span>
               </button>

@@ -8,6 +8,7 @@ import {
   type RefObject
 } from 'react';
 import { useLocation, useOutlet } from 'react-router';
+
 import { preloadRoute } from '@/lib/routes';
 
 const FADE_MS = 300;

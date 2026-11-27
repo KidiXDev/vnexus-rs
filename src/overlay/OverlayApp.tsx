@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+
+import { useTauriEvent } from '@/hooks/use-tauri-event';
 import {
   api,
   disposeListeners,
@@ -9,21 +11,20 @@ import {
   onTranslatorResult,
   onTranslatorStatus
 } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { displayReducer, initialDisplay } from '@/overlay/display-state';
+import {
+  originalStyle,
+  panelStyle,
+  translationStyle
+} from '@/overlay/overlay-style';
+import { OverlayToolbar } from '@/overlay/OverlayToolbar';
 import type {
   OverlayConfig,
   ProviderResult,
   TranslatorConfig,
   TranslatorStatus
 } from '@/types/translator';
-import { displayReducer, initialDisplay } from '@/overlay/display-state';
-import { OverlayToolbar } from '@/overlay/OverlayToolbar';
-import { cn } from '@/lib/utils';
-import { useTauriEvent } from '@/hooks/use-tauri-event';
-import {
-  originalStyle,
-  panelStyle,
-  translationStyle
-} from '@/overlay/overlay-style';
 
 const OVERLAY_LABEL = 'overlay';
 const TOOLBAR_HEIGHT = 36;
@@ -262,7 +263,7 @@ export default function OverlayApp() {
           onMouseDown={() =>
             void getCurrentWindow().startResizeDragging('SouthEast')
           }
-          className="absolute bottom-0 right-0 size-4 cursor-nwse-resize"
+          className="absolute right-0 bottom-0 size-4 cursor-nwse-resize"
         />
       </div>
     </div>

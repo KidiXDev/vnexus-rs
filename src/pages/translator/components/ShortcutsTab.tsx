@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
+
 import { FieldError } from '@/components/ui/field';
 import {
   InputGroup,

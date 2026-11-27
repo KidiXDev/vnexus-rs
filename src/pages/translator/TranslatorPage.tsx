@@ -1,6 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import {
   BookA,
   Download,
@@ -12,6 +10,9 @@ import {
   Square,
   Wand2
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { SegmentedTabs, type SegmentedTab } from '@/components/SegmentedTabs';
 import { Button } from '@/components/ui/button';
@@ -123,7 +124,7 @@ export default function TranslatorPage() {
         <SegmentedTabs tabs={TABS} value={tab} onChange={setTab} />
         <div
           key={tab}
-          className="animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none"
+          className="animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
         >
           {tab === 'general' && (
             <GeneralTab config={config} onChange={commit} />

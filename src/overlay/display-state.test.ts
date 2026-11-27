@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { displayReducer, initialDisplay } from '@/overlay/display-state';
 import type { ProviderResult, TranslatorLine } from '@/types/translator';
 

@@ -12,10 +12,9 @@ import {
   Venus
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
-import { preloadImage } from '@/lib/image-cache';
-import { VndbText } from '@/components/VndbText';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,11 +32,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VndbText } from '@/components/VndbText';
+import { useModal } from '@/hooks/use-modal';
 import { api, errorMessage } from '@/lib/api';
 import { imageAllowed, remoteImage } from '@/lib/covers';
+import { preloadImage } from '@/lib/image-cache';
 import { queryKeys } from '@/lib/query';
 import { staggerStyle } from '@/lib/utils';
-import { useModal } from '@/hooks/use-modal';
 import type {
   SpoilerLevel,
   VndbCharacter,
@@ -121,7 +122,7 @@ function CharacterCard({
   return (
     <button
       type="button"
-      className="stagger-in group w-full min-w-0 text-left [content-visibility:auto] [contain-intrinsic-size:auto_220px_auto_320px]"
+      className="stagger-in group w-full min-w-0 text-left [contain-intrinsic-size:auto_220px_auto_320px] [content-visibility:auto]"
       style={staggerStyle(index)}
       aria-label={`View ${character.name}`}
       onClick={onSelect}
@@ -391,7 +392,7 @@ function CharacterDialog({
           )}
         </DialogHeader>
         <div key={character.vndbId} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="animate-in fade-in slide-in-from-bottom-2 flex flex-col gap-8 p-6 duration-300 md:flex-row">
+          <div className="flex animate-in flex-col gap-8 p-6 duration-300 fade-in slide-in-from-bottom-2 md:flex-row">
             <aside className="mx-auto w-64 shrink-0 md:mx-0 md:w-72 lg:w-80">
               <div className="relative aspect-4/5 overflow-hidden rounded-xl border border-border/50 bg-muted/20 shadow-xl">
                 {image ? (
@@ -408,7 +409,7 @@ function CharacterDialog({
                 )}
               </div>
               <div className="mt-4 rounded-lg border border-border/50 bg-muted/30 p-4 text-center">
-                <span className="mb-2 block text-sm font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="mb-2 block text-sm font-medium tracking-wider text-muted-foreground uppercase">
                   Voiced By
                 </span>
                 {character.voiceActors.length > 0 ? (
@@ -425,7 +426,7 @@ function CharacterDialog({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm italic text-muted-foreground">
+                  <p className="text-sm text-muted-foreground italic">
                     Not Voiced
                   </p>
                 )}
@@ -479,7 +480,7 @@ function CharacterDialog({
                       {character.description}
                     </VndbText>
                   ) : (
-                    <span className="italic text-muted-foreground">
+                    <span className="text-muted-foreground italic">
                       No Description
                     </span>
                   )}

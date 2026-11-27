@@ -1,6 +1,7 @@
-import { useState } from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Gamepad2, Globe } from 'lucide-react';
+import { useState } from 'react';
+
 import { Page } from '@/components/Page';
 import { SegmentedTabs, type SegmentedTab } from '@/components/SegmentedTabs';
 import {
@@ -10,8 +11,8 @@ import {
 } from '@/components/ToolWindow';
 import { api } from '@/lib/api';
 import { queryClient, queryKeys } from '@/lib/query';
-import TranslatorPage from '@/pages/translator/TranslatorPage';
 import { GameTranslatorForm } from '@/pages/translator/components/GameTranslatorForm';
+import TranslatorPage from '@/pages/translator/TranslatorPage';
 import { useTranslatorSync } from '@/pages/translator/use-translator-settings';
 
 interface SettingsView {

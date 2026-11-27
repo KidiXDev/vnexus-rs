@@ -1,17 +1,19 @@
-import { withMinimumDuration } from '@/lib/utils';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { PencilLine, WandSparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { PencilLine, WandSparkles } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { useConfirm } from '@/components/ConfirmProvider';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useModal } from '@/hooks/use-modal';
 import { api, BackendError, errorMessage } from '@/lib/api';
 import { gameInputFromDetail } from '@/lib/games';
 import { queryClient, queryKeys, refreshGameQueries } from '@/lib/query';
-import { useModal } from '@/hooks/use-modal';
+import { withMinimumDuration } from '@/lib/utils';
 import type { GameInput, VndbOverview } from '@/types/models';
+
 import { GameForm } from './components/GameForm';
 import { GameWizard } from './components/GameWizard';
 import { VndbSearchDialog } from './components/VndbSearchDialog';

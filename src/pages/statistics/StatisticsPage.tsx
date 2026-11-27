@@ -8,10 +8,12 @@ import {
   Timer,
   type LucideIcon
 } from 'lucide-react';
+
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { formatDuration, playStreaks } from '@/lib/statistics';
+
 import {
   ActivityChart,
   HourChart,

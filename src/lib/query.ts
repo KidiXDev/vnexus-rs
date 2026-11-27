@@ -1,4 +1,3 @@
-import { toast } from 'sonner';
 import {
   MutationCache,
   QueryCache,
@@ -6,6 +5,8 @@ import {
   queryOptions,
   type InfiniteData
 } from '@tanstack/react-query';
+import { toast } from 'sonner';
+
 import { api } from '@/lib/api';
 import { coverSources } from '@/lib/covers';
 import { preloadImage } from '@/lib/image-cache';

@@ -9,10 +9,11 @@ import {
   UserRound
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { VndbText } from '@/components/VndbText';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { VndbText } from '@/components/VndbText';
 import { api, errorMessage } from '@/lib/api';
 import {
   formatBytes,
@@ -74,7 +75,7 @@ export function OverviewTab({
               maxHeight: sideHeight ? Math.max(180, sideHeight - 100) : 500
             }}
           >
-            <div className="wrap-break-word leading-relaxed text-muted-foreground">
+            <div className="leading-relaxed wrap-break-word text-muted-foreground">
               <VndbText>
                 {game.description || 'No description available.'}
               </VndbText>

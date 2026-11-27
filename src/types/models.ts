@@ -2,7 +2,11 @@ import type { TranslatorConfig } from '@/types/translator';
 
 export type LibraryFilter = 'all' | 'recent' | 'favorite' | 'highPlaytime';
 export type GameSort =
-  'lastPlayed' | 'title' | 'playtime' | 'dateAdded' | 'releaseDate';
+  | 'lastPlayed'
+  | 'title'
+  | 'playtime'
+  | 'dateAdded'
+  | 'releaseDate';
 export type SortDirection = 'asc' | 'desc';
 export type ViewMode = 'grid' | 'list';
 export type ExplicitLevel = 'safe' | 'suggestive' | 'explicit';

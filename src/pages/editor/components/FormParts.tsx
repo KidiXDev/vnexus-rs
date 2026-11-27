@@ -1,5 +1,6 @@
 import { ImagePlus, Trash2, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+
 import { CoverImage } from '@/components/CoverImage';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -9,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { SettingRow } from '@/pages/settings/components/SettingsSection';
 import type { GameInput } from '@/types/models';
+
 import { TokenInput } from './TokenInput';
 
 export type SetField = <K extends keyof GameInput>(
@@ -45,7 +47,7 @@ export function VndbField({
       {loading && (
         <Skeleton
           className={cn(
-            'animate-in fade-in absolute inset-0 duration-200',
+            'absolute inset-0 animate-in duration-200 fade-in',
             className
           )}
         />

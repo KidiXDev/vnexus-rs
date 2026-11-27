@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   createContext,
   Suspense,
@@ -6,7 +7,7 @@ import {
   useRef,
   useState
 } from 'react';
-import { useQuery } from '@tanstack/react-query';
+
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';

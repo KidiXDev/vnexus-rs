@@ -1,6 +1,7 @@
-import { useState } from 'react';
 import { BookA, Eraser, Replace, SpellCheck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useState } from 'react';
+
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { NounListEditor } from '@/pages/translator/components/NounListEditor';

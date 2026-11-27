@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
-import { preloadImage } from '@/lib/image-cache';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useModal } from '@/hooks/use-modal';
 import { api, errorMessage } from '@/lib/api';
 import { imageAllowed, localImage, remoteImage } from '@/lib/covers';
+import { preloadImage } from '@/lib/image-cache';
 import { queryKeys } from '@/lib/query';
 import { staggerStyle } from '@/lib/utils';
-import { useModal } from '@/hooks/use-modal';
 import type { VndbContentConfig, VndbImage } from '@/types/models';
 
 const explicitLimit = { safe: 0, suggestive: 1, explicit: 2 } as const;
@@ -148,7 +149,7 @@ export function ScreenshotsTab({
             <button
               type="button"
               key={image.url}
-              className="stagger-in group cursor-pointer text-left [content-visibility:auto] [contain-intrinsic-size:240px_135px]"
+              className="stagger-in group cursor-pointer text-left [contain-intrinsic-size:240px_135px] [content-visibility:auto]"
               style={staggerStyle(index)}
               aria-label={`Open screenshot ${index + 1}`}
               onClick={() => viewer.show(index)}
@@ -158,12 +159,12 @@ export function ScreenshotsTab({
               <span className="relative block aspect-video overflow-hidden rounded-lg border border-border/30 bg-card transition-colors group-hover:border-primary/30">
                 <ScreenshotThumbnail image={image} index={index} blur={blur} />
                 {image.sexual > 0 && (
-                  <Badge className="absolute right-3 top-3 z-10 bg-red-500 text-white shadow-lg hover:bg-red-600">
+                  <Badge className="absolute top-3 right-3 z-10 bg-red-500 text-white shadow-lg hover:bg-red-600">
                     {image.sexual > 1 ? 'NSFW' : 'Suggestive'}
                   </Badge>
                 )}
                 {image.violence > 0 && (
-                  <Badge className="absolute left-3 top-3 z-10 bg-orange-500 text-white shadow-lg hover:bg-orange-600">
+                  <Badge className="absolute top-3 left-3 z-10 bg-orange-500 text-white shadow-lg hover:bg-orange-600">
                     Violence
                   </Badge>
                 )}
@@ -200,7 +201,7 @@ export function ScreenshotsTab({
               alt={`Screenshot ${(selectedIndex ?? 0) + 1}`}
               width={selected.width ?? undefined}
               height={selected.height ?? undefined}
-              className="animate-in fade-in zoom-in-98 size-full rounded-lg shadow-2xl duration-200"
+              className="size-full animate-in rounded-lg shadow-2xl duration-200 fade-in zoom-in-98"
               imageClassName="size-full object-contain"
             />
           )}

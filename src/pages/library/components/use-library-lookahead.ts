@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+
 import { coverSource } from '@/lib/covers';
 import { prefetchImages } from '@/lib/image-cache';
 import type { GameListItem } from '@/types/models';

@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+
 import {
   ContextMenu,
   ContextMenuContent,
@@ -31,7 +32,14 @@ export function ActionContextMenu({
       <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
       <ContextMenuContent className="glassmorphism border-border/30">
         {actions.map(
-          ({ label, icon: Icon, onSelect, destructive, disabled, separated }) => (
+          ({
+            label,
+            icon: Icon,
+            onSelect,
+            destructive,
+            disabled,
+            separated
+          }) => (
             <Fragment key={label}>
               {separated && <ContextMenuSeparator />}
               <ContextMenuItem

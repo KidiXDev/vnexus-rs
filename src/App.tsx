@@ -1,12 +1,14 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router';
+import { toast } from 'sonner';
+
 import { AppShell } from '@/components/AppShell';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { ErrorState } from '@/components/Page';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { api, errorMessage, onGameSession } from '@/lib/api';
 import { appIcon } from '@/lib/app-icon';
 import {
@@ -15,11 +17,6 @@ import {
   queryClient,
   reconcileRunningGames
 } from '@/lib/query';
-import { notifyUpdate } from '@/lib/updates';
-import { useTranslatorSync } from '@/pages/translator/use-translator-settings';
-import { useUiStore } from '@/stores/ui-store';
-import LibraryPage from '@/pages/library/LibraryPage';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   loadGameDetailPage,
   loadGameEditorPage,
@@ -27,6 +24,10 @@ import {
   loadStatisticsPage,
   loadTranslatorPage
 } from '@/lib/routes';
+import { notifyUpdate } from '@/lib/updates';
+import LibraryPage from '@/pages/library/LibraryPage';
+import { useTranslatorSync } from '@/pages/translator/use-translator-settings';
+import { useUiStore } from '@/stores/ui-store';
 
 const GameDetailPage = lazy(loadGameDetailPage);
 const GameEditorPage = lazy(loadGameEditorPage);

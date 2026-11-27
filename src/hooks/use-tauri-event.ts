@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
 import type { UnlistenFn } from '@tauri-apps/api/event';
+import { useEffect, useRef } from 'react';
+
 import { disposeListeners } from '@/lib/api';
 
 export function useTauriEvent<T>(

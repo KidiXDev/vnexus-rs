@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+
 import { PendingLabel } from '@/components/PendingLabel';
-import { appIcon } from '@/lib/app-icon';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { api, errorMessage } from '@/lib/api';
+import { appIcon } from '@/lib/app-icon';
 import { formatPlaytime } from '@/lib/format';
 import { notifyUpdate, openExternal, REPOSITORY_URL } from '@/lib/updates';
 import { withMinimumDuration } from '@/lib/utils';

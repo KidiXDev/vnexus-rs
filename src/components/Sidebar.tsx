@@ -1,12 +1,13 @@
 import { ChartColumn, House, Languages, Plus, Settings } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
-import { appIcon } from '@/lib/app-icon';
+
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger
 } from '@/components/ui/tooltip';
+import { appIcon } from '@/lib/app-icon';
 import { cn } from '@/lib/utils';
 
 const links = [

@@ -1,5 +1,6 @@
 import { Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
+
 import { PendingLabel } from '@/components/PendingLabel';
 import { Button } from '@/components/ui/button';
 import { formatSessionDuration } from '@/lib/format';

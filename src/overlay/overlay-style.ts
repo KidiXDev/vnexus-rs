@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+
 import type { OverlayConfig } from '@/types/translator';
 
 export function hexToRgba(hex: string, alpha: number): string {

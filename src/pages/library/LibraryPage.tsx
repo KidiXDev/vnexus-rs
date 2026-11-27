@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useDebounce, useDebouncedCallback } from 'use-debounce';
+
 import { Page } from '@/components/Page';
 import { api, errorMessage } from '@/lib/api';
 import { bootstrapQueryOptions, queryClient, queryKeys } from '@/lib/query';
 import { useUiStore } from '@/stores/ui-store';
 import type { BootstrapData, LibraryViewConfig } from '@/types/models';
+
 import { LibraryBrowser } from './components/LibraryBrowser';
 import { LibraryToolbar } from './components/LibraryToolbar';
 

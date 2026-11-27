@@ -2,7 +2,9 @@
 
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+
 import { markImageReady } from '@/lib/image-cache';
+
 import { RemoteImage } from './RemoteImage';
 
 function finishFade(image: HTMLElement) {

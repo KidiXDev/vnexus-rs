@@ -12,8 +12,10 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { isSeiyaWalkthrough } from '@/lib/walkthrough';
 import type { GameDetail, WalkthroughPage } from '@/types/models';
+
 import { useGameWalkthrough } from '../use-game-walkthrough';
 import { WalkthroughDialog } from './WalkthroughDialog';
 
@@ -119,7 +121,9 @@ describe('WalkthroughDialog', () => {
     const choice = await screen.findByRole('checkbox', { name: '二乃と話す' });
     await user.click(choice);
 
-    const picker = screen.getByRole('combobox', { name: 'Translate walkthrough' });
+    const picker = screen.getByRole('combobox', {
+      name: 'Translate walkthrough'
+    });
     await user.click(picker);
     await user.type(
       screen.getByRole('combobox', { name: 'Search languages' }),
@@ -143,9 +147,9 @@ describe('WalkthroughDialog', () => {
       await screen.findByRole('option', { name: 'Original (Japanese)' })
     );
     expect(
-      (await screen.findByRole('checkbox', { name: '二乃と話す' })).getAttribute(
-        'aria-checked'
-      )
+      (
+        await screen.findByRole('checkbox', { name: '二乃と話す' })
+      ).getAttribute('aria-checked')
     ).toBe('true');
   });
 

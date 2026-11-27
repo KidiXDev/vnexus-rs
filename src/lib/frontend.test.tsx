@@ -1,5 +1,7 @@
+import type { InfiniteData } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+
 import { VndbText } from '@/components/VndbText';
 import { plainVndbText } from '@/components/VndbText';
 import {
@@ -9,6 +11,7 @@ import {
   formatReleaseDate,
   formatSessionDuration
 } from '@/lib/format';
+import { describeError } from '@/lib/log';
 import {
   applyFavorite,
   applyGameDeleted,
@@ -17,7 +20,6 @@ import {
   queryKeys,
   reconcileRunningGames
 } from '@/lib/query';
-import { describeError } from '@/lib/log';
 import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 import type {
@@ -26,7 +28,6 @@ import type {
   GameListItem,
   GamePage
 } from '@/types/models';
-import type { InfiniteData } from '@tanstack/react-query';
 
 function listItem(id: string): GameListItem {
   return {

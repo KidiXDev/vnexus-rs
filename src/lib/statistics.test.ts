@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { dailyBuckets, monthlyBuckets, playStreaks } from '@/lib/statistics';
 
 const today = new Date(2026, 2, 10, 15);

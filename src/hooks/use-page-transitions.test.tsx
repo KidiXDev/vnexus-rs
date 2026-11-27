@@ -10,6 +10,7 @@ import {
   type NavigateFunction
 } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { usePageTransitions } from './use-page-transitions';
 
 interface FakeAnimation {

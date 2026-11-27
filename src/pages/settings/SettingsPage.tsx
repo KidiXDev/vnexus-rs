@@ -1,7 +1,7 @@
-import { withMinimumDuration } from '@/lib/utils';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { useState } from 'react';
+import { toast } from 'sonner';
+
 import { useConfirm } from '@/components/ConfirmProvider';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
 import {
@@ -12,6 +12,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useModal } from '@/hooks/use-modal';
 import { api, dialogs, errorMessage } from '@/lib/api';
 import {
   bootstrapQueryOptions,
@@ -19,8 +20,8 @@ import {
   queryKeys,
   refreshGameQueries
 } from '@/lib/query';
+import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
-import { useModal } from '@/hooks/use-modal';
 import type {
   AppConfig,
   BootstrapData,
@@ -29,9 +30,10 @@ import type {
   TransferProgress,
   TransferReport
 } from '@/types/models';
+
 import { PackageImportDialog } from './components/PackageImportDialog';
-import { SettingRow, SettingsSection } from './components/SettingsSection';
 import { SettingsInfoPanel } from './components/SettingsInfoPanel';
+import { SettingRow, SettingsSection } from './components/SettingsSection';
 import {
   TransferProgressDialog,
   type TransferResult

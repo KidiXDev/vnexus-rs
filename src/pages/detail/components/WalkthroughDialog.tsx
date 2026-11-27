@@ -2,6 +2,7 @@ import { skipToken, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, Languages } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+
 import { ErrorState } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -28,7 +29,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
 import { cn } from '@/lib/utils';
-import { isSeiyaWalkthrough, translateWalkthroughPage } from '@/lib/walkthrough';
+import {
+  isSeiyaWalkthrough,
+  translateWalkthroughPage
+} from '@/lib/walkthrough';
 import type {
   WalkthroughCell,
   WalkthroughLine,
@@ -181,7 +185,7 @@ function Cell({
               <FieldLabel
                 htmlFor={`walkthrough-choice-${choice}`}
                 className={cn(
-                  'font-normal leading-relaxed',
+                  'leading-relaxed font-normal',
                   done &&
                     'text-muted-foreground line-through decoration-muted-foreground/60'
                 )}

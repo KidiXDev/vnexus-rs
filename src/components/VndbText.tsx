@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+
 import { api } from '@/lib/api';
 
 type TagName = 'b' | 'i' | 'u' | 's' | 'quote' | 'spoiler' | 'url';
@@ -56,7 +57,7 @@ function Spoiler({ children }: { children: ReactNode }) {
         className="peer sr-only"
         aria-label="Reveal spoiler"
       />
-      <span className="rounded-sm bg-foreground px-0.5 text-transparent box-decoration-clone transition-colors select-none peer-checked:bg-foreground/10 peer-checked:text-foreground peer-checked:select-text peer-focus-visible:outline-2 peer-focus-visible:outline-primary">
+      <span className="rounded-sm bg-foreground box-decoration-clone px-0.5 text-transparent transition-colors select-none peer-checked:bg-foreground/10 peer-checked:text-foreground peer-checked:select-text peer-focus-visible:outline-2 peer-focus-visible:outline-primary">
         {children}
       </span>
     </label>

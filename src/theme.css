@@ -152,7 +152,7 @@
 
 @layer utilities {
   .glassmorphism {
-    @apply border-border/50 bg-card border shadow-xl backdrop-blur-md;
+    @apply border border-border/50 bg-card shadow-xl backdrop-blur-md;
   }
   .gradient-accent {
     background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
