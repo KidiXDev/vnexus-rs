@@ -23,7 +23,7 @@ bunx vitest run src/lib/frontend.test.tsx -t "test name"
 cargo test --manifest-path src-tauri/Cargo.toml session::tests
 ```
 
-Clippy runs with `--all-targets -- -D warnings`. Formatting: `cargo fmt` for Rust, Prettier (`.prettierrc`: single quotes, no trailing commas, tailwind + organize-imports plugins) for TS.
+Clippy runs with `--all-targets -- -D warnings`. Use `cargo fmt` for Rust and `bun run format` for the frontend. Oxfmt sorts imports and Tailwind classes.
 
 ## Hard constraints
 
