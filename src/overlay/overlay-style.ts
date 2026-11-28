@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 
 import type { OverlayConfig } from '@/types/translator';
 
-export function hexToRgba(hex: string, alpha: number): string {
+function hexToRgba(hex: string, alpha: number): string {
   const value = hex.replace('#', '');
   const full =
     value.length === 3
@@ -17,7 +17,7 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${Math.min(Math.max(alpha, 0), 1)})`;
 }
 
-export function effectStyle(config: OverlayConfig): CSSProperties {
+function effectStyle(config: OverlayConfig): CSSProperties {
   if (config.effect === 'shadow') {
     const shadow = `0 0 ${config.effectWidth}em ${config.effectColor}`;
     return { textShadow: Array.from({ length: 6 }, () => shadow).join(', ') };

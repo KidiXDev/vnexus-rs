@@ -13,12 +13,9 @@ import {
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { displayReducer, initialDisplay } from '@/overlay/display-state';
-import {
-  originalStyle,
-  panelStyle,
-  translationStyle
-} from '@/overlay/overlay-style';
+import { originalStyle, panelStyle } from '@/overlay/overlay-style';
 import { OverlayToolbar } from '@/overlay/OverlayToolbar';
+import { TranslationLine } from '@/overlay/TranslationLine';
 import type {
   OverlayConfig,
   ProviderResult,
@@ -194,20 +191,13 @@ export default function OverlayApp() {
   const translationBlocks = providers
     .filter((provider) => provider.result)
     .map((provider) => (
-      <p
-        key={provider.id}
-        className="m-0 leading-snug"
-        style={translationStyle(overlay, provider.color)}
-      >
-        {overlay.showProviderName && (
-          <span className="mr-1 opacity-60">{provider.name}:</span>
-        )}
+      <TranslationLine key={provider.id} overlay={overlay} provider={provider}>
         {provider.result?.error ? (
           <span className="text-red-400">{provider.result.error}</span>
         ) : (
           provider.result?.text
         )}
-      </p>
+      </TranslationLine>
     ));
 
   const body = overlay.originalFirst
