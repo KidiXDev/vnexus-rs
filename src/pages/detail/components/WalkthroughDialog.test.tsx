@@ -126,7 +126,7 @@ describe('WalkthroughDialog', () => {
     });
     await user.click(picker);
     await user.type(
-      screen.getByRole('combobox', { name: 'Search languages' }),
+      await screen.findByRole('combobox', { name: 'Search languages' }),
       'indon'
     );
     expect(screen.getAllByRole('option')).toHaveLength(1);
