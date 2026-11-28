@@ -58,18 +58,31 @@ pub async fn google_batch(
         .send()
         .await
         .map_err(network_error)?;
-    let value: (Vec<String>,) = checked(response)
+    let body = checked(response)
         .await?
-        .json()
+        .bytes()
         .await
-        .map_err(|_| AppError::new("translation", "Google returned an unreadable response"))?;
-    if value.0.len() != texts.len() {
+        .map_err(network_error)?;
+    parse_google_response(&body, texts.len())
+}
+
+fn parse_google_response(body: &[u8], expected_count: usize) -> AppResult<Vec<String>> {
+    // Google can append detected-language metadata after the translations.
+    let translations: Vec<String> = serde_json::from_slice::<Vec<Value>>(body)
+        .ok()
+        .and_then(|fields| fields.into_iter().next())
+        .and_then(|translations| serde_json::from_value(translations).ok())
+        .ok_or_else(|| AppError::new("translation", "Google returned an unreadable response"))?;
+    if translations.len() != expected_count {
         return Err(AppError::new(
             "translation",
             "Google returned an incomplete translation",
         ));
     }
-    Ok(value.0.iter().map(|text| unescape_html(text)).collect())
+    Ok(translations
+        .iter()
+        .map(|text| unescape_html(text))
+        .collect())
 }
 
 fn google_lang(code: &str) -> &str {

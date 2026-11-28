@@ -1,5 +1,32 @@
 use super::*;
 
+#[test]
+fn google_response_accepts_detected_language_metadata() {
+    let fixed_source = br#"[["Hello &amp; goodbye","Good morning"]]"#;
+    let auto_source = br#"[["Hello &amp; goodbye","Good morning"],["ja","ja"]]"#;
+    let translations = ["Hello & goodbye", "Good morning"];
+
+    assert_eq!(
+        parse_google_response(fixed_source, 2).unwrap(),
+        translations
+    );
+    assert_eq!(parse_google_response(auto_source, 2).unwrap(), translations);
+}
+
+#[test]
+fn google_response_rejects_missing_or_invalid_translations() {
+    let incomplete = parse_google_response(br#"[["Hello"],["ja","ja"]]"#, 2).unwrap_err();
+    assert_eq!(
+        incomplete.message,
+        "Google returned an incomplete translation"
+    );
+
+    for body in [r#"[]"#, r#"[[null],["ja"]]"#, "<html>"] {
+        let invalid = parse_google_response(body.as_bytes(), 1).unwrap_err();
+        assert_eq!(invalid.message, "Google returned an unreadable response");
+    }
+}
+
 fn noun(source: &str, target: &str, note: &str) -> NounEntry {
     NounEntry {
         source: source.into(),
