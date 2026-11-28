@@ -115,6 +115,18 @@ bun run tauri build
 
 The NSIS installer is written to `src-tauri/target/release/bundle/nsis/`.
 
+### Windows updates
+
+By default, VNexus checks for new stable releases at startup. You can also check from **Settings → About VNexus**.
+Choose **Install and Restart** to download the signed installer and apply the update. If you have a
+build that predates in-app updating, install the first signed release from GitHub.
+
+For tagged releases, generate a Tauri signing key with `bun run tauri signer generate -w <private-key-path>`.
+Store the public key contents as the GitHub Actions variable `TAURI_UPDATER_PUBLIC_KEY`, and the private
+key contents and its password as the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a secure backup of the signing key. Installed copies use the
+same public key to verify future installers. Local builds can still be built without signing.
+
 ### Checks
 
 Run the project checks before opening a pull request.

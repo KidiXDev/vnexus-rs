@@ -29,8 +29,8 @@ function GitHubIcon() {
 function UpdateButton() {
   const check = useMutation({
     mutationFn: () => withMinimumDuration(api.checkForUpdate()),
-    onSuccess: (version) => {
-      if (version) notifyUpdate(version);
+    onSuccess: (update) => {
+      if (update) notifyUpdate(update);
       else toast.success('VNexus is up to date.');
     },
     onError: (error) => toast.error(errorMessage(error))

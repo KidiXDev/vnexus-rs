@@ -96,12 +96,16 @@ function RoutedApp() {
   const checkUpdates = bootstrap.data?.config.checkUpdates;
   useEffect(() => {
     if (!checkUpdates) return;
+    let disposed = false;
     void api
       .checkForUpdate()
-      .then((version) => {
-        if (version) notifyUpdate(version);
+      .then((update) => {
+        if (!disposed && update) notifyUpdate(update);
       })
       .catch(() => {});
+    return () => {
+      disposed = true;
+    };
   }, [checkUpdates]);
 
   useEffect(() => {

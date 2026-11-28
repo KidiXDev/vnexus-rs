@@ -1,6 +1,13 @@
 use crate::error::{AppError, AppResult};
 use reqwest::{StatusCode, header::ACCEPT};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use std::time::Duration;
+use tauri::AppHandle;
+#[cfg(windows)]
+use tauri::{Manager, WebviewWindow};
+#[cfg(windows)]
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/KidiXDev/vnexus-rs/releases/latest";
 
@@ -9,8 +16,32 @@ struct Release {
     tag_name: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdate {
+    version: String,
+    can_install: bool,
+}
+
 #[tauri::command]
-pub async fn check_for_update() -> AppResult<Option<String>> {
+pub async fn check_for_update(app: AppHandle) -> AppResult<Option<AppUpdate>> {
+    #[cfg(windows)]
+    if app.config().plugins.0.contains_key("updater") {
+        match signed_update(&app).await {
+            Ok(update) => {
+                return Ok(update.map(|update| AppUpdate {
+                    version: update.version,
+                    can_install: true,
+                }));
+            }
+            // Releases published before signing was enabled only have a manual installer.
+            Err(tauri_plugin_updater::Error::ReleaseNotFound) => {}
+            Err(error) => return Err(update_error("Could not check for updates", error)),
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+
     let client = crate::metadata_client()
         .map_err(|_| AppError::new("network", "The update client could not start"))?;
     let response = client
@@ -39,7 +70,85 @@ pub async fn check_for_update() -> AppResult<Option<String>> {
         .await
         .map_err(|_| AppError::new("network", "GitHub returned an unreadable release"))?;
     let latest = release.tag_name.trim_start_matches('v');
-    Ok(is_newer(latest, current_version()).then(|| latest.to_string()))
+    Ok(is_newer(latest, current_version()).then(|| AppUpdate {
+        version: latest.to_string(),
+        can_install: false,
+    }))
+}
+
+#[tauri::command]
+pub async fn install_update(window: tauri::WebviewWindow, version: String) -> AppResult<()> {
+    #[cfg(windows)]
+    if window.label() == "main" && window.config().plugins.0.contains_key("updater") {
+        return install_windows_update(window, version).await;
+    }
+    #[cfg(not(windows))]
+    let _ = (window, version);
+
+    Err(AppError::new(
+        "update_unavailable",
+        "In-app updates are unavailable in this window or build",
+    ))
+}
+
+#[cfg(windows)]
+async fn install_windows_update(window: WebviewWindow, version: String) -> AppResult<()> {
+    static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _install = INSTALL
+        .try_lock()
+        .map_err(|_| AppError::new("update_busy", "An update is already in progress"))?;
+    let app = window.app_handle();
+    ensure_games_closed(app)?;
+    let mut update = signed_update(app)
+        .await
+        .map_err(|error| update_error("Could not check for updates", error))?
+        .filter(|update| update.version == version)
+        .ok_or_else(|| {
+            AppError::new(
+                "update_changed",
+                "Check for updates again to install the latest release",
+            )
+        })?;
+    update.timeout = Some(Duration::from_secs(600));
+    let installer = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| update_error("Could not download or verify the update", error))?;
+    ensure_games_closed(app)?;
+    update
+        .install(installer)
+        .map_err(|error| update_error("Could not install the update", error))
+}
+
+#[cfg(windows)]
+async fn signed_update(app: &AppHandle) -> tauri_plugin_updater::Result<Option<Update>> {
+    app.updater_builder()
+        .timeout(Duration::from_secs(15))
+        .build()?
+        .check()
+        .await
+}
+
+#[cfg(windows)]
+fn ensure_games_closed(app: &AppHandle) -> AppResult<()> {
+    if !app
+        .state::<crate::app::AppState>()
+        .sessions
+        .list()
+        .is_empty()
+    {
+        return Err(AppError::new(
+            "games_running",
+            "Close your running games before installing the update",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn update_error(message: &str, error: tauri_plugin_updater::Error) -> AppError {
+    log::warn!("{message}: {error}");
+    AppError::new("update", message)
 }
 
 fn current_version() -> &'static str {
