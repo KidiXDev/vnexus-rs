@@ -16,7 +16,8 @@
     "format:check": "oxfmt --check src scripts vite.config.ts",
     "test": "vitest run",
     "check:lines": "bun scripts/check-lines.ts",
-    "check": "bun run typecheck && bun run lint && bun run check:lines && bun run test && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml && bun run build"
+    "check:source": "bun run typecheck && bun run lint && bun run check:lines && bun run test && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "check": "bun run check:source && bun run build"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
