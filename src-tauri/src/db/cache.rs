@@ -143,33 +143,19 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::models::GameInput;
-    use uuid::Uuid;
+    use crate::{db::test_database, models::GameInput};
 
     fn input(vndb_id: &str) -> GameInput {
         GameInput {
             title: "Game".into(),
-            alternate_title: None,
-            developer: String::new(),
-            description: String::new(),
-            release_date: None,
-            executable_path: None,
-            launch_arguments: vec![],
-            launch_in_japanese: false,
-            custom_tags: vec![],
-            cover_source: None,
             vndb_id: Some(vndb_id.into()),
-            discord_disabled: false,
-            discord_hide_cover: false,
-            walkthrough_url: None,
+            ..GameInput::default()
         }
     }
 
     #[test]
     fn screenshot_urls_are_exclusive_only_without_other_linked_installs() {
-        let path = std::env::temp_dir().join(format!("vnexus-cache-{}.sqlite3", Uuid::new_v4()));
-        let database = Database::open(path).unwrap();
+        let database = test_database("cache");
         let first = database.create_game(&input("v1")).unwrap();
         let second = database.create_game(&input("v1")).unwrap();
         let url = "https://t.vndb.org/sf/01/1.jpg";
@@ -194,8 +180,7 @@ mod tests {
 
     #[test]
     fn linked_installs_share_the_freshest_cache() {
-        let path = std::env::temp_dir().join(format!("vnexus-cache-{}.sqlite3", Uuid::new_v4()));
-        let database = Database::open(path).unwrap();
+        let database = test_database("cache");
         database.create_game(&input("v1")).unwrap();
         database.create_game(&input("v1")).unwrap();
         database

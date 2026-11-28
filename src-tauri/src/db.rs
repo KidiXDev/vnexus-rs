@@ -23,6 +23,12 @@ pub struct Database {
     path: PathBuf,
 }
 
+#[cfg(test)]
+pub(crate) fn test_database(label: &str) -> Database {
+    Database::open(std::env::temp_dir().join(format!("vnexus-{label}-{}.sqlite3", Uuid::new_v4())))
+        .unwrap()
+}
+
 #[derive(Clone, Debug)]
 pub struct CoverRecord {
     pub source: Option<String>,
@@ -372,13 +378,39 @@ fn insert_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
     }
     sql
 }
-fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
-    Ok(GameDetail {
+struct GameIdentity {
+    id: String,
+    vndb_id: Option<String>,
+    title: String,
+    alternate_title: Option<String>,
+    developer: String,
+}
+
+fn map_game_identity(row: &Row<'_>) -> rusqlite::Result<GameIdentity> {
+    // List and detail projections start with the same five columns.
+    Ok(GameIdentity {
         id: row.get(0)?,
         vndb_id: row.get(1)?,
         title: row.get(2)?,
         alternate_title: row.get(3)?,
         developer: row.get(4)?,
+    })
+}
+
+fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
+    let GameIdentity {
+        id,
+        vndb_id,
+        title,
+        alternate_title,
+        developer,
+    } = map_game_identity(row)?;
+    Ok(GameDetail {
+        id,
+        vndb_id,
+        title,
+        alternate_title,
+        developer,
         description: row.get(5)?,
         release_date: row.get(6)?,
         executable_path: row.get(7)?,

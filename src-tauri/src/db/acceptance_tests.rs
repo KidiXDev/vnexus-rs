@@ -1,4 +1,4 @@
-use super::{Database, insert_game_sql};
+use super::{Database, insert_game_sql, test_database};
 use crate::models::{
     ConflictPolicy, GameDetail, GameListQuery, GameSort, LibraryFilter, SortDirection,
 };
@@ -8,8 +8,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 fn database() -> Database {
-    Database::open(std::env::temp_dir().join(format!("vnexus-db-{}.sqlite3", Uuid::new_v4())))
-        .unwrap()
+    test_database("db")
 }
 
 fn game(index: u128, title: impl Into<String>) -> GameDetail {
@@ -104,6 +103,34 @@ fn query_plan(db: &Database, sql: &str) -> String {
         .collect::<Result<Vec<_>, _>>()
         .unwrap()
         .join("\n")
+}
+
+#[test]
+fn list_and_detail_decode_the_same_game_identity() {
+    let db = database();
+    let mut expected = game(1, "Main title");
+    expected.vndb_id = Some("v10".into());
+    expected.alternate_title = Some("Alternate title".into());
+    expected.developer = "Developer".into();
+    insert_games(&db, [expected.clone()]);
+
+    let detail = db.get_game(&expected.id).unwrap();
+    let page = db
+        .list_games(&query(GameSort::Title, SortDirection::Asc))
+        .unwrap();
+    let [list] = page.items.as_slice() else {
+        panic!("expected exactly one game");
+    };
+    assert_eq!(list.id, expected.id);
+    assert_eq!(list.vndb_id, expected.vndb_id);
+    assert_eq!(list.title, expected.title);
+    assert_eq!(list.alternate_title, expected.alternate_title);
+    assert_eq!(list.developer, expected.developer);
+    assert_eq!(detail.id, list.id);
+    assert_eq!(detail.vndb_id, list.vndb_id);
+    assert_eq!(detail.title, list.title);
+    assert_eq!(detail.alternate_title, list.alternate_title);
+    assert_eq!(detail.developer, list.developer);
 }
 
 #[test]

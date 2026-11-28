@@ -2,12 +2,14 @@ use crate::error::AppResult;
 use rusqlite::{Connection, OptionalExtension};
 
 const SCHEMA_VERSION: i64 = 6;
+const INSERT_FTS_ROW: &str = "INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
+    VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);";
 
 pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
     // ponytail: FTS rowids mirror games.rowid; rebuild FTS before adding VACUUM support.
     let previous_version: i64 =
         connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    connection.execute_batch(
+    connection.execute_batch(&format!(
         "CREATE TABLE IF NOT EXISTS games (
             id TEXT PRIMARY KEY,
             vndb_id TEXT,
@@ -70,20 +72,18 @@ pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
             game_id UNINDEXED, title, alternate_title, developer, tags, tokenize='trigram'
         );
         CREATE TRIGGER IF NOT EXISTS games_fts_insert AFTER INSERT ON games BEGIN
-            INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
-            VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
+            {INSERT_FTS_ROW}
         END;
         DROP TRIGGER IF EXISTS games_fts_update;
         CREATE TRIGGER games_fts_update AFTER UPDATE OF title,alternate_title,developer,custom_tags,remote_tags ON games BEGIN
             DELETE FROM games_fts WHERE rowid=old.rowid;
-            INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
-            VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
+            {INSERT_FTS_ROW}
         END;
         DROP TRIGGER IF EXISTS games_fts_delete;
         CREATE TRIGGER games_fts_delete AFTER DELETE ON games BEGIN
             DELETE FROM games_fts WHERE rowid=old.rowid;
         END;",
-    )?;
+    ))?;
     add_missing_column(
         connection,
         "cover_provenance",
@@ -91,7 +91,7 @@ pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
     )?;
     add_missing_column(connection, "walkthrough_url", "TEXT")?;
     if previous_version < 4 {
-        connection.execute_batch(
+        connection.execute_batch(&format!(
             "BEGIN IMMEDIATE;
              DROP TRIGGER IF EXISTS games_fts_insert;
              DROP TRIGGER IF EXISTS games_fts_update;
@@ -103,20 +103,18 @@ pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
              INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
              SELECT rowid,id,title,coalesce(alternate_title,''),developer,custom_tags || ' ' || remote_tags FROM games;
              CREATE TRIGGER games_fts_insert AFTER INSERT ON games BEGIN
-                INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
-                VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
+                {INSERT_FTS_ROW}
              END;
              CREATE TRIGGER games_fts_update AFTER UPDATE OF title,alternate_title,developer,custom_tags,remote_tags ON games BEGIN
                 DELETE FROM games_fts WHERE rowid=old.rowid;
-                INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
-                VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);
+                {INSERT_FTS_ROW}
              END;
              CREATE TRIGGER games_fts_delete AFTER DELETE ON games BEGIN
                 DELETE FROM games_fts WHERE rowid=old.rowid;
              END;
              PRAGMA user_version=4;
              COMMIT;",
-        )?;
+        ))?;
     }
     if previous_version < 5 {
         connection.execute(

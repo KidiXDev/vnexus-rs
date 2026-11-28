@@ -15,6 +15,8 @@ mod translator;
 mod validation;
 mod vndb;
 mod walkthrough;
+#[cfg(windows)]
+mod windows_file;
 
 pub use app::run;
 

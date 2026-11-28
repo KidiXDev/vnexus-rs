@@ -179,29 +179,7 @@ fn replace(target: &Path, temporary: &Path, backup: &Path) -> AppResult<()> {
         return Ok(());
     }
     let _ = std::fs::remove_file(backup);
-    use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW};
-    use windows::core::PCWSTR;
-    let wide = |path: &Path| {
-        path.as_os_str()
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>()
-    };
-    let target_wide = wide(target);
-    let temporary_wide = wide(temporary);
-    let backup_wide = wide(backup);
-    unsafe {
-        ReplaceFileW(
-            PCWSTR::from_raw(target_wide.as_ptr()),
-            PCWSTR::from_raw(temporary_wide.as_ptr()),
-            PCWSTR::from_raw(backup_wide.as_ptr()),
-            REPLACE_FILE_FLAGS(0),
-            None,
-            None,
-        )
-    }
-    .map_err(|error| {
+    crate::windows_file::replace_file(target, temporary, Some(backup)).map_err(|error| {
         let _ = std::fs::remove_file(temporary);
         log::error!("atomic config replacement failed: {error}");
         AppError::new("io", "The configuration could not be replaced")
