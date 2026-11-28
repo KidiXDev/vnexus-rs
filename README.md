@@ -130,6 +130,9 @@ runs these checks on pushes to `main` and `dev` and on pull requests targeting e
 Run `bun run knip` to check the desktop app on its own. Dependency and import issues can fail
 the check. Unused files, exports, and types are reported as warnings outside the shadcn components.
 
+Run `bun run lint:tailwind` for canonical Tailwind class and theme-scale suggestions.
+`bun run lint` also reports these as warnings, including in the shadcn components.
+
 Run `bun run jscpd` for a duplication report on the desktop app's TypeScript and Rust source.
 Duplicate blocks are reported in CI without failing the build.
 
