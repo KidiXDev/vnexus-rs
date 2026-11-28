@@ -45,7 +45,7 @@ export const GameCard = memo(function GameCard({
       onPointerCancel={release}
       aria-label={`Open ${game.title}`}
     >
-      <div className="relative h-full w-full rounded-md bg-card mask-[linear-gradient(#000,#000)] transition-[scale] duration-200 ease-out [clip-path:inset(0_round_var(--radius-md))] group-data-pressed:scale-[0.98] group-data-pressed:duration-100 after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:border after:border-border/30 after:transition-opacity after:duration-200 group-focus-within:after:opacity-0 group-hover:after:opacity-0">
+      <div className="relative h-full w-full rounded-md bg-card mask-[linear-gradient(#000,#000)] transition-[scale] duration-200 ease-out [clip-path:inset(0_round_var(--radius-md))] group-data-pressed:scale-[0.98] group-data-pressed:duration-100 after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:border after:border-border/30 after:transition-opacity after:duration-200 group-hover:after:opacity-0 group-focus-visible:after:opacity-0">
         <CoverImage
           title={game.title}
           cover320={game.cover320}
@@ -60,8 +60,8 @@ export const GameCard = memo(function GameCard({
             <span className="text-xs font-medium text-white">Running</span>
           </div>
         )}
-        <div className="absolute inset-0 flex items-end justify-start bg-linear-to-t from-black/90 via-black/40 to-transparent p-3 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100">
-          <div className="translate-y-2 text-start text-white transition-transform duration-300 ease-out group-focus-within:translate-y-0 group-hover:translate-y-0">
+        <div className="absolute inset-0 flex items-end justify-start bg-linear-to-t from-black/90 via-black/40 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+          <div className="translate-y-2 text-start text-white transition-transform duration-300 ease-out group-hover:translate-y-0 group-focus-visible:translate-y-0">
             <h3 className="mb-1 line-clamp-2 text-sm font-semibold">
               {game.title}
             </h3>

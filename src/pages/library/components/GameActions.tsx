@@ -30,6 +30,8 @@ export function GameContextMenu({
   children: ReactNode;
 }) {
   const [gameId, setGameId] = useState<string | null>(null);
+  const [openedWithGridRightClick, setOpenedWithGridRightClick] =
+    useState(false);
   const game = useMemo(
     () => (gameId ? games.find((item) => item.id === gameId) : undefined),
     [gameId, games]
@@ -41,19 +43,25 @@ export function GameContextMenu({
         className={className}
         onContextMenuCapture={(event) => {
           const target = event.target as HTMLElement;
-          const id =
-            target.closest<HTMLElement>('[data-game-id]')?.dataset.gameId;
-          if (!id) {
+          const card = target.closest<HTMLElement>('[data-game-id]');
+          const id = card?.dataset.gameId;
+          if (!card || !id) {
             event.stopPropagation();
             return;
           }
+          setOpenedWithGridRightClick(
+            event.button === 2 && card.classList.contains('game-card')
+          );
           setGameId(id);
         }}
       >
         {children}
       </ContextMenuTrigger>
       {game && (
-        <ContextMenuContent className="glassmorphism border-border/30">
+        <ContextMenuContent
+          className="glassmorphism border-border/30"
+          finalFocus={openedWithGridRightClick ? false : undefined}
+        >
           <ContextMenuItem onClick={() => handlers.edit(game)}>
             <Edit />
             Edit
