@@ -143,19 +143,26 @@ function patchGame<T extends GameListItem | GameDetail>(
 
 function patchCachedGame(gameId: string, values: CachedGameValues) {
   queryClient.setQueriesData<InfiniteData<GamePage>>(
-    { queryKey: queryKeys.library },
+    {
+      queryKey: queryKeys.library,
+      // A cache write marks the query fresh, even when its order still needs a refetch.
+      predicate: (query) => !query.state.isInvalidated
+    },
     (data) => {
-      if (!data) return data;
+      if (!data) return;
       let changed = false;
       const pages = data.pages.map((page) => {
-        const items = page.items.map((game) => {
-          const next = patchGame(game, gameId, values);
-          changed ||= next !== game;
-          return next;
-        });
-        return changed ? { ...page, items } : page;
+        const index = page.items.findIndex((game) => game.id === gameId);
+        if (index < 0) return page;
+        const current = page.items[index];
+        const next = patchGame(current, gameId, values);
+        if (next === current) return page;
+        changed = true;
+        const items = page.items.slice();
+        items[index] = next;
+        return { ...page, items };
       });
-      return changed ? { ...data, pages } : data;
+      return changed ? { ...data, pages } : undefined;
     }
   );
   queryClient.setQueryData<GameDetail>(queryKeys.game(gameId), (game) =>
@@ -255,12 +262,9 @@ function updateSessionCaches(
   });
 }
 
-function activeLibraryQueryNeedsRefresh(query: {
+function libraryQueryNeedsSessionRefresh(query: {
   queryKey: readonly unknown[];
-  isActive(): boolean;
 }) {
-  if (!query.isActive() || query.queryKey[0] !== queryKeys.library[0])
-    return false;
   const filter = query.queryKey[2];
   const sort = query.queryKey[3];
   return (
@@ -271,35 +275,41 @@ function activeLibraryQueryNeedsRefresh(query: {
   );
 }
 
-async function refreshStoppedGame(gameId: string, force: boolean) {
-  const shouldRefresh =
+async function refreshStoppedGame(
+  event: Extract<GameSessionEvent, { type: 'stopped' }>
+) {
+  const force = event.reason === 'persist_failed';
+  const filters = {
+    queryKey: queryKeys.library,
+    predicate: force ? undefined : libraryQueryNeedsSessionRefresh
+  };
+  // An in-flight page from before the session ended must not overwrite the new order.
+  void queryClient.cancelQueries(filters);
+  updateSessionCaches(event, !force);
+  if (
     force ||
-    queryClient
-      .getQueryCache()
-      .findAll({ queryKey: queryKeys.library })
-      .some((query) => activeLibraryQueryNeedsRefresh(query));
-  if (!shouldRefresh) return;
-  const predicate = (
-    query: Parameters<typeof activeLibraryQueryNeedsRefresh>[0]
-  ) => force || activeLibraryQueryNeedsRefresh(query);
-  useUiStore.setState((state) => ({
-    scroll: { grid: 0, list: 0 },
-    scrollReset: state.scrollReset + 1
-  }));
-  queryClient.setQueriesData<InfiniteData<GamePage>>(
-    { queryKey: queryKeys.library, predicate },
-    (data) =>
-      data && data.pages.length > 1
-        ? {
-            pages: data.pages.slice(0, 1),
-            pageParams: data.pageParams.slice(0, 1)
-          }
-        : data
+    queryClient.getQueryCache().findAll({ ...filters, type: 'active' }).length >
+      0
+  ) {
+    useUiStore.setState((state) => ({
+      scroll: { grid: 0, list: 0 },
+      scrollReset: state.scrollReset + 1
+    }));
+  }
+  queryClient.setQueriesData<InfiniteData<GamePage>>(filters, (data) =>
+    data && data.pages.length > 1
+      ? {
+          pages: data.pages.slice(0, 1),
+          pageParams: data.pageParams.slice(0, 1)
+        }
+      : undefined
   );
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.library, predicate }),
+    queryClient.invalidateQueries(filters),
     force
-      ? queryClient.invalidateQueries({ queryKey: queryKeys.game(gameId) })
+      ? queryClient.invalidateQueries({
+          queryKey: queryKeys.game(event.gameId)
+        })
       : Promise.resolve()
   ]);
 }
@@ -309,11 +319,10 @@ export async function applyGameSessionEvent(event: GameSessionEvent) {
     toast.error(event.message);
     return;
   }
-  const persistFailed =
-    event.type === 'stopped' && event.reason === 'persist_failed';
-  updateSessionCaches(event, !persistFailed);
+  const refresh =
+    event.type === 'stopped' ? refreshStoppedGame(event) : undefined;
+  if (event.type !== 'stopped') updateSessionCaches(event, true);
   if (event.type !== 'started')
     void queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
-  if (event.type === 'stopped')
-    await refreshStoppedGame(event.gameId, persistFailed);
+  await refresh;
 }

@@ -1,4 +1,7 @@
-import type { InfiniteData } from '@tanstack/react-query';
+import {
+  InfiniteQueryObserver,
+  type InfiniteData
+} from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -233,6 +236,97 @@ describe('frontend trust-boundary helpers', () => {
         .items[0].running
     ).toBe(false);
   });
+
+  it.each(['active', 'inactive'])(
+    'refreshes the %s Last Played order after the game exits',
+    async (state) => {
+      const earlier = { ...listItem('earlier'), lastPlayedAt: 10 };
+      const played = {
+        ...listItem('played'),
+        lastPlayedAt: 20,
+        playtimeSeconds: 5
+      };
+      const libraryKey = [
+        ...queryKeys.library,
+        '',
+        'all',
+        'lastPlayed',
+        'desc'
+      ];
+      const titleKey = [...queryKeys.library, '', 'all', 'title', 'asc'];
+      const fetchPage = vi.fn(async (): Promise<GamePage> => ({
+        items: [played, earlier],
+        nextCursor: 'fresh',
+        filteredCount: 2
+      }));
+      queryClient.clear();
+      useUiStore.setState({ running: {} });
+      queryClient.setQueryData<InfiniteData<GamePage>>(libraryKey, {
+        pages: [
+          { items: [earlier], nextCursor: 'old', filteredCount: 2 },
+          { items: [listItem('played')], nextCursor: null, filteredCount: null }
+        ],
+        pageParams: [undefined, 'old']
+      });
+      queryClient.setQueryData<InfiniteData<GamePage>>(titleKey, {
+        pages: [
+          { items: [earlier, played], nextCursor: null, filteredCount: 2 }
+        ],
+        pageParams: [undefined]
+      });
+      const observer = new InfiniteQueryObserver(queryClient, {
+        queryKey: libraryKey,
+        queryFn: fetchPage,
+        initialPageParam: undefined as string | undefined,
+        getNextPageParam: (page: GamePage) => page.nextCursor ?? undefined
+      });
+      const unsubscribe =
+        state === 'active' ? observer.subscribe(() => {}) : undefined;
+
+      try {
+        await applyGameSessionEvent({
+          type: 'stopped',
+          gameId: played.id,
+          sessionSeconds: 5,
+          totalPlaytimeSeconds: 5,
+          lastPlayedAt: 20,
+          reason: 'exited'
+        });
+        if (state === 'inactive') {
+          expect(fetchPage).not.toHaveBeenCalled();
+          expect(queryClient.getQueryState(libraryKey)?.isInvalidated).toBe(
+            true
+          );
+          applyFavorite(played.id, true);
+          expect(queryClient.getQueryState(libraryKey)?.isInvalidated).toBe(
+            true
+          );
+          const remount = observer.subscribe(() => {});
+          try {
+            await vi.waitFor(() =>
+              expect(
+                observer.getCurrentResult().data?.pages[0].items[0].id
+              ).toBe(played.id)
+            );
+          } finally {
+            remount();
+          }
+        }
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+        const data =
+          queryClient.getQueryData<InfiniteData<GamePage>>(libraryKey);
+        expect(data?.pages).toHaveLength(1);
+        expect(data?.pages[0].items.map((game) => game.id)).toEqual([
+          played.id,
+          earlier.id
+        ]);
+        expect(queryClient.getQueryState(titleKey)?.isInvalidated).toBe(false);
+      } finally {
+        unsubscribe?.();
+        queryClient.clear();
+      }
+    }
+  );
 });
 
 describe('withMinimumDuration', () => {
