@@ -133,11 +133,14 @@ The site wears the desktop app instead of describing it. Deep navy panels with h
 
 Color stays quiet so state can speak. VNexus blue marks the primary action and the active state of a control, nothing else. Inter carries everything, set heavy and tight for display and plain for reading, with tabular numerals wherever a number counts or ticks. The site is dark only.
 
-Motion is short and functional. State changes cross-fade with a 6px rise on an exponential ease-out, and the board reveals once on first view, staggered by row. Reduced motion collapses all of it.
+Around the board, the page borrows the grammar of a visual novel: headlines crawl in like dialogue and end on a bobbing next cue, Japanese glosses sit over key words like ruby, vertical tategaki lines run in the gutters, screentone dots shade the scenes, and scene changes use a VN rule wipe. The closing call to action is a whole scene: a dialogue box with a name plate, and the downloads as choices.
+
+Motion is short and functional inside the board. State changes cross-fade with a 6px rise on an exponential ease-out, and the board reveals once on first view, staggered by row. Reduced motion collapses all of it.
 
 **Key Characteristics:**
 - Navy ground, navy panels, hairline borders, no glass.
-- One blue for action and active state.
+- One blue for action and active state, plus soft scene light behind the hero.
+- Visual novel motifs as the decoration layer, never inside the demos.
 - Inter only, display at weight 780 with -0.035em tracking.
 - Real controls instead of illustrations of controls.
 - Tabular numerals for playtime, counts and versions.
@@ -153,7 +156,7 @@ A near-monochrome navy ladder with a single saturated blue and two quiet status 
 ### Neutral
 - **Navy Ground** (navy-ground): page background, and the inset background of fields and the code block.
 - **Navy Panel** (navy-panel): tiles and the data panel. Full sections such as the board and Get Started use it at 40% over the ground to band the page.
-- **Raised Navy** (navy-panel-raised): segmented control tracks, the playtime readout well, version badge, suggestion chips, outline button hover.
+- **Raised Navy** (navy-panel-raised): segmented control tracks, the playtime readout well, suggestion chips, outline button hover.
 - **Mist** (mist-foreground): headings and primary text.
 - **Slate** (slate-muted): descriptions, notes, inactive control labels, placeholders.
 - **Hairline** and **Strong Hairline** (hairline, hairline-strong): panel borders and dividers use the faint one. Outline buttons, fields, toggles and inactive tags use the strong one.
@@ -163,7 +166,7 @@ A near-monochrome navy ladder with a single saturated blue and two quiet status 
 - **Amber** (amber-warning): idle state and spoiler-level tags.
 
 ### Named Rules
-**The Blue Means Go Rule.** Blue appears only on the primary action and on the active or pressed state of a control. Headings, decoration and section backgrounds never take it.
+**The Blue Means Go Rule.** Blue appears only on the primary action and on the active or pressed state of a control. Headings and section backgrounds never take it. The exceptions are the scene light behind the hero screenshot (`--scene-blue`, `--scene-violet`, `--scene-dusk` radial glows), the next cue that ends a text crawl, and the faint blue of Japanese glosses (`--gloss`).
 
 **The Dark Only Rule.** The site is dark only. Every color is a token in `:root`. Hard-coded colors are allowed only inside surfaces that depict a game window or a Discord status card.
 
@@ -250,6 +253,15 @@ The signature tile. A game scene stage (always dark) carries a hooked-status lin
 ### Discord Status Card
 A neutral dark status card (no Discord logo) previewing Rich Presence: avatar and name, then the cover with the VNexus icon badge, "VNexus", "Playing {title}", and a ticking elapsed time. Toggle chips mirror the app's per-game settings: share the game, show the cover.
 
+### Visual Novel Motifs
+All of these are classes in `website/src/index.css`. They decorate the page around the board and never appear inside a demo tile.
+- **Text crawl** (`CrawlText`, `data-crawl`): headline characters fade in from a 6px blur, 22ms apart. A small blue triangle (`NextCue`) ends the last line and bobs like a VN click-to-continue cue. The hero plays on load. The closing scene waits for view through `useReveal`. Screen readers get the plain sentence through `sr-only`.
+- **Gloss** (`.gloss`): a Japanese translation of one word set like ruby above it, 0.22em, wide tracking, `--gloss` ink, fading in after the crawl. Use one or two per headline, never on body text.
+- **Tategaki** (`.tategaki`): vertical Japanese in a mincho face, outlined at 15%, never filled. In the hero it sits in the page gutters from 1400px (`.rail`, drifting up on scroll), and in the closing scene it sits at the right. Lines used: 積みゲーを、崩そう。 and 物語は、ここから。
+- **Screentone** (`.screentone`): manga dot shading, 7px grid, always faded out with a mask. Used behind the hero, behind the data panel, and across the closing scene.
+- **Rule wipe** (`.wipe-in`, `.rule-wipe`): a soft diagonal mask sweep, the VN engine scene transition. It plays when the hero screenshot changes, and section headings wipe in on scroll where scroll-driven animations exist.
+- **Dialogue box and choices**: the closing scene. A navy box at 85% with a double inner rule, a name plate tab with the app icon, and the two downloads as stacked choice bars that slide in after the crawl and nudge right on hover.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -261,7 +273,8 @@ A neutral dark status card (no Discord logo) previewing Rich Presence: avatar an
 - **Do** define every new color as a token in `:root`.
 
 ### Don't:
-- **Don't** use VNexus blue for decoration, headings or section fills.
+- **Don't** use VNexus blue for headings or section fills, or for decoration beyond the scene light, next cue and glosses.
 - **Don't** use glass, backdrop blur or gradient panels. The surfaces are the app's flat navy.
+- **Don't** put visual novel motifs inside the demo tiles. The demos stay copies of the real app.
 - **Don't** add uppercase tracked kickers or eyebrows above headings.
 - **Don't** invent stats, user counts or testimonials.
