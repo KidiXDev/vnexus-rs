@@ -22,6 +22,16 @@ library stays on your own machine: there is no account, no cloud sync and no tel
 
 https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 
+## Screenshots
+
+![Library view](assets/library.png)
+
+![Game detail view](assets/detail.png)
+
+![Character browser](assets/character.png)
+
+![Statistics dashboard](assets/statistic.png)
+
 ## Features
 
 ### Library
@@ -118,24 +128,6 @@ Clippy with warnings as errors, the Rust tests and a production build.
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui on Base UI, TanStack Query and Virtual, Zustand |
 | Backend | Rust, SQLite (rusqlite with FTS5 search), reqwest, Win32 APIs |
 | Tooling | Bun, oxlint, Prettier, Vitest, Clippy |
-
-## Project structure
-
-```
-src/               React frontend
-  pages/           Library, game detail, editor, statistics, settings and translator pages
-  components/      Shared components, with shadcn/ui primitives in components/ui
-  overlay/         Floating translation overlay window
-  translator-*/    Translator settings and tool windows
-  lib/             Typed backend API, query client and helpers
-src-tauri/src/     Rust backend
-  app.rs, app/     Tauri setup and window lifecycle
-  commands/        Tauri command handlers grouped by feature
-  library.rs, db/  Library logic and SQLite storage
-  session/         Game launching and playtime tracking
-  vndb.rs          VNDB API client with rate limiting and caching
-  translator/      In-game translation, text hooks, overlay and providers
-```
 
 ## Where your data lives
 
