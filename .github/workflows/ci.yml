@@ -10,8 +10,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
 jobs:
-  check:
+  frontend:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +30,32 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check frontend
+        run: bun run typecheck && bun run lint && bun run knip && bun run jscpd && bun run check:lines && bun run test
+
+      - name: Build frontend
+        run: bun run build
+
+  rust:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: clippy
+            run: cargo fmt -- --check && cargo clippy --locked --all-targets -- -D warnings
+          - task: test
+            run: cargo test --locked
+    defaults:
+      run:
+        shell: bash
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -29,12 +63,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.task }}
+          save-if: ${{ github.event_name == 'push' }}
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      # tauri::generate_context! only needs frontendDist to exist
+      - name: Stub frontend dist
+        run: mkdir -p ../dist && echo '<!doctype html>' > ../dist/index.html
 
-      - name: Build frontend
-        run: bun run build
-
-      - name: Check source and run tests
-        run: bun run check:source
+      - name: Run ${{ matrix.task }}
+        run: ${{ matrix.run }}
