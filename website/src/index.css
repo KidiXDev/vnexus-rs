@@ -1,0 +1,171 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@theme inline {
+  --font-sans: 'Inter Variable', Inter, 'Segoe UI', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(11.5% 0.022 252);
+  --foreground: oklch(92% 0.008 240);
+  --panel: oklch(15.5% 0.024 250);
+  --panel-raised: oklch(19.5% 0.026 250);
+  --primary: oklch(62.8% 0.22 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted-foreground: oklch(72% 0.015 245);
+  --accent: oklch(62.8% 0.22 255 / 16%);
+  --accent-foreground: oklch(78% 0.14 250);
+  --border: oklch(70% 0.02 245 / 12%);
+  --border-strong: oklch(70% 0.02 245 / 24%);
+  --ring: oklch(68% 0.2 255);
+  --success: oklch(76% 0.15 160);
+  --warning: oklch(80% 0.14 75);
+  --scrollbar: oklch(45% 0.02 245 / 70%);
+  --scrollbar-hover: oklch(55% 0.02 245 / 90%);
+  --shadow: 0 1px 2px oklch(0% 0 0 / 30%), 0 20px 48px -20px oklch(0% 0 0 / 70%);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    background: var(--background);
+    caret-color: var(--primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  :is(button, a, [role='button'], [role='tab'], summary):not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+    color: var(--foreground);
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border-radius: 5px;
+    border: 2px solid var(--background);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+  }
+}
+
+@layer utilities {
+  .display {
+    font-weight: 780;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.board[data-reveal='pending'] .tile {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.board[data-reveal='shown'] .tile {
+  animation: tile-in 700ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--row, 0) * 110ms);
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+}
+
+.swap-in {
+  animation: swap-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .board[data-reveal='pending'] .tile {
+    opacity: 1;
+    transform: none;
+  }
+}
