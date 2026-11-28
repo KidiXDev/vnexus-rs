@@ -48,11 +48,13 @@ pub enum Control {
     ResetContext,
     SetPaused(bool),
     RecordResult {
+        generation: u64,
         line_id: u64,
         provider_id: String,
         text: String,
     },
     RecordContext {
+        generation: u64,
         provider_id: String,
         query: String,
         sentence: String,
@@ -249,12 +251,39 @@ pub struct ProviderJob {
 
 static PROVIDER_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-pub fn reset_generation() -> u64 {
-    PROVIDER_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+fn cancel_provider_tasks(tasks: &mut Vec<tauri::async_runtime::JoinHandle<()>>) {
+    PROVIDER_GENERATION.fetch_add(1, Ordering::SeqCst);
+    for task in tasks.drain(..) {
+        task.abort();
+    }
 }
 
 fn current_generation() -> u64 {
     PROVIDER_GENERATION.load(Ordering::SeqCst)
+}
+
+#[test]
+fn superseding_translation_aborts_pending_provider_tasks() {
+    tauri::async_runtime::block_on(async {
+        let (started, running) = tokio::sync::oneshot::channel();
+        let (finish, stopped) = tokio::sync::oneshot::channel::<()>();
+        let mut tasks = vec![tauri::async_runtime::spawn(async move {
+            let _finish = finish;
+            started.send(()).unwrap();
+            std::future::pending::<()>().await;
+        })];
+        running.await.unwrap();
+        let generation = current_generation();
+        cancel_provider_tasks(&mut tasks);
+        assert_ne!(generation, current_generation());
+        assert!(tasks.is_empty());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(2), stopped)
+                .await
+                .unwrap()
+                .is_err()
+        );
+    });
 }
 
 pub fn spawn_provider(
@@ -264,8 +293,11 @@ pub fn spawn_provider(
     dispatch: Arc<LineDispatch>,
     job: ProviderJob,
     generation: u64,
-) {
+) -> tauri::async_runtime::JoinHandle<()> {
     tauri::async_runtime::spawn(async move {
+        if generation != current_generation() {
+            return;
+        }
         let line_id = dispatch.line_id;
         let ProviderJob {
             provider,
@@ -311,12 +343,14 @@ pub fn spawn_provider(
                 let finished = finalize(&text, &dispatch);
                 emit_result(&app, line_id, &provider.id, &finished, true, None);
                 let _ = control.send(WorkerMsg::Control(Control::RecordResult {
+                    generation,
                     line_id,
                     provider_id: provider.id.clone(),
                     text: finished.clone(),
                 }));
                 if provider.kind == ProviderKind::OpenAi {
                     let _ = control.send(WorkerMsg::Control(Control::RecordContext {
+                        generation,
                         provider_id: provider.id,
                         query,
                         sentence,
@@ -326,7 +360,7 @@ pub fn spawn_provider(
             }
             Err(error) => emit_result(&app, line_id, &provider.id, "", true, Some(error.message)),
         }
-    });
+    })
 }
 
 fn finalize(text: &str, dispatch: &LineDispatch) -> String {

@@ -1,6 +1,6 @@
 use super::{
-    Active, CONTEXT_CAP, LineDispatch, PREVIEW_CHARS, ProviderJob, Worker, reset_generation,
-    spawn_provider,
+    Active, CONTEXT_CAP, LineDispatch, PREVIEW_CHARS, ProviderJob, Worker, cancel_provider_tasks,
+    current_generation, spawn_provider,
 };
 use crate::{
     commands::AppState,
@@ -21,6 +21,7 @@ impl Worker {
         let Some(active) = self.active.as_mut() else {
             return;
         };
+        cancel_provider_tasks(&mut self.provider_tasks);
         active.current = Some(original.clone());
         let char_count = original.chars().count();
         let translatable = char_count >= active.min_length
@@ -61,7 +62,7 @@ impl Worker {
     }
 
     fn dispatch_providers(&mut self, line_id: u64, original: &str) {
-        let generation = reset_generation();
+        let generation = current_generation();
         let Some(active) = self.active.as_mut() else {
             return;
         };
@@ -78,14 +79,14 @@ impl Worker {
         let providers = active.providers.clone();
         for provider in providers {
             let job = self.build_job(provider, &prepared, &pre);
-            spawn_provider(
+            self.provider_tasks.push(spawn_provider(
                 self.deps.app.clone(),
                 self.deps.http.clone(),
                 self.deps.control.clone(),
                 dispatch.clone(),
                 job,
                 generation,
-            );
+            ));
         }
     }
 

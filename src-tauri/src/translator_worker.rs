@@ -1,6 +1,6 @@
 use super::{
-    Control, HISTORY_LIMIT, LineDispatch, ProviderJob, Runtime, WorkerMsg, reset_generation,
-    spawn_provider,
+    Control, HISTORY_LIMIT, LineDispatch, ProviderJob, Runtime, WorkerMsg, cancel_provider_tasks,
+    current_generation, spawn_provider,
 };
 use crate::{
     commands::AppState,
@@ -97,6 +97,7 @@ struct Worker {
     deps: WorkerDeps,
     hook_tx: Sender<HookEvent>,
     active: Option<Active>,
+    provider_tasks: Vec<tauri::async_runtime::JoinHandle<()>>,
     components: ComponentStatus,
     last_attach: Instant,
     threads_dirty: bool,
@@ -121,6 +122,7 @@ pub fn run(deps: WorkerDeps) {
         deps,
         hook_tx,
         active: None,
+        provider_tasks: Vec::new(),
         components,
         last_attach: Instant::now(),
         threads_dirty: false,
@@ -128,6 +130,7 @@ pub fn run(deps: WorkerDeps) {
     };
     worker.publish_default_status();
     worker.event_loop();
+    cancel_provider_tasks(&mut worker.provider_tasks);
 }
 
 impl Worker {
@@ -217,16 +220,26 @@ impl Worker {
             }
             Control::SetPaused(paused) => self.set_paused(paused),
             Control::RecordResult {
+                generation,
                 line_id,
                 provider_id,
                 text,
-            } => self.record_result(line_id, &provider_id, text),
+            } => {
+                if generation == current_generation() {
+                    self.record_result(line_id, &provider_id, text);
+                }
+            }
             Control::RecordContext {
+                generation,
                 provider_id,
                 query,
                 sentence,
                 reply,
-            } => self.record_context(provider_id, query, sentence, reply),
+            } => {
+                if generation == current_generation() {
+                    self.record_context(provider_id, query, sentence, reply);
+                }
+            }
             Control::Shutdown => {
                 self.stop();
                 magpie::stop(&self.deps.app, &self.deps.dir);
@@ -243,6 +256,7 @@ impl Worker {
         manual: bool,
         process_name: Option<String>,
     ) {
+        cancel_provider_tasks(&mut self.provider_tasks);
         let settings = self
             .with_state(|state| state.library.game_translator(&game_id))
             .unwrap_or_default();
@@ -276,13 +290,13 @@ impl Worker {
             runtime.history.clear();
             runtime.game_hwnd = None;
         }
-        reset_generation();
         let message = (!self.components.installed())
             .then(|| "Install the translation components from the Translator page.".to_string());
         self.set_status(|status| status.message = message.clone());
     }
 
     fn stop(&mut self) {
+        cancel_provider_tasks(&mut self.provider_tasks);
         if let Some(active) = self.active.take() {
             for pid in &active.attached {
                 texthook::detach(*pid);
