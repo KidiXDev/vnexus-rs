@@ -432,9 +432,10 @@ impl Library {
 pub(crate) async fn blocking<T: Send + 'static>(
     task: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
-    tokio::task::spawn_blocking(task)
-        .await
-        .map_err(|_| AppError::new("io", "A background task stopped unexpectedly"))?
+    crate::run_blocking(task, |_| {
+        AppError::new("io", "A background task stopped unexpectedly")
+    })
+    .await
 }
 
 pub fn validate_input(input: &GameInput) -> AppResult<()> {

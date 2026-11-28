@@ -242,15 +242,14 @@ fn log_panics() {
     }));
 }
 
-pub(crate) async fn background<T, F>(task: F) -> AppResult<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> AppResult<T> + Send + 'static,
-{
-    tokio::task::spawn_blocking(task).await.map_err(|error| {
+pub(crate) async fn background<T: Send + 'static>(
+    task: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    crate::run_blocking(task, |error| {
         log::error!("background task failed: {error}");
         AppError::new("io", "A background operation stopped unexpectedly")
-    })?
+    })
+    .await
 }
 
 pub(crate) async fn sync_discord(app: AppHandle) {

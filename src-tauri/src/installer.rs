@@ -320,15 +320,14 @@ pub fn hash_file(path: &Path) -> AppResult<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-async fn blocking<T, F>(task: F) -> AppResult<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> AppResult<T> + Send + 'static,
-{
-    tokio::task::spawn_blocking(task).await.map_err(|error| {
+async fn blocking<T: Send + 'static>(
+    task: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    crate::run_blocking(task, |error| {
         log::error!("installer task failed: {error}");
         AppError::new("io", "A background operation failed")
-    })?
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -27,15 +27,10 @@ pub struct VndbClient {
 
 impl VndbClient {
     pub fn new() -> AppResult<Self> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(15))
-            .user_agent(crate::user_agent())
-            .build()
-            .map_err(|error| {
-                log::error!("failed to create VNDB client: {error}");
-                AppError::new("network", "VNDB networking could not be initialized")
-            })?;
+        let http = crate::metadata_client().map_err(|error| {
+            log::error!("failed to create VNDB client: {error}");
+            AppError::new("network", "VNDB networking could not be initialized")
+        })?;
         Ok(Self {
             http,
             requests: Mutex::new(VecDeque::new()),

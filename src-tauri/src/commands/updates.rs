@@ -1,7 +1,6 @@
 use crate::error::{AppError, AppResult};
 use reqwest::{StatusCode, header::ACCEPT};
 use serde::Deserialize;
-use std::time::Duration;
 
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/KidiXDev/vnexus-rs/releases/latest";
 
@@ -12,11 +11,7 @@ struct Release {
 
 #[tauri::command]
 pub async fn check_for_update() -> AppResult<Option<String>> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(15))
-        .user_agent(crate::user_agent())
-        .build()
+    let client = crate::metadata_client()
         .map_err(|_| AppError::new("network", "The update client could not start"))?;
     let response = client
         .get(LATEST_RELEASE_URL)
