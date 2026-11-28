@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 const CONFIG_VERSION: u32 = 1;
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
@@ -63,11 +63,33 @@ impl ConfigStore {
         }
     }
 
-    pub fn save(&self, mut config: AppConfig) -> AppResult<AppConfig> {
+    pub(crate) fn update(
+        &self,
+        current: &RwLock<AppConfig>,
+        edit: impl FnOnce(&mut AppConfig) -> AppResult<()>,
+    ) -> AppResult<AppConfig> {
         let _guard = self
             .writes
             .lock()
             .map_err(|_| AppError::new("io", "The configuration write lock is unavailable"))?;
+        let mut next = current.read().expect("config lock poisoned").clone();
+        edit(&mut next)?;
+        let mut saved = self.write_config(next)?;
+        let mut current = current.write().expect("config lock poisoned");
+        // Native move and resize events can arrive while a background write is in flight.
+        saved.window = current.window.clone();
+        saved.translator.overlay.bounds = current.translator.overlay.bounds.clone();
+        *current = saved.clone();
+        Ok(saved)
+    }
+
+    #[cfg(test)]
+    fn save(&self, config: AppConfig) -> AppResult<AppConfig> {
+        let _guard = self.writes.lock().unwrap();
+        self.write_config(config)
+    }
+
+    fn write_config(&self, mut config: AppConfig) -> AppResult<AppConfig> {
         if config.schema_version > CONFIG_VERSION {
             return Err(AppError::new(
                 "config_newer_version",
@@ -220,6 +242,39 @@ mod tests {
                 .any(|window| window == b"discordRpc")
         );
         assert_eq!(store.load().unwrap().config.discord_rpc, saved.discord_rpc);
+    }
+
+    #[test]
+    fn overlapping_edits_merge_and_keep_native_geometry() {
+        let path = std::env::temp_dir().join(format!("vnexus-config-{}.vnxcfg", Uuid::new_v4()));
+        let store = ConfigStore::new(path);
+        let config = RwLock::new(AppConfig::default());
+        let simultaneous = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                simultaneous.wait();
+                store
+                    .update(&config, |next| {
+                        next.discord_rpc = false;
+                        config.write().unwrap().window.x = Some(100);
+                        Ok(())
+                    })
+                    .unwrap();
+            });
+            simultaneous.wait();
+            store
+                .update(&config, |next| {
+                    next.idle_detection = true;
+                    Ok(())
+                })
+                .unwrap();
+        });
+        assert_eq!(config.read().unwrap().window.x, Some(100));
+        store.update(&config, |_| Ok(())).unwrap();
+        let saved = store.load().unwrap().config;
+        assert!(!saved.discord_rpc);
+        assert!(saved.idle_detection);
+        assert_eq!(saved.window.x, Some(100));
     }
 
     #[test]

@@ -5,9 +5,10 @@ use crate::{
     game_window,
     library::Library,
     models::{
-        AppConfig, BootstrapData, GameDetail, GameInput, GameListQuery, GamePage, LinkedGame,
-        RunningGame, StartupMode, Statistics, VndbCharacter, VndbOverview, VndbScreenshot,
-        VndbSearchItem, Walkthrough, WalkthroughPage,
+        AppConfig, BootstrapData, GameDetail, GameInput, GameLaunchAction, GameListQuery, GamePage,
+        LibraryViewConfig, LinkedGame, RunningGame, StartupMode, Statistics, VndbCharacter,
+        VndbContentConfig, VndbOverview, VndbScreenshot, VndbSearchItem, Walkthrough,
+        WalkthroughPage,
     },
     session::SessionManager,
     transfers::Transfers,
@@ -18,6 +19,7 @@ use crate::{
     vndb::VndbClient,
     walkthrough::WalkthroughFinder,
 };
+use serde::Deserialize;
 use std::{
     path::{Path, PathBuf},
     sync::RwLock,
@@ -72,54 +74,85 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigChanges {
+    discord_rpc: Option<bool>,
+    vndb_content: Option<VndbContentConfig>,
+    library_view: Option<LibraryViewConfig>,
+    show_fps_counter: Option<bool>,
+    startup: Option<StartupMode>,
+    close_to_tray: Option<bool>,
+    on_game_launch: Option<GameLaunchAction>,
+    check_updates: Option<bool>,
+    idle_detection: Option<bool>,
+}
+
 #[tauri::command]
-pub async fn update_config(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    mut config: AppConfig,
-) -> AppResult<AppConfig> {
-    config.translator = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .translator
-        .clone();
-    sync_startup(&state, config.startup)?;
-    save_config(&state, config).await.inspect(|_| {
-        tauri::async_runtime::spawn(sync_discord(app));
+pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<AppConfig> {
+    let update_discord = changes.discord_rpc.is_some();
+    let saved = save_config(app.clone(), move |config| {
+        config.discord_rpc = changes.discord_rpc.unwrap_or(config.discord_rpc);
+        if let Some(content) = changes.vndb_content {
+            config.vndb_content = content;
+        }
+        if let Some(view) = changes.library_view {
+            config.library_view = view;
+        }
+        config.show_fps_counter = changes.show_fps_counter.unwrap_or(config.show_fps_counter);
+        config.startup = changes.startup.unwrap_or(config.startup);
+        config.close_to_tray = changes.close_to_tray.unwrap_or(config.close_to_tray);
+        config.on_game_launch = changes.on_game_launch.unwrap_or(config.on_game_launch);
+        config.check_updates = changes.check_updates.unwrap_or(config.check_updates);
+        config.idle_detection = changes.idle_detection.unwrap_or(config.idle_detection);
     })
+    .await?;
+    if update_discord {
+        tauri::async_runtime::spawn(sync_discord(app));
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
 pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResult<AppConfig> {
-    sync_startup(&state, StartupMode::default())?;
-    save_config(&state, AppConfig::default())
-        .await
-        .inspect(|saved| {
-            crate::hotkeys::apply(&app, &saved.translator.hotkeys);
-            state.translator.config_changed();
-            emit_translator_config(&app, None, &saved.translator);
-            tauri::async_runtime::spawn(sync_discord(app));
-        })
+    save_config(app.clone(), |config| {
+        let mut defaults = AppConfig {
+            window: config.window.clone(),
+            ..AppConfig::default()
+        };
+        defaults.translator.overlay.bounds = config.translator.overlay.bounds.clone();
+        *config = defaults;
+    })
+    .await
+    .inspect(|saved| {
+        crate::hotkeys::apply(&app, &saved.translator.hotkeys);
+        state.translator.config_changed();
+        emit_translator_config(&app, None, &saved.translator);
+        tauri::async_runtime::spawn(sync_discord(app));
+    })
 }
 
-fn sync_startup(state: &AppState, mode: StartupMode) -> AppResult<()> {
-    let current = state.config.read().expect("config lock poisoned").startup;
-    if current == mode {
-        return Ok(());
-    }
-    crate::startup::register(mode)
-}
-
-async fn save_config(state: &AppState, config: AppConfig) -> AppResult<AppConfig> {
-    let store = state.config_store.clone();
-    let saved = background(move || store.save(config)).await?;
-    *state.config.write().expect("config lock poisoned") = saved.clone();
-    *state
-        .config_warning
-        .write()
-        .expect("config warning lock poisoned") = None;
-    Ok(saved)
+async fn save_config(
+    app: AppHandle,
+    edit: impl FnOnce(&mut AppConfig) + Send + 'static,
+) -> AppResult<AppConfig> {
+    background(move || {
+        let state = app.state::<AppState>();
+        let saved = state.config_store.update(&state.config, |config| {
+            let previous_startup = config.startup;
+            edit(config);
+            if previous_startup != config.startup {
+                crate::startup::register(config.startup)?;
+            }
+            Ok(())
+        })?;
+        *state
+            .config_warning
+            .write()
+            .expect("config warning lock poisoned") = None;
+        Ok(saved)
+    })
+    .await
 }
 
 #[tauri::command]

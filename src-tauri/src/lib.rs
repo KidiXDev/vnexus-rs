@@ -528,14 +528,22 @@ fn position_is_visible(window: &WebviewWindow, x: i32, y: i32, width: u32, heigh
 }
 
 pub(crate) fn persist_config(app: AppHandle) {
-    let state = app.state::<AppState>();
-    let store = state.config_store.clone();
-    let config = state.config.read().expect("config lock poisoned").clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = commands::background(move || store.save(config)).await {
+        if let Err(error) = save_window_state(app).await {
             log::warn!("window state could not be saved: {error}");
         }
     });
+}
+
+async fn save_window_state(app: AppHandle) -> error::AppResult<()> {
+    commands::background(move || {
+        let state = app.state::<AppState>();
+        state
+            .config_store
+            .update(&state.config, |_| Ok(()))
+            .map(|_| ())
+    })
+    .await
 }
 
 fn request_exit(app: &AppHandle) {
@@ -578,8 +586,6 @@ fn finish_exit(app: AppHandle) {
     let sessions = state.sessions.clone();
     let discord = state.discord.clone();
     let translator = state.translator.clone();
-    let store = state.config_store.clone();
-    let config = state.config.read().expect("config lock poisoned").clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = sessions.detach_all().await {
             app.state::<LifecycleState>()
@@ -595,7 +601,7 @@ fn finish_exit(app: AppHandle) {
                 .show(|_| {});
             return;
         }
-        if let Err(error) = commands::background(move || store.save(config)).await {
+        if let Err(error) = save_window_state(app.clone()).await {
             log::warn!("configuration could not be saved during exit: {error}");
         }
         if let Err(error) = commands::background(move || {

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useDebounce, useDebouncedCallback } from 'use-debounce';
@@ -20,27 +20,23 @@ export default function LibraryPage() {
   const setSearch = useUiStore((state) => state.setSearch);
   const [debouncedSearch] = useDebounce(search.trim(), 250);
   const [count, setCount] = useState<number | null>(null);
-  const persistView = useDebouncedCallback(
-    async (nextView: LibraryViewConfig) => {
-      const cachedBootstrap = queryClient.getQueryData<BootstrapData>(
-        queryKeys.bootstrap
+  const { mutate: saveView } = useMutation({
+    scope: { id: 'settings-config' },
+    mutationFn: (libraryView: LibraryViewConfig) =>
+      api.updateConfig({ libraryView }),
+    onSuccess: (config) => {
+      queryClient.setQueryData<BootstrapData>(
+        queryKeys.bootstrap,
+        (current) =>
+          current && {
+            ...current,
+            config: { ...current.config, libraryView: config.libraryView }
+          }
       );
-      if (!cachedBootstrap) return;
-      try {
-        const config = await api.updateConfig({
-          ...cachedBootstrap.config,
-          libraryView: nextView
-        });
-        queryClient.setQueryData<BootstrapData>(queryKeys.bootstrap, {
-          ...cachedBootstrap,
-          config
-        });
-      } catch (error) {
-        toast.error(errorMessage(error));
-      }
     },
-    350
-  );
+    onError: (error) => toast.error(errorMessage(error))
+  });
+  const persistView = useDebouncedCallback(saveView, 350);
   const updateView = useCallback(
     (value: Partial<LibraryViewConfig>) => {
       const next = { ...useUiStore.getState().view, ...value };

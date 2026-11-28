@@ -70,8 +70,9 @@ async function call<T>(
 
 export const api = {
   bootstrap: () => call<BootstrapData>('bootstrap'),
-  updateConfig: (config: AppConfig) =>
-    call<AppConfig>('update_config', { config }),
+  updateConfig: (
+    changes: Partial<Omit<AppConfig, 'schemaVersion' | 'window' | 'translator'>>
+  ) => call<AppConfig>('update_config', { changes }),
   resetConfig: () => call<AppConfig>('reset_config'),
 
   listGames: (query: GameListQuery) => call<GamePage>('list_games', { query }),

@@ -54,16 +54,16 @@ pub async fn get_translator_config(state: State<'_, AppState>) -> AppResult<Tran
 pub async fn update_translator_config(
     app: AppHandle,
     window: tauri::Window,
-    state: State<'_, AppState>,
     config: TranslatorConfig,
 ) -> AppResult<TranslatorConfig> {
-    let mut app_config = state.config.read().expect("config lock poisoned").clone();
-    let bounds = app_config.translator.overlay.bounds.clone();
-    app_config.translator = config;
-    app_config.translator.overlay.bounds = bounds;
-    let saved = save_config(&state, app_config).await?;
+    let saved = save_config(app.clone(), |current| {
+        let bounds = current.translator.overlay.bounds.clone();
+        current.translator = config;
+        current.translator.overlay.bounds = bounds;
+    })
+    .await?;
     hotkeys::apply(&app, &saved.translator.hotkeys);
-    state.translator.config_changed();
+    app.state::<AppState>().translator.config_changed();
     emit_translator_config(&app, Some(window.label()), &saved.translator);
     Ok(saved.translator)
 }

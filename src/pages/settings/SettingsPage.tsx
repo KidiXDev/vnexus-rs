@@ -149,7 +149,7 @@ export default function SettingsPage() {
 
   const updateConfig = useMutation({
     scope: { id: 'settings-config' },
-    mutationFn: (config: AppConfig) => api.updateConfig(config),
+    mutationFn: api.updateConfig,
     onError: (error) => {
       void bootstrap.refetch();
       toast.error(errorMessage(error));
@@ -157,6 +157,7 @@ export default function SettingsPage() {
   });
 
   const reset = useMutation({
+    scope: { id: 'settings-config' },
     mutationFn: () => withMinimumDuration(api.resetConfig()),
     onSuccess: (config) => {
       if (bootstrap.data) {
@@ -215,14 +216,14 @@ export default function SettingsPage() {
   };
 
   const config = bootstrap.data?.config;
-  const save = (changes: Partial<AppConfig>) => {
+  const save = (changes: Parameters<typeof api.updateConfig>[0]) => {
     const current = queryClient.getQueryData<BootstrapData>(
       queryKeys.bootstrap
     );
     if (!current) return;
     const next = { ...current.config, ...changes };
     queryClient.setQueryData(queryKeys.bootstrap, { ...current, config: next });
-    updateConfig.mutate(next);
+    updateConfig.mutate(changes);
   };
 
   async function setIdleDetection(enabled: boolean) {
