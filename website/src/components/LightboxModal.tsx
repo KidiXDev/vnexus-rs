@@ -24,7 +24,7 @@ export function LightboxModal({ screenshot, onClose }: LightboxModalProps) {
       onClose={onClose}
       onClick={(event) => event.target === event.currentTarget && onClose()}
       aria-label={screenshot?.title}
-      className="m-auto max-h-[94vh] w-[min(96vw,1400px)] bg-transparent p-0 text-foreground backdrop:bg-black/85"
+      className="lightbox m-auto max-h-[94vh] w-[min(96vw,1400px)] bg-transparent p-0 text-foreground backdrop:bg-black/85"
     >
       {screenshot ? (
         <figure className="overflow-hidden rounded-xl border border-border-strong bg-panel">

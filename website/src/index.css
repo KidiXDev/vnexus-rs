@@ -42,6 +42,16 @@
   --scrollbar: oklch(45% 0.02 245 / 70%);
   --scrollbar-hover: oklch(55% 0.02 245 / 90%);
   --shadow: 0 1px 2px oklch(0% 0 0 / 30%), 0 20px 48px -20px oklch(0% 0 0 / 70%);
+  --scene-blue: oklch(55% 0.2 258 / 38%);
+  --scene-violet: oklch(50% 0.17 300 / 26%);
+  --scene-dusk: oklch(62% 0.13 40 / 12%);
+  --tone: oklch(72% 0.02 245 / 15%);
+  --ink-outline: oklch(75% 0.03 250 / 15%);
+  --gloss: oklch(78% 0.06 250);
+  --font-mincho: 'Yu Mincho', YuMincho, 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-wipe: cubic-bezier(0.65, 0, 0.35, 1);
+  --crawl-step: 22ms;
 }
 
 @layer base {
@@ -154,12 +164,336 @@
   }
 }
 
+/* Visual novel motifs */
+
+.tategaki {
+  writing-mode: vertical-rl;
+  font-family: var(--font-mincho);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--ink-outline);
+  pointer-events: none;
+  user-select: none;
+}
+
+.screentone {
+  background-image: radial-gradient(circle, var(--tone) 1px, transparent 1.6px);
+  background-size: 7px 7px;
+  pointer-events: none;
+}
+
+.hero-tone {
+  mask-image: radial-gradient(ellipse 70% 80% at 85% 30%, #000 0%, transparent 70%);
+}
+
+.scene-tone {
+  mask-image: linear-gradient(180deg, transparent 10%, #000 55%, transparent 100%);
+}
+
+.panel-tone {
+  mask-image: linear-gradient(225deg, #000 20%, transparent 75%);
+}
+
+.scene-light {
+  background:
+    radial-gradient(closest-side at 62% 42%, var(--scene-blue), transparent),
+    radial-gradient(closest-side at 22% 78%, var(--scene-violet), transparent),
+    radial-gradient(closest-side at 88% 88%, var(--scene-dusk), transparent);
+  animation: light-in 1400ms var(--ease-out) 200ms backwards;
+}
+
+@keyframes light-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+.glossed {
+  padding-top: 0.3em;
+}
+
+.gloss {
+  position: absolute;
+  top: 1.05em;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 0.22em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.4em;
+  margin-right: -0.4em;
+  white-space: nowrap;
+  color: var(--gloss);
+}
+
+.next-cue {
+  animation: cue-bob 1100ms ease-in-out infinite;
+}
+
+@keyframes cue-bob {
+  50% {
+    transform: translateY(0.12em);
+  }
+}
+
+/* Text crawl */
+
+[data-crawl='wait'] :is(.ch, .gloss, .next-cue, .choice) {
+  opacity: 0;
+}
+
+[data-crawl='play'] .ch {
+  animation: ch-in 420ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i) * var(--crawl-step));
+}
+
+@keyframes ch-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+[data-crawl='play'] .gloss {
+  animation: gloss-in 700ms var(--ease-out) backwards;
+  animation-delay: calc(var(--n) * var(--crawl-step) + 80ms);
+}
+
+@keyframes gloss-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+    filter: blur(3px);
+  }
+}
+
+[data-crawl='play'] .next-cue {
+  animation:
+    fade-in 240ms ease-out calc(var(--n) * var(--crawl-step) + 200ms) backwards,
+    cue-bob 1100ms ease-in-out calc(var(--n) * var(--crawl-step) + 200ms) infinite;
+}
+
+[data-crawl='play'] .choice {
+  animation: choice-in 520ms var(--ease-out) backwards;
+  animation-delay: calc(var(--n) * var(--crawl-step) + 260ms + var(--c) * 110ms);
+}
+
+@keyframes choice-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+    clip-path: inset(0 100% 0 0 round 12px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Hero entrance */
+
+.hero-follow {
+  animation: follow-in 700ms var(--ease-out) 520ms backwards;
+}
+
+@keyframes follow-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.hero-frame {
+  animation: frame-in 1100ms var(--ease-out) 120ms backwards;
+  transform-origin: 50% 100%;
+}
+
+@keyframes frame-in {
+  from {
+    opacity: 0;
+    transform: perspective(1600px) rotateX(16deg) translateY(36px) scale(0.96);
+  }
+}
+
+.hero-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, oklch(100% 0 0 / 9%) 50%, transparent 65%);
+  translate: -100% 0;
+  animation: glare 1300ms var(--ease-wipe) 900ms;
+}
+
+@keyframes glare {
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* Rule wipe: the VN engine scene transition */
+
+.wipe-in {
+  mask-image: linear-gradient(100deg, #000 40%, transparent 60%);
+  mask-size: 260% 100%;
+  mask-position: 0 0;
+  animation: rule-wipe 750ms var(--ease-wipe);
+}
+
+@keyframes rule-wipe {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .rule-wipe {
+    mask-image: linear-gradient(100deg, #000 40%, transparent 60%);
+    mask-size: 260% 100%;
+    animation: rule-wipe linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
+  }
+
+  .rail {
+    animation: rail-drift linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 100vh;
+  }
+
+  .step-thread {
+    transform-origin: top;
+    animation: thread-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 30% cover 55%;
+  }
+}
+
+@keyframes rail-drift {
+  to {
+    transform: translateY(-120px);
+    opacity: 0.2;
+  }
+}
+
+@keyframes thread-draw {
+  from {
+    scale: 1 0;
+  }
+}
+
+/* Dialogue box */
+
+.dialogue {
+  box-shadow:
+    inset 0 0 0 5px var(--background),
+    inset 0 0 0 6px var(--border),
+    var(--shadow);
+}
+
+/* Small details */
+
+@supports selector(::details-content) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  .faq::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 380ms var(--ease-out),
+      content-visibility 380ms allow-discrete;
+  }
+
+  .faq[open]::details-content {
+    block-size: auto;
+  }
+}
+
+.faq[open] .faq-answer {
+  animation: answer-in 420ms var(--ease-out);
+}
+
+@keyframes answer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    filter: blur(2px);
+  }
+}
+
+a:hover > .lucide-download {
+  animation: download-nudge 700ms var(--ease-out);
+}
+
+@keyframes download-nudge {
+  30% {
+    transform: translateY(3px);
+  }
+}
+
+.nav-link {
+  background: linear-gradient(var(--primary), var(--primary)) no-repeat center bottom 4px / 0 1.5px;
+  transition:
+    color 200ms ease,
+    background-size 320ms var(--ease-out);
+}
+
+.nav-link:hover {
+  background-size: calc(100% - 1.5rem) 1.5px;
+}
+
+.pop-in {
+  animation: pop-in 360ms var(--ease-out);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+}
+
+.lightbox[open] > figure {
+  animation: lightbox-in 380ms var(--ease-out);
+}
+
+.lightbox[open]::backdrop {
+  animation: fade-in 280ms ease-out;
+}
+
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+.tile {
+  transition: border-color 200ms ease;
+}
+
+.tile:hover {
+  border-color: var(--border-strong);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
@@ -167,5 +501,12 @@
   .board[data-reveal='pending'] .tile {
     opacity: 1;
     transform: none;
+  }
+
+  .rule-wipe,
+  .rail,
+  .step-thread {
+    animation: none !important;
+    mask-image: none;
   }
 }

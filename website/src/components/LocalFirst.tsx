@@ -22,7 +22,7 @@ export function LocalFirst() {
     <section id="local" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28 lg:px-8">
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-10">
         <div className="min-w-0 lg:col-span-5">
-          <h2 className="display text-4xl text-foreground sm:text-5xl">Your library lives on your PC.</h2>
+          <h2 className="rule-wipe display text-4xl text-foreground sm:text-5xl">Your library lives on your PC.</h2>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">
             A native Windows app, not a web service. Everything sits in two
             folders you control. Uninstalling never touches your games.
@@ -37,7 +37,8 @@ export function LocalFirst() {
           </dl>
         </div>
 
-        <div className="min-w-0 lg:col-span-7 lg:pt-2">
+        <div className="relative isolate min-w-0 lg:col-span-7 lg:pt-2">
+          <div aria-hidden="true" className="screentone panel-tone absolute -top-6 -right-4 -z-10 h-56 w-2/3 sm:-right-8" />
           <div className="panel overflow-hidden">
             <p className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">
               Where your data lives

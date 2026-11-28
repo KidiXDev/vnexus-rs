@@ -45,9 +45,6 @@ export function Navbar() {
           <span className="text-[15px] font-bold tracking-tight text-foreground">
             VNexus
           </span>
-          <span className="tabular hidden rounded-md bg-panel-raised px-1.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline">
-            v0.1.0
-          </span>
         </a>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
@@ -55,7 +52,7 @@ export function Navbar() {
             <a
               key={link.href}
               href={link.href}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="nav-link rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               {link.label}
             </a>
@@ -100,7 +97,7 @@ export function Navbar() {
       {menuOpen ? (
         <nav
           aria-label="Mobile"
-          className="flex flex-col gap-1 border-t border-border px-4 py-3 md:hidden"
+          className="swap-in flex flex-col gap-1 border-t border-border px-4 py-3 md:hidden"
         >
           {NAV_LINKS.map((link) => (
             <a
