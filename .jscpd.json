@@ -1,0 +1,5 @@
+{
+  "path": ["src", "src-tauri/src"],
+  "format": ["typescript", "tsx", "rust"],
+  "reporters": ["console"]
+}

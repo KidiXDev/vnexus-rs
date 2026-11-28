@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "*.config.ts"],
+  "ignoreIssues": {
+    "src/components/ui/**": ["files", "exports", "types"]
+  },
+  "rules": {
+    "files": "warn",
+    "exports": "warn",
+    "types": "warn"
+  }
+}
