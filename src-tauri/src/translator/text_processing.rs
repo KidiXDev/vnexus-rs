@@ -1,6 +1,4 @@
-use crate::translator_models::{
-    NormalizeForm, NounEntry, ProcessorConfig, ProcessorKind, ReplaceRule,
-};
+use super::models::{NormalizeForm, NounEntry, ProcessorConfig, ProcessorKind, ReplaceRule};
 use fancy_regex::{NoExpand, Regex};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -446,5 +444,4 @@ fn dedup_growing_prefix(line: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "textproc_tests.rs"]
 mod tests;

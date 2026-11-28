@@ -1,5 +1,6 @@
 use super::*;
 use crate::models::GameInput;
+use crate::translator::models::GameTranslatorSettings;
 
 fn game() -> GameDetail {
     let db = Database::open(

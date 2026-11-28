@@ -1,13 +1,49 @@
+use super::{Database, json, row_json};
 use crate::{
-    db::Database,
     error::{AppError, AppResult},
     models::VndbScreenshot,
     validation::validate_cache_section,
 };
-use rusqlite::{OptionalExtension, params};
-use serde::{Serialize, de::DeserializeOwned};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VndbCacheRecord {
+    pub game_id: String,
+    pub section: String,
+    pub value: serde_json::Value,
+    pub fetched_at: i64,
+}
 
 impl Database {
+    pub(super) fn set_cache_on(
+        &self,
+        connection: &Connection,
+        item: &VndbCacheRecord,
+    ) -> AppResult<()> {
+        validate_cache_section(&item.section)?;
+        connection.execute(
+            "INSERT INTO vndb_cache(game_id,section,schema_version,value,fetched_at) VALUES(?1,?2,1,?3,?4)
+             ON CONFLICT(game_id,section) DO UPDATE SET schema_version=1,value=excluded.value,fetched_at=excluded.fetched_at",
+            params![item.game_id, item.section, json(&item.value)?, item.fetched_at],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn all_vndb_cache(connection: &Connection) -> AppResult<Vec<VndbCacheRecord>> {
+        let mut statement = connection.prepare("SELECT game_id,section,value,fetched_at FROM vndb_cache WHERE schema_version=1 ORDER BY game_id,section")?;
+        let rows = statement.query_map([], |row| {
+            Ok(VndbCacheRecord {
+                game_id: row.get(0)?,
+                section: row.get(1)?,
+                value: row_json(row, 2)?,
+                fetched_at: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn latest_vndb_cache<T: DeserializeOwned>(
         &self,
         vndb_id: &str,

@@ -405,11 +405,11 @@ mod tests {
 
     #[test]
     fn detects_luna_versions_and_repairs_unverified_components() {
-        use crate::luna_components::{self, ComponentState, LUNA_ARCHIVE};
+        use crate::translator::components::{self, ComponentState, LUNA_ARCHIVE};
 
         let root = std::env::temp_dir().join(format!("vnexus-luna-{}", Uuid::new_v4()));
-        let current = luna_components::component_dir(&root);
-        let state = || luna_components::detect(&current).state;
+        let current = components::component_dir(&root);
+        let state = || components::detect(&current).state;
         assert_eq!(state(), ComponentState::Missing);
 
         let archive = archive(&[
@@ -438,7 +438,7 @@ mod tests {
         spec.version = Some("10.17.1.11");
         spec.install(&archive, &previous).unwrap();
         assert_eq!(state(), ComponentState::UpdateAvailable);
-        let previous_status = serde_json::to_value(luna_components::detect(&current)).unwrap();
+        let previous_status = serde_json::to_value(components::detect(&current)).unwrap();
         assert_eq!(previous_status["installedVersion"], "10.17.1.11");
 
         spec.version = LUNA_ARCHIVE.version;

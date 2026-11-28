@@ -1,8 +1,8 @@
-use crate::{
-    error::{AppError, AppResult},
-    luna_components::{HOST_DLL, hook_dll, injector_exe},
-    translator_models::HookConfig,
+use super::{
+    components::{HOST_DLL, hook_dll, injector_exe},
+    models::HookConfig,
 };
+use crate::error::{AppError, AppResult};
 use std::{path::Path, sync::mpsc::Sender};
 
 #[repr(C)]

@@ -1,7 +1,11 @@
-use super::*;
-use crate::models::{GameSort, LibraryFilter};
+use super::{Database, insert_game_sql};
+use crate::models::{
+    ConflictPolicy, GameDetail, GameListQuery, GameSort, LibraryFilter, SortDirection,
+};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
+use time::OffsetDateTime;
+use uuid::Uuid;
 
 fn database() -> Database {
     Database::open(std::env::temp_dir().join(format!("vnexus-db-{}.sqlite3", Uuid::new_v4())))
@@ -48,7 +52,7 @@ fn insert_games(db: &Database, games: impl IntoIterator<Item = GameDetail>) {
     let mut connection = db.connect().unwrap();
     let transaction = connection.transaction().unwrap();
     {
-        let sql = import_game_sql(ConflictPolicy::KeepExisting, false);
+        let sql = insert_game_sql(ConflictPolicy::KeepExisting, false);
         let mut insert = transaction.prepare(&sql).unwrap();
         for game in games {
             Database::insert_detail(&mut insert, &game).unwrap();

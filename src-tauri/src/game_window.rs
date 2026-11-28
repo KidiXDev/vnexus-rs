@@ -1,4 +1,4 @@
-use crate::translator_models::AttachCandidate;
+use crate::translator::models::AttachCandidate;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

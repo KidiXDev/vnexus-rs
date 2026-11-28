@@ -10,7 +10,7 @@ const CHARSET_SNIFF_BYTES: usize = 4096;
 const MAX_SPAN: u16 = 50;
 const TITLE_DECORATIONS: [char; 4] = ['★', '☆', '【', '】'];
 
-pub fn decode(bytes: &[u8], content_type: Option<&str>) -> String {
+pub(super) fn decode(bytes: &[u8], content_type: Option<&str>) -> String {
     let sniffed = String::from_utf8_lossy(&bytes[..bytes.len().min(CHARSET_SNIFF_BYTES)]);
     let encoding = content_type
         .and_then(charset_label)
@@ -30,7 +30,7 @@ fn charset_label(text: &str) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-pub fn parse(html: &str, page: &Url) -> WalkthroughPage {
+pub(super) fn parse(html: &str, page: &Url) -> WalkthroughPage {
     let document = Html::parse_document(html);
     let table_selector = Selector::parse("table").expect("static selector");
     let mut title = None;
@@ -320,7 +320,7 @@ fn resolve_link(page: &Url, href: &str) -> Option<String> {
     Some(url.into())
 }
 
-pub fn tone(color: &str) -> Option<WalkthroughTone> {
+fn tone(color: &str) -> Option<WalkthroughTone> {
     let color = color.trim().trim_start_matches('#').to_ascii_lowercase();
     let hex = match color.as_str() {
         "red" => "ff0000",
@@ -430,5 +430,4 @@ fn document_title(document: &Html) -> String {
 }
 
 #[cfg(test)]
-#[path = "walkthrough_page_tests.rs"]
 mod tests;

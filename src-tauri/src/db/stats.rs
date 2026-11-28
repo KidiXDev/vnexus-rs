@@ -1,7 +1,7 @@
+use super::Database;
 use crate::{
-    db::Database,
     error::AppResult,
-    models::{DailyPlaytime, GamePlaytime, PlaySession, Statistics, TagPlaytime},
+    models::{DailyPlaytime, GamePlaytime, LibraryStats, PlaySession, Statistics, TagPlaytime},
 };
 use rusqlite::{Connection, Params, Row};
 
@@ -10,6 +10,21 @@ const TOP_TAGS: i64 = 10;
 const RECENT_SESSIONS: i64 = 8;
 
 impl Database {
+    pub fn stats(&self) -> AppResult<LibraryStats> {
+        self.connect()?
+            .query_row(
+                "SELECT count(*),coalesce(sum(playtime_seconds),0) FROM games",
+                [],
+                |row| {
+                    Ok(LibraryStats {
+                        game_count: row.get::<_, i64>(0)? as u64,
+                        total_playtime_seconds: row.get::<_, i64>(1)? as u64,
+                    })
+                },
+            )
+            .map_err(Into::into)
+    }
+
     // ponytail: sessions count toward the local day and hour they started in; split at midnight if long overnight sessions skew charts.
     pub fn statistics(&self, daily_since: i64) -> AppResult<Statistics> {
         let connection = self.connect()?;

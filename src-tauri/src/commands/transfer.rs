@@ -1,5 +1,5 @@
-use super::AppState;
 use crate::{
+    app::AppState,
     error::{AppError, AppResult},
     models::{ConflictPolicy, PackagePreview, TransferProgress, TransferReport},
 };

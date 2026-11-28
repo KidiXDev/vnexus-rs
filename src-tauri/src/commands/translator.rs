@@ -1,18 +1,22 @@
-use super::{AppState, background, save_config};
+use super::settings::save_config;
 use crate::{
-    db_translator::GameExecutable,
+    app::{AppState, background},
+    db::GameExecutable,
     error::{AppError, AppResult},
     game_window,
-    hotkeys::{self, Hotkeys},
-    luna_components::LUNA_ARCHIVE,
-    magpie,
     models::TransferProgress,
-    overlay, tool_windows,
-    translate::{self, LlmInput},
-    translator_models::{
-        AttachCandidate, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, GameTranslatorSettings,
-        HookThread, NounEntry, ProviderKeyStatus, ProviderKind, TranslatorAction, TranslatorConfig,
-        TranslatorLine, TranslatorStatus,
+    translator::{
+        components::LUNA_ARCHIVE,
+        hotkeys::{self, Hotkeys},
+        magpie,
+        models::{
+            AttachCandidate, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, GameTranslatorSettings,
+            HookThread, NounEntry, ProviderKeyStatus, ProviderKind, TranslatorAction,
+            TranslatorConfig, TranslatorLine, TranslatorStatus,
+        },
+        overlay,
+        providers::{self, LlmInput},
+        tool_windows,
     },
 };
 use std::collections::HashSet;
@@ -430,10 +434,10 @@ pub async fn test_provider(state: State<'_, AppState>, provider_id: String) -> A
         .cloned()
         .ok_or_else(|| AppError::not_found("Provider"))?;
     let sample = "こんにちは";
-    let client = translate::client()?;
+    let client = providers::client()?;
     match provider.kind {
         ProviderKind::Google => {
-            translate::google(&client, sample, &config.source_lang, &config.target_lang).await
+            providers::google(&client, sample, &config.source_lang, &config.target_lang).await
         }
         ProviderKind::OpenAi => {
             let key = state.translator.secrets().get(&provider_id)?;
@@ -444,8 +448,8 @@ pub async fn test_provider(state: State<'_, AppState>, provider_id: String) -> A
                 source: &config.source_lang,
                 target: &config.target_lang,
             };
-            let request = translate::build_request(&provider.openai, &input, &[]);
-            translate::openai(
+            let request = providers::build_request(&provider.openai, &input, &[]);
+            providers::openai(
                 &client,
                 &provider.openai,
                 key.as_deref(),

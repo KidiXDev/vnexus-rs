@@ -1,7 +1,5 @@
-use crate::{
-    commands::AppState,
-    translator_models::{GrowDirection, OverlayBounds, OverlayConfig, ToolbarPosition},
-};
+use super::models::{GrowDirection, OverlayBounds, OverlayConfig, ToolbarPosition};
+use crate::app::{AppState, persist_config};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -31,7 +29,7 @@ pub fn show(app: &AppHandle, config: &OverlayConfig) {
 pub fn close(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.destroy();
-        crate::persist_config(app.clone());
+        persist_config(app.clone());
     }
 }
 

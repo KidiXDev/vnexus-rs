@@ -1,4 +1,4 @@
-use crate::luna_components::ComponentStatus;
+use super::components::ComponentStatus;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

@@ -1,16 +1,16 @@
+use super::super::{
+    models::{
+        GameTranslatorSettings, HookConfig, ProviderConfig, ProviderKind, ProviderResult,
+        SavedThread, TranslatorConfig, TranslatorLine,
+    },
+    providers::{self, ContextTurn, LlmInput},
+    text_processing, texthook,
+};
 use super::{
     Active, CONTEXT_CAP, LineDispatch, PREVIEW_CHARS, ProviderJob, Worker, cancel_provider_tasks,
     current_generation, spawn_provider,
 };
-use crate::{
-    commands::AppState,
-    game_window, texthook, textproc,
-    translate::{self, ContextTurn, LlmInput},
-    translator_models::{
-        GameTranslatorSettings, HookConfig, ProviderConfig, ProviderKind, ProviderResult,
-        SavedThread, TranslatorConfig, TranslatorLine,
-    },
-};
+use crate::{app::AppState, game_window};
 use std::{collections::HashMap, path::Path, sync::Arc};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -26,7 +26,7 @@ impl Worker {
         let char_count = original.chars().count();
         let translatable = char_count >= active.min_length
             && char_count <= active.max_length
-            && !(active.skip_punctuation_only && textproc::only_punctuation(&original));
+            && !(active.skip_punctuation_only && text_processing::only_punctuation(&original));
         let translating = translatable && !active.providers.is_empty();
         let display = if char_count > active.max_length {
             let mut clipped: String = original.chars().take(active.max_length).collect();
@@ -66,8 +66,8 @@ impl Worker {
         let Some(active) = self.active.as_mut() else {
             return;
         };
-        let pre = textproc::apply_rules(&active.pre_rules, original);
-        let prepared = textproc::noun_prepare(&active.nouns, &pre);
+        let pre = text_processing::apply_rules(&active.pre_rules, original);
+        let prepared = text_processing::noun_prepare(&active.nouns, &pre);
         let dispatch = Arc::new(LineDispatch {
             line_id,
             google_source: prepared.text.clone(),
@@ -93,7 +93,7 @@ impl Worker {
     fn build_job(
         &mut self,
         provider: ProviderConfig,
-        prepared: &textproc::NounPrepared,
+        prepared: &text_processing::NounPrepared,
         pre: &str,
     ) -> ProviderJob {
         let active = self.active.as_ref().expect("active");
@@ -115,7 +115,7 @@ impl Worker {
                 source: &active.source,
                 target: &active.target,
             };
-            let request = translate::build_request(&provider.openai, &input, &context);
+            let request = providers::build_request(&provider.openai, &input, &context);
             (request.messages, request.query, request.sentence)
         } else {
             (Vec::new(), String::new(), String::new())

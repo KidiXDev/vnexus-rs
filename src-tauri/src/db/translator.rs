@@ -1,7 +1,7 @@
 use crate::{
     db::Database,
     error::{AppError, AppResult},
-    translator_models::GameTranslatorSettings,
+    translator::models::GameTranslatorSettings,
 };
 use rusqlite::{OptionalExtension, params};
 

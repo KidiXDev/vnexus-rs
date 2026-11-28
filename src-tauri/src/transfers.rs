@@ -4,10 +4,13 @@ use crate::{
     error::AppResult,
     library::blocking,
     models::{ConflictPolicy, PackagePreview, TransferProgress, TransferReport},
-    packages::{export_package_with_progress, import_package_with_progress, inspect_package},
     session::SessionManager,
 };
 use std::path::PathBuf;
+
+mod package;
+
+use package::{export_package_with_progress, import_package_with_progress, inspect_package};
 
 #[derive(Clone, Debug)]
 pub struct Transfers {

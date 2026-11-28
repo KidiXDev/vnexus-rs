@@ -1,5 +1,5 @@
+use super::super::models::default_processors;
 use super::*;
-use crate::translator_models::default_processors;
 
 fn only(kind: ProcessorKind) -> ProcessorConfig {
     let mut processor = default_processors()

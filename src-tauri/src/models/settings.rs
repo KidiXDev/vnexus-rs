@@ -1,0 +1,179 @@
+use super::{GameSort, LibraryFilter, LibraryStats, RunningGame, SortDirection};
+use crate::translator::models::TranslatorConfig;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewMode {
+    #[default]
+    Grid,
+    List,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExplicitLevel {
+    Safe,
+    Suggestive,
+    #[default]
+    Explicit,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ViolenceLevel {
+    Safe,
+    #[default]
+    Mild,
+    Graphic,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilteredContent {
+    Hide,
+    #[default]
+    Show,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SpoilerLevel {
+    #[default]
+    None,
+    Minor,
+    Major,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VndbContentConfig {
+    pub explicit: ExplicitLevel,
+    pub violence: ViolenceLevel,
+    pub filtered: FilteredContent,
+    pub spoiler: SpoilerLevel,
+}
+
+impl Default for VndbContentConfig {
+    fn default() -> Self {
+        Self {
+            explicit: ExplicitLevel::Explicit,
+            violence: ViolenceLevel::Mild,
+            filtered: FilteredContent::Show,
+            spoiler: SpoilerLevel::None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryViewConfig {
+    pub mode: ViewMode,
+    pub grid_size: u16,
+    pub sort: GameSort,
+    pub direction: SortDirection,
+    pub filter: LibraryFilter,
+}
+
+impl Default for LibraryViewConfig {
+    fn default() -> Self {
+        Self {
+            mode: ViewMode::Grid,
+            grid_size: 150,
+            sort: GameSort::LastPlayed,
+            direction: SortDirection::Desc,
+            filter: LibraryFilter::All,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowConfig {
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartupMode {
+    #[default]
+    Off,
+    Window,
+    Tray,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameLaunchAction {
+    #[default]
+    None,
+    Minimize,
+    Hide,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    pub schema_version: u32,
+    pub discord_rpc: bool,
+    pub vndb_content: VndbContentConfig,
+    pub library_view: LibraryViewConfig,
+    pub window: WindowConfig,
+    #[serde(default)]
+    pub show_fps_counter: bool,
+    #[serde(default)]
+    pub translator: TranslatorConfig,
+    #[serde(default)]
+    pub startup: StartupMode,
+    #[serde(default = "enabled")]
+    pub close_to_tray: bool,
+    #[serde(default)]
+    pub on_game_launch: GameLaunchAction,
+    #[serde(default = "enabled")]
+    pub check_updates: bool,
+    #[serde(default)]
+    pub idle_detection: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            discord_rpc: true,
+            vndb_content: VndbContentConfig::default(),
+            library_view: LibraryViewConfig::default(),
+            window: WindowConfig {
+                x: None,
+                y: None,
+                width: 1280,
+                height: 720,
+                maximized: false,
+            },
+            show_fps_counter: false,
+            translator: TranslatorConfig::default(),
+            startup: StartupMode::Off,
+            close_to_tray: true,
+            on_game_launch: GameLaunchAction::None,
+            check_updates: true,
+            idle_detection: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapData {
+    pub app_version: String,
+    pub config: AppConfig,
+    pub stats: LibraryStats,
+    pub running_games: Vec<RunningGame>,
+    pub config_warning: Option<String>,
+}

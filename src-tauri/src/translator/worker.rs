@@ -1,22 +1,20 @@
 use super::{
     Control, HISTORY_LIMIT, LineDispatch, ProviderJob, Runtime, WorkerMsg, cancel_provider_tasks,
-    current_generation, spawn_provider,
-};
-use crate::{
-    commands::AppState,
-    game_window,
-    luna_components::{self, ComponentStatus},
-    magpie, overlay,
-    secrets::SecretStore,
-    texthook,
-    texthook::{HookEvent, ThreadParam, thread_key},
-    textproc,
-    translate::ContextTurn,
-    translator_models::{
-        HookThread, MagpieConfig, NounEntry, OverlayConfig, ProcessorConfig, ProviderConfig,
-        ReplaceRule, SavedThread, TranslatorLine, TranslatorStatus,
+    components::{self, ComponentStatus},
+    current_generation, magpie,
+    models::{
+        GameTranslatorSettings, HookThread, MagpieConfig, NounEntry, OverlayConfig,
+        ProcessorConfig, ProviderConfig, ReplaceRule, SavedThread, TranslatorLine,
+        TranslatorStatus,
     },
+    overlay,
+    providers::ContextTurn,
+    secrets::SecretStore,
+    spawn_provider, text_processing,
+    texthook::{self, HookEvent, ThreadParam, thread_key},
+    tool_windows,
 };
+use crate::{app::AppState, error::AppResult, game_window};
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
@@ -36,17 +34,16 @@ const THREADS_PUBLISH_INTERVAL: Duration = Duration::from_millis(250);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(3600);
 const CONTEXT_CAP: usize = 24;
 
-#[path = "translator_pipeline.rs"]
 mod pipeline;
 
-pub struct WorkerDeps {
-    pub app: AppHandle,
-    pub control: Sender<WorkerMsg>,
-    pub control_rx: Receiver<WorkerMsg>,
-    pub runtime: Arc<RwLock<Runtime>>,
-    pub dir: PathBuf,
-    pub http: reqwest::Client,
-    pub secrets: SecretStore,
+pub(super) struct WorkerDeps {
+    pub(super) app: AppHandle,
+    pub(super) control: Sender<WorkerMsg>,
+    pub(super) control_rx: Receiver<WorkerMsg>,
+    pub(super) runtime: Arc<RwLock<Runtime>>,
+    pub(super) dir: PathBuf,
+    pub(super) http: reqwest::Client,
+    pub(super) secrets: SecretStore,
 }
 
 struct ThreadEntry {
@@ -104,7 +101,7 @@ struct Worker {
     last_threads_publish: Instant,
 }
 
-pub fn run(deps: WorkerDeps) {
+pub(super) fn run(deps: WorkerDeps) {
     let (hook_tx, hook_rx) = channel::<HookEvent>();
     let forward = deps.control.clone();
     std::thread::Builder::new()
@@ -117,7 +114,7 @@ pub fn run(deps: WorkerDeps) {
             }
         })
         .ok();
-    let components = luna_components::detect(&deps.dir);
+    let components = components::detect(&deps.dir);
     let mut worker = Worker {
         deps,
         hook_tx,
@@ -303,7 +300,7 @@ impl Worker {
             }
         }
         overlay::close(&self.deps.app);
-        crate::tool_windows::close_panels(&self.deps.app);
+        tool_windows::close_panels(&self.deps.app);
         {
             let mut runtime = self.runtime();
             runtime.game_hwnd = None;
@@ -435,7 +432,7 @@ impl Worker {
         self.publish_status();
     }
 
-    fn ensure_host_started(&mut self) -> crate::error::AppResult<()> {
+    fn ensure_host_started(&mut self) -> AppResult<()> {
         if texthook::started() {
             return Ok(());
         }
@@ -536,11 +533,11 @@ impl Worker {
         if active.paused || !active.selected.contains(&key) {
             return;
         }
-        let context = textproc::Context {
+        let context = text_processing::Context {
             source_lang: &active.source,
             string_rules: &active.string_rules,
         };
-        let processed = textproc::run(&active.processors, &text, &context);
+        let processed = text_processing::run(&active.processors, &text, &context);
         if processed.trim().is_empty() {
             return;
         }
@@ -625,17 +622,21 @@ impl Worker {
             .collect();
         let process_name = active.process_name.clone();
         let hook_codes = active.hook_codes.clone();
-        let saved: crate::error::AppResult<crate::translator_models::GameTranslatorSettings> = self
-            .with_state(|state| {
-                let mut settings = state.library.game_translator(&game_id)?;
-                settings.hook.threads = threads.clone();
-                settings.hook.process_name = process_name.clone();
-                settings.hook.hook_codes = hook_codes.clone();
-                state.library.set_game_translator(&game_id, &settings)?;
-                Ok(settings)
-            });
+        let saved: AppResult<GameTranslatorSettings> = self.with_state(|state| {
+            let mut settings = state.library.game_translator(&game_id)?;
+            settings.hook.threads = threads.clone();
+            settings.hook.process_name = process_name.clone();
+            settings.hook.hook_codes = hook_codes.clone();
+            state.library.set_game_translator(&game_id, &settings)?;
+            Ok(settings)
+        });
         if let Ok(settings) = saved {
-            crate::commands::emit_game_translator(&self.deps.app, None, &game_id, &settings);
+            crate::commands::translator::emit_game_translator(
+                &self.deps.app,
+                None,
+                &game_id,
+                &settings,
+            );
         }
     }
 

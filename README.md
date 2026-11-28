@@ -129,11 +129,12 @@ src/               React frontend
   translator-*/    Translator settings and tool windows
   lib/             Typed backend API, query client and helpers
 src-tauri/src/     Rust backend
-  commands.rs      Tauri command handlers
-  library.rs, db*.rs   Library domain logic and SQLite storage
-  session*.rs      Game launching and playtime tracking
+  app.rs, app/     Tauri setup and window lifecycle
+  commands/        Tauri command handlers grouped by feature
+  library.rs, db/  Library logic and SQLite storage
+  session/         Game launching and playtime tracking
   vndb.rs          VNDB API client with rate limiting and caching
-  translator*.rs, texthook.rs, overlay.rs   In-game translator
+  translator/      In-game translation, text hooks, overlay and providers
 ```
 
 ## Where your data lives

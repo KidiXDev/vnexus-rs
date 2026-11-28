@@ -1,8 +1,9 @@
 use crate::{
     error::{AppError, AppResult},
     models::{Walkthrough, WalkthroughPage},
-    walkthrough_page,
 };
+mod page;
+
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -116,7 +117,7 @@ impl WalkthroughFinder {
         })?;
         let _ = page.set_scheme("https");
         let html = self.fetch_html(&page).await?;
-        tokio::task::spawn_blocking(move || walkthrough_page::parse(&html, &page))
+        tokio::task::spawn_blocking(move || page::parse(&html, &page))
             .await
             .map_err(|_| AppError::new("io", "The walkthrough page could not be read"))
     }
@@ -227,7 +228,7 @@ impl WalkthroughFinder {
                 "Seiya Saiga returned an oversized page",
             ));
         }
-        Ok(walkthrough_page::decode(&bytes, content_type.as_deref()))
+        Ok(page::decode(&bytes, content_type.as_deref()))
     }
 
     async fn request_page(&self, page: &Url) -> reqwest::Result<reqwest::Response> {
@@ -507,5 +508,4 @@ fn decode_entities(text: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "walkthrough_tests.rs"]
 mod tests;

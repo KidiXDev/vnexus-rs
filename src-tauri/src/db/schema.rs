@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 const SCHEMA_VERSION: i64 = 6;
 
-pub fn initialize(connection: &Connection) -> AppResult<()> {
+pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
     // ponytail: FTS rowids mirror games.rowid; rebuild FTS before adding VACUUM support.
     let previous_version: i64 =
         connection.pragma_query_value(None, "user_version", |row| row.get(0))?;

@@ -18,7 +18,6 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
-#[path = "session_process.rs"]
 mod process;
 #[cfg(test)]
 use process::quote_windows_argument;
@@ -436,7 +435,7 @@ impl SessionManager {
 
     fn idle_detection_enabled(&self) -> bool {
         self.app
-            .try_state::<crate::commands::AppState>()
+            .try_state::<crate::app::AppState>()
             .is_some_and(|state| {
                 state
                     .config
@@ -597,5 +596,4 @@ fn unix_now() -> i64 {
 }
 
 #[cfg(test)]
-#[path = "session_tests.rs"]
 mod tests;

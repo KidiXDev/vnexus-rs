@@ -1,12 +1,10 @@
-use crate::{
-    luna_components::ComponentStatus,
-    secrets::SecretStore,
-    textproc,
-    translate::{self},
-    translator_models::{
+use self::{
+    components::ComponentStatus,
+    models::{
         HookThread, ProviderConfig, ProviderKind, ReplaceRule, TranslatorAction, TranslatorLine,
         TranslatorStatus,
     },
+    secrets::SecretStore,
 };
 use serde_json::Value;
 use std::{
@@ -21,17 +19,26 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
-pub const HISTORY_LIMIT: usize = 500;
+const HISTORY_LIMIT: usize = 500;
 
-#[path = "translator_worker.rs"]
+pub(crate) mod components;
+pub(crate) mod hotkeys;
+pub(crate) mod magpie;
+pub(crate) mod models;
+pub(crate) mod overlay;
+pub(crate) mod providers;
+pub(crate) mod secrets;
+mod text_processing;
+mod texthook;
+pub(crate) mod tool_windows;
 mod worker;
 
-pub enum WorkerMsg {
-    Hook(crate::texthook::HookEvent),
+enum WorkerMsg {
+    Hook(texthook::HookEvent),
     Control(Control),
 }
 
-pub enum Control {
+enum Control {
     Start {
         game_id: String,
         title: String,
@@ -64,11 +71,11 @@ pub enum Control {
 }
 
 #[derive(Default)]
-pub struct Runtime {
-    pub status: TranslatorStatus,
-    pub threads: Vec<HookThread>,
-    pub history: VecDeque<TranslatorLine>,
-    pub game_hwnd: Option<isize>,
+struct Runtime {
+    status: TranslatorStatus,
+    threads: Vec<HookThread>,
+    history: VecDeque<TranslatorLine>,
+    game_hwnd: Option<isize>,
 }
 
 struct Inner {
@@ -205,7 +212,7 @@ impl TranslatorService {
             TranslatorAction::Retranslate => self.send(Control::Retranslate),
             TranslatorAction::ResetContext => self.send(Control::ResetContext),
             TranslatorAction::ToggleOverlay => {
-                crate::overlay::toggle(&self.inner.app, self.game_hwnd().is_some());
+                overlay::toggle(&self.inner.app, self.game_hwnd().is_some());
             }
             TranslatorAction::TogglePause => {
                 let paused = self.read().status.paused;
@@ -232,21 +239,21 @@ impl TranslatorService {
 }
 
 // Provider dispatch, spawned by the worker onto the async runtime.
-pub struct LineDispatch {
-    pub line_id: u64,
-    pub google_source: String,
-    pub placeholders: Vec<(String, String)>,
-    pub fix_rules: Vec<ReplaceRule>,
-    pub source: String,
-    pub target: String,
+struct LineDispatch {
+    line_id: u64,
+    google_source: String,
+    placeholders: Vec<(String, String)>,
+    fix_rules: Vec<ReplaceRule>,
+    source: String,
+    target: String,
 }
 
-pub struct ProviderJob {
-    pub provider: ProviderConfig,
-    pub key: Option<String>,
-    pub messages: Vec<Value>,
-    pub query: String,
-    pub sentence: String,
+struct ProviderJob {
+    provider: ProviderConfig,
+    key: Option<String>,
+    messages: Vec<Value>,
+    query: String,
+    sentence: String,
 }
 
 static PROVIDER_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -286,7 +293,7 @@ fn superseding_translation_aborts_pending_provider_tasks() {
     });
 }
 
-pub fn spawn_provider(
+fn spawn_provider(
     app: AppHandle,
     http: reqwest::Client,
     control: Sender<WorkerMsg>,
@@ -308,7 +315,7 @@ pub fn spawn_provider(
         } = job;
         let result = match provider.kind {
             ProviderKind::Google => {
-                translate::google(
+                providers::google(
                     &http,
                     &dispatch.google_source,
                     &dispatch.source,
@@ -320,7 +327,7 @@ pub fn spawn_provider(
                 let partial_app = app.clone();
                 let partial_provider = provider.id.clone();
                 let partial_dispatch = dispatch.clone();
-                translate::openai(&http, &provider.openai, key.as_deref(), messages, |text| {
+                providers::openai(&http, &provider.openai, key.as_deref(), messages, |text| {
                     if generation == current_generation() {
                         emit_result(
                             &partial_app,
@@ -364,8 +371,8 @@ pub fn spawn_provider(
 }
 
 fn finalize(text: &str, dispatch: &LineDispatch) -> String {
-    let restored = textproc::noun_restore(text, &dispatch.placeholders);
-    textproc::apply_rules(&dispatch.fix_rules, &restored)
+    let restored = text_processing::noun_restore(text, &dispatch.placeholders);
+    text_processing::apply_rules(&dispatch.fix_rules, &restored)
 }
 
 fn emit_result(
@@ -378,7 +385,7 @@ fn emit_result(
 ) {
     let _ = app.emit(
         "translator-result",
-        crate::translator_models::ProviderResult {
+        crate::translator::models::ProviderResult {
             line_id,
             provider_id: provider_id.to_string(),
             text: text.to_string(),

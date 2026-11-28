@@ -1,7 +1,5 @@
-use crate::{
-    commands::{AppState, run_action},
-    translator_models::TranslatorAction,
-};
+use super::models::TranslatorAction;
+use crate::{app::AppState, commands::translator::run_action};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Mutex,

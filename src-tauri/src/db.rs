@@ -1,18 +1,19 @@
-use crate::db_query::{
-    CursorValue, PageCursor, add_filter, add_search, checked_i64 as to_i64, clean_optional,
-    clean_vec, decode_cursor, direction_name, encode_cursor, sort_expression, where_clause,
-};
+mod bundle;
+mod cache;
+mod query;
+mod schema;
+mod stats;
+mod translator;
+
+pub(crate) use bundle::ImportResult;
+pub(crate) use cache::VndbCacheRecord;
+pub(crate) use translator::GameExecutable;
+
 use crate::error::{AppError, AppResult};
-use crate::models::{
-    ConflictPolicy, GameDetail, GameInput, GameListItem, GameListQuery, GamePage, LibraryStats,
-    LinkedGame, SortDirection, VndbOverview,
-};
-use crate::validation::{normalized_rating, validate_cache_section};
-use rusqlite::{
-    Connection, OptionalExtension, Row, TransactionBehavior, params, params_from_iter, types::Value,
-};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::collections::HashSet;
+use crate::models::{ConflictPolicy, GameDetail, GameInput, LinkedGame, VndbOverview};
+use crate::validation::normalized_rating;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::{Serialize, de::DeserializeOwned};
 use std::path::PathBuf;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -20,22 +21,6 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub struct Database {
     path: PathBuf,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImportResult {
-    Imported,
-    Replaced,
-    Skipped,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VndbCacheRecord {
-    pub game_id: String,
-    pub section: String,
-    pub value: serde_json::Value,
-    pub fetched_at: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -55,7 +40,7 @@ impl Database {
         }
         let database = Self { path };
         let connection = database.connect()?;
-        crate::db_schema::initialize(&connection)?;
+        schema::initialize(&connection)?;
         Ok(database)
     }
 
@@ -116,7 +101,7 @@ impl Database {
         };
         let connection = self.connect()?;
         Self::insert_detail(
-            &mut connection.prepare(&import_game_sql(ConflictPolicy::KeepExisting, false))?,
+            &mut connection.prepare(&insert_game_sql(ConflictPolicy::KeepExisting, false))?,
             &game,
         )?;
         Ok(game)
@@ -186,121 +171,6 @@ impl Database {
             )
             .optional()?
             .ok_or_else(|| AppError::not_found("Game"))
-    }
-
-    pub fn list_games(&self, query: &GameListQuery) -> AppResult<GamePage> {
-        let connection = self.connect()?;
-        if query.search.chars().count() > 200 {
-            return Err(AppError::invalid(
-                "search",
-                "Search must contain at most 200 characters",
-            ));
-        }
-        let limit = query.limit.clamp(1, 100) as usize;
-        let mut conditions = Vec::new();
-        let mut values = Vec::<Value>::new();
-        add_filter(query.filter, &mut conditions, &mut values);
-        add_search(&query.search, &mut conditions, &mut values);
-
-        let filtered_count = if query.cursor.is_none() {
-            let count_sql = format!("SELECT count(*) FROM games g{}", where_clause(&conditions));
-            Some(
-                connection.query_row(&count_sql, params_from_iter(values.clone()), |row| {
-                    row.get::<_, i64>(0)
-                })? as u64,
-            )
-        } else {
-            None
-        };
-
-        let (sort_expression, sort_name, numeric) = sort_expression(query.sort);
-        if let Some(cursor_text) = query.cursor.as_deref() {
-            let cursor = decode_cursor(cursor_text)?;
-            if cursor.sort != sort_name || cursor.direction != direction_name(query.direction) {
-                return Err(AppError::invalid(
-                    "cursor",
-                    "The cursor does not match this query",
-                ));
-            }
-            let comparison = match query.direction {
-                SortDirection::Asc => ">",
-                SortDirection::Desc => "<",
-            };
-            conditions.push(format!(
-                "({sort_expression} {comparison} ? OR ({sort_expression} = ? AND g.id {comparison} ?))"
-            ));
-            match (numeric, cursor.value) {
-                (true, CursorValue::Integer(value)) => {
-                    values.extend([
-                        Value::Integer(value),
-                        Value::Integer(value),
-                        Value::Text(cursor.id),
-                    ]);
-                }
-                (false, CursorValue::Text(value)) => {
-                    values.extend([
-                        Value::Text(value.clone()),
-                        Value::Text(value),
-                        Value::Text(cursor.id),
-                    ]);
-                }
-                _ => return Err(AppError::invalid("cursor", "The cursor value is invalid")),
-            }
-        }
-
-        let direction = direction_name(query.direction);
-        let sql = format!(
-            "SELECT {LIST_COLUMNS}, {sort_expression} AS sort_key FROM games g{} \
-             ORDER BY {sort_expression} {direction}, g.id {direction} LIMIT ?",
-            where_clause(&conditions)
-        );
-        values.push(Value::Integer((limit + 1) as i64));
-        let mut statement = connection.prepare(&sql)?;
-        let rows = statement.query_map(params_from_iter(values), |row| {
-            Ok((map_list(row)?, row.get::<_, Value>(13)?))
-        })?;
-        let mut entries = rows.collect::<Result<Vec<_>, _>>()?;
-        let has_more = entries.len() > limit;
-        entries.truncate(limit);
-        let next_cursor = if has_more {
-            entries
-                .last()
-                .map(|(item, value)| {
-                    encode_cursor(PageCursor {
-                        sort: sort_name.to_owned(),
-                        direction: direction.to_owned(),
-                        value: match (numeric, value) {
-                            (true, Value::Integer(value)) => CursorValue::Integer(*value),
-                            (false, Value::Text(value)) => CursorValue::Text(value.clone()),
-                            _ => unreachable!("sort expressions return a stable SQLite type"),
-                        },
-                        id: item.id.clone(),
-                    })
-                })
-                .transpose()?
-        } else {
-            None
-        };
-        Ok(GamePage {
-            items: entries.into_iter().map(|entry| entry.0).collect(),
-            next_cursor,
-            filtered_count,
-        })
-    }
-
-    pub fn stats(&self) -> AppResult<LibraryStats> {
-        self.connect()?
-            .query_row(
-                "SELECT count(*),coalesce(sum(playtime_seconds),0) FROM games",
-                [],
-                |row| {
-                    Ok(LibraryStats {
-                        game_count: row.get::<_, i64>(0)? as u64,
-                        total_playtime_seconds: row.get::<_, i64>(1)? as u64,
-                    })
-                },
-            )
-            .map_err(Into::into)
     }
 
     pub fn game_inventory(&self) -> AppResult<std::collections::HashMap<String, bool>> {
@@ -447,76 +317,6 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn all_games(connection: &Connection) -> AppResult<Vec<GameDetail>> {
-        let mut statement =
-            connection.prepare(&format!("SELECT {DETAIL_COLUMNS} FROM games ORDER BY id"))?;
-        Ok(statement
-            .query_map([], map_detail)?
-            .collect::<Result<Vec<_>, _>>()?)
-    }
-
-    pub(crate) fn import_bundle(
-        &self,
-        games: &[GameDetail],
-        cache: &[VndbCacheRecord],
-        policy: ConflictPolicy,
-        has_history: bool,
-        restore_history: impl FnOnce(&Connection, &HashSet<&str>) -> AppResult<()>,
-    ) -> AppResult<Vec<ImportResult>> {
-        let mut connection = self.connect()?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut results = Vec::with_capacity(games.len());
-        let mut accepted = HashSet::with_capacity(games.len());
-        let sql = import_game_sql(policy, has_history);
-        let mut write_game = transaction.prepare(&sql)?;
-        let mut existing = transaction.prepare("SELECT 1 FROM games WHERE id=?1")?;
-        let mut clear_cache = transaction.prepare("DELETE FROM vndb_cache WHERE game_id=?1")?;
-        let mut clear_sessions =
-            transaction.prepare("DELETE FROM play_sessions WHERE game_id=?1")?;
-        let mut clear_settings =
-            transaction.prepare("DELETE FROM game_translator WHERE game_id=?1")?;
-        for game in games {
-            let exists = existing
-                .query_row([&game.id], |_| Ok(()))
-                .optional()?
-                .is_some();
-            if exists && !matches!(policy, ConflictPolicy::Replace) {
-                results.push(ImportResult::Skipped);
-                continue;
-            }
-            Self::insert_detail(&mut write_game, game)?;
-            accepted.insert(game.id.as_str());
-            results.push(if exists {
-                ImportResult::Replaced
-            } else {
-                ImportResult::Imported
-            });
-            if exists {
-                clear_cache.execute([&game.id])?;
-                if has_history {
-                    clear_sessions.execute([&game.id])?;
-                    clear_settings.execute([&game.id])?;
-                }
-            }
-        }
-        drop((
-            write_game,
-            existing,
-            clear_cache,
-            clear_sessions,
-            clear_settings,
-        ));
-        for item in cache
-            .iter()
-            .filter(|item| accepted.contains(item.game_id.as_str()))
-        {
-            self.set_cache_on(&transaction, item)?;
-        }
-        restore_history(&transaction, &accepted)?;
-        transaction.commit()?;
-        Ok(results)
-    }
-
     fn insert_detail(statement: &mut rusqlite::Statement<'_>, game: &GameDetail) -> AppResult<()> {
         statement.execute(params![
             game.id,
@@ -550,42 +350,11 @@ impl Database {
         ])?;
         Ok(())
     }
-
-    fn set_cache_on(&self, connection: &Connection, item: &VndbCacheRecord) -> AppResult<()> {
-        validate_cache_section(&item.section)?;
-        connection.execute(
-            "INSERT INTO vndb_cache(game_id,section,schema_version,value,fetched_at) VALUES(?1,?2,1,?3,?4)
-             ON CONFLICT(game_id,section) DO UPDATE SET schema_version=1,value=excluded.value,fetched_at=excluded.fetched_at",
-            params![item.game_id, item.section, json(&item.value)?, item.fetched_at],
-        )?;
-        Ok(())
-    }
-
-    pub(crate) fn all_vndb_cache(connection: &Connection) -> AppResult<Vec<VndbCacheRecord>> {
-        let mut statement = connection.prepare("SELECT game_id,section,value,fetched_at FROM vndb_cache WHERE schema_version=1 ORDER BY game_id,section")?;
-        let rows = statement.query_map([], |row| {
-            let text: String = row.get(2)?;
-            let value = serde_json::from_str(&text).map_err(|error| {
-                rusqlite::Error::FromSqlConversionFailure(
-                    2,
-                    rusqlite::types::Type::Text,
-                    Box::new(error),
-                )
-            })?;
-            Ok(VndbCacheRecord {
-                game_id: row.get(0)?,
-                section: row.get(1)?,
-                value,
-                fetched_at: row.get(3)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    }
 }
 
 const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url";
 
-fn import_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
+fn insert_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
     use std::fmt::Write;
     let mut sql = format!(
         "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)"
@@ -603,8 +372,6 @@ fn import_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
     }
     sql
 }
-const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags";
-
 fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
     Ok(GameDetail {
         id: row.get(0)?,
@@ -640,26 +407,6 @@ fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
     })
 }
 
-fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
-    let mut tags: Vec<String> = row_json(row, 5)?;
-    tags.extend(row_json::<Vec<String>>(row, 12)?);
-    Ok(GameListItem {
-        id: row.get(0)?,
-        vndb_id: row.get(1)?,
-        title: row.get(2)?,
-        alternate_title: row.get(3)?,
-        developer: row.get(4)?,
-        tags,
-        cover_320: row.get(6)?,
-        cover_640: row.get(7)?,
-        playtime_seconds: row.get::<_, i64>(8)? as u64,
-        last_played_at: row.get(9)?,
-        favorite: row.get(10)?,
-        executable_configured: row.get(11)?,
-        running: false,
-    })
-}
-
 fn row_json<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
     let text: String = row.get(index)?;
     serde_json::from_str(&text).map_err(|error| {
@@ -688,6 +435,26 @@ fn changed(count: usize, entity: &str) -> AppResult<()> {
     }
 }
 
+fn clean_optional(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+fn clean_vec(values: &[String]) -> Vec<String> {
+    let mut result = Vec::new();
+    for value in values.iter().map(|value| value.trim()) {
+        if !value.is_empty() && !result.iter().any(|existing| existing == value) {
+            result.push(value.to_owned());
+        }
+    }
+    result
+}
+
+fn to_i64(value: u64) -> AppResult<i64> {
+    i64::try_from(value).map_err(|_| AppError::invalid("value", "The numeric value is too large"))
+}
+
 #[cfg(test)]
-#[path = "db_acceptance_tests.rs"]
 mod acceptance_tests;

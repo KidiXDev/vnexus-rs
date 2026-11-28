@@ -1,8 +1,8 @@
-use crate::{
-    error::{AppError, AppResult},
-    luna_components::{MAGPIE_DEFAULT_CONFIG, MAGPIE_EXE},
-    translator_models::MagpieConfig,
+use super::{
+    components::{MAGPIE_DEFAULT_CONFIG, MAGPIE_EXE},
+    models::MagpieConfig,
 };
+use crate::error::{AppError, AppResult};
 use std::path::Path;
 use tauri::AppHandle;
 

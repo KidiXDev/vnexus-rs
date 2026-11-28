@@ -1,10 +1,8 @@
-use crate::{
-    error::{AppError, AppResult},
-    textproc,
-    translator_models::{
-        DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, NounEntry, OpenAiConfig, language_name,
-    },
+use super::{
+    models::{DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, NounEntry, OpenAiConfig, language_name},
+    text_processing,
 };
+use crate::error::{AppError, AppResult};
 use fancy_regex::Captures;
 use futures_util::StreamExt;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
@@ -232,7 +230,8 @@ fn language_prompt(template: &str, input: &LlmInput) -> String {
 }
 
 fn dict_with_prompt(nouns: &[NounEntry], prompt: &str) -> (String, bool) {
-    let Some(regex) = textproc::compiled(r"\{DictWithPrompt(.*?)\[(.*?)\]\}([\s\S]?)") else {
+    let Some(regex) = text_processing::compiled(r"\{DictWithPrompt(.*?)\[(.*?)\]\}([\s\S]?)")
+    else {
         return (prompt.to_string(), false);
     };
     if !regex.is_match(prompt).unwrap_or(false) {
@@ -281,7 +280,8 @@ fn dict_with_prompt(nouns: &[NounEntry], prompt: &str) -> (String, bool) {
 }
 
 fn context_prompt(prompt: &str, context: &[ContextTurn], configured: usize) -> String {
-    let Some(regex) = textproc::compiled(r"\{context(Original|Translation|Both)\[(N|\d+)\]\}")
+    let Some(regex) =
+        text_processing::compiled(r"\{context(Original|Translation|Both)\[(N|\d+)\]\}")
     else {
         return prompt.to_string();
     };
@@ -444,5 +444,4 @@ fn network_error(error: reqwest::Error) -> AppError {
 }
 
 #[cfg(test)]
-#[path = "translate_tests.rs"]
 mod tests;

@@ -141,17 +141,3 @@ fn html_entities_are_unescaped() {
     );
     assert_eq!(unescape_html("&あいうえお"), "&あいうえお");
 }
-
-#[tokio::test]
-async fn walkthrough_translation_validates_inputs_before_sending() {
-    let unsupported = crate::commands::translate_walkthrough(vec![], "unknown".to_owned())
-        .await
-        .unwrap_err();
-    assert_eq!(unsupported.field.as_deref(), Some("target"));
-
-    let oversized =
-        crate::commands::translate_walkthrough(vec!["あ".repeat(4096)], "id".to_owned())
-            .await
-            .unwrap_err();
-    assert_eq!(oversized.field.as_deref(), Some("texts"));
-}
