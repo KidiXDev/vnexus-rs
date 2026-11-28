@@ -11,10 +11,8 @@ import {
   PolarGrid,
   Radar,
   RadarChart,
-  Rectangle,
   XAxis,
-  YAxis,
-  type BarShapeProps
+  YAxis
 } from 'recharts';
 
 import { Button } from '@/components/ui/button';
@@ -37,6 +35,7 @@ import {
 } from '@/lib/statistics';
 import type { DailyPlaytime } from '@/types/models';
 
+import { renderColoredBar } from './chart-shapes';
 import { EmptyHistory, StatisticsPanel } from './StatisticsPanel';
 
 const activityConfig = {
@@ -81,22 +80,21 @@ const hourViews = [
   { id: 'periods', label: 'Periods' }
 ] as const;
 
-type ColoredBarProps = BarShapeProps & {
-  payload?: { fill?: string };
+const activityXAxis = {
+  dataKey: 'label',
+  tickLine: false,
+  axisLine: false,
+  tickMargin: 8,
+  minTickGap: 16
 };
 
-function renderColoredBar(props: ColoredBarProps) {
-  return (
-    <Rectangle
-      x={props.x}
-      y={props.y}
-      width={props.width}
-      height={props.height}
-      radius={props.radius}
-      fill={props.payload?.fill ?? props.fill}
-    />
-  );
-}
+const activityYAxis = {
+  tickLine: false,
+  axisLine: false,
+  width: 40,
+  allowDecimals: false,
+  tickFormatter: (hours: number) => `${hours}h`
+};
 
 function playtimeTooltipRow(
   _value: unknown,
@@ -177,20 +175,8 @@ function ActivityAreaChart({ data }: { data: PlaytimeBucket[] }) {
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          minTickGap={16}
-        />
-        <YAxis
-          tickLine={false}
-          axisLine={false}
-          width={40}
-          allowDecimals={false}
-          tickFormatter={(hours: number) => `${hours}h`}
-        />
+        <XAxis {...activityXAxis} />
+        <YAxis {...activityYAxis} />
         <ChartTooltip
           cursor={{ stroke: 'var(--border)', strokeDasharray: '4 4' }}
           content={<ChartTooltipContent formatter={playtimeTooltipRow} />}
@@ -216,20 +202,8 @@ function ActivityBarChart({ data }: { data: PlaytimeBucket[] }) {
     >
       <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          minTickGap={16}
-        />
-        <YAxis
-          tickLine={false}
-          axisLine={false}
-          width={40}
-          allowDecimals={false}
-          tickFormatter={(hours: number) => `${hours}h`}
-        />
+        <XAxis {...activityXAxis} />
+        <YAxis {...activityYAxis} />
         <ChartTooltip
           cursor={{ fill: 'var(--muted)' }}
           content={<ChartTooltipContent formatter={playtimeTooltipRow} />}

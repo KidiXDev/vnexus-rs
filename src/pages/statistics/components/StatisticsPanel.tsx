@@ -1,38 +1,11 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { TitledCard } from '@/components/TitledCard';
 
-export function StatisticsPanel({
-  title,
-  description,
-  action,
-  className,
-  children
-}: {
-  title: string;
-  description: string;
-  action?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Card className={cn('glassmorphism border-border/30', className)}>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-        {action && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent className="flex-1">{children}</CardContent>
-    </Card>
-  );
+export function StatisticsPanel(
+  props: Omit<ComponentProps<typeof TitledCard>, 'contentClassName'>
+) {
+  return <TitledCard {...props} contentClassName="flex-1" />;
 }
 
 export function EmptyHistory() {

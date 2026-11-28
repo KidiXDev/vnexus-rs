@@ -1,13 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/components/ui/card';
+import { TitledCard } from '@/components/TitledCard';
 import {
   Field,
   FieldContent,
@@ -15,32 +8,15 @@ import {
   FieldGroup,
   FieldLabel
 } from '@/components/ui/field';
-import { cn } from '@/lib/utils';
 
 export function SettingsSection({
-  title,
-  description,
-  action,
-  className,
-  children
-}: {
-  title: string;
-  description: string;
-  action?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
+  children,
+  ...props
+}: Omit<ComponentProps<typeof TitledCard>, 'contentClassName'>) {
   return (
-    <Card className={cn('glassmorphism border-border/30', className)}>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-        {action && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>{children}</FieldGroup>
-      </CardContent>
-    </Card>
+    <TitledCard {...props}>
+      <FieldGroup>{children}</FieldGroup>
+    </TitledCard>
   );
 }
 
