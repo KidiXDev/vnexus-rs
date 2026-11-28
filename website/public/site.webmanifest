@@ -1,0 +1,13 @@
+{
+  "name": "VNexus",
+  "short_name": "VNexus",
+  "description": "Free, open-source visual novel library and launcher for Windows.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#04070f",
+  "theme_color": "#04070f",
+  "icons": [
+    { "src": "/images/icon-32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "/images/icon.png", "sizes": "256x256", "type": "image/png" }
+  ]
+}
