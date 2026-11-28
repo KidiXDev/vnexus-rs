@@ -1,0 +1,16 @@
+SURFACE CONCEPT SEED (key: 6a1bc8df; mode: persuade; scope: surface)
+Command: impeccable concept-seed --scope surface --mode persuade
+DEALT INDICES: 7, 6, 5 (index 7 leads)
+
+Grounded structural candidates, ordered by resonance:
+1. One-title journey (D.C.5 follows the visitor down the page: add, detail, launch, translate, track)
+2. App-window frame (the site laid out as the app, sidebar nav as site nav)
+3. Translator-first hero with the live overlay
+4. Full-bleed library wall hero
+5. Close Six Windows (tool-stack consolidation)   <- dealt
+6. Working Board (mosaic of live micro-demos)     <- dealt
+7. Two Shelves, One App (Collect and Read lanes)  <- dealt, lead (THE ROLL)
+
+Decision page payload: .impeccable/decision/surface-payload.json
+ANSWER: {"optionId":"bento","steer":"","buildPath":"code","buildPathFlipped":false}
+Locked: Working Board (candidate 6). Build path: code-led (no image generation available).

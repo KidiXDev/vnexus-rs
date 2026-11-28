@@ -1,0 +1,81 @@
+{
+  "title": "Choose the page structure",
+  "question": "The visual world stays the app's (navy ground, VNexus blue, Inter). Pick how the page is composed.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Two Shelves, One App",
+      "kicker": "THE ROLL",
+      "lineage": "the two reasons people install VNexus, side by side",
+      "thesis": "The page forks into Collect and Read lanes that run in parallel, then merge at the download.",
+      "palette": ["#060b16", "#2f7bff", "#e2e8f0", "#7dd3fc"],
+      "materials": ["real app screenshots", "live translator overlay"],
+      "viewport": "Headline across the top; below it two tall panels: the library screenshot (Collect) beside the live overlay demo (Read).",
+      "risk": "Two equal lanes can split attention if the headline does not unify them.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "nav", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline + download", "x": 1, "y": 1, "w": 10, "h": 2, "accent": true },
+          { "label": "Collect: library shot", "x": 0, "y": 3, "w": 6, "h": 4 },
+          { "label": "Read: live overlay", "x": 6, "y": 3, "w": 6, "h": 4, "accent": true },
+          { "label": "collect lane features", "x": 0, "y": 7, "w": 6, "h": 2 },
+          { "label": "read lane features", "x": 6, "y": 7, "w": 6, "h": 2 },
+          { "label": "merge: download", "x": 2, "y": 9, "w": 8, "h": 1, "accent": true }
+        ]
+      }
+    },
+    {
+      "id": "bento",
+      "label": "Working Board",
+      "lineage": "a mosaic where every tile is a live micro-demo",
+      "thesis": "Prove each feature by letting the visitor touch it: search a title, flip a spoiler, tick playtime.",
+      "palette": ["#060b16", "#2f7bff", "#e2e8f0", "#a78bfa"],
+      "materials": ["interactive tiles", "app screenshot crops"],
+      "viewport": "Headline left, big library screenshot right; directly below, a tight board of interactive tiles.",
+      "risk": "Many small demos can feel busy; tile sizes must keep a clear hierarchy.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "nav", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline + CTA", "x": 0, "y": 1, "w": 5, "h": 3, "accent": true },
+          { "label": "library shot", "x": 5, "y": 1, "w": 7, "h": 3 },
+          { "label": "translator tile", "x": 0, "y": 4, "w": 7, "h": 3, "accent": true },
+          { "label": "search tile", "x": 7, "y": 4, "w": 5, "h": 2 },
+          { "label": "spoiler tile", "x": 7, "y": 6, "w": 5, "h": 1 },
+          { "label": "playtime tile", "x": 0, "y": 7, "w": 4, "h": 2 },
+          { "label": "locale tile", "x": 4, "y": 7, "w": 4, "h": 2 },
+          { "label": "backup tile", "x": 8, "y": 7, "w": 4, "h": 2 },
+          { "label": "download", "x": 2, "y": 9, "w": 8, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "consolidation",
+      "label": "Close Six Windows",
+      "lineage": "the tool stack VN readers juggle today",
+      "thesis": "Show the scattered stack (shortcuts folder, playtime sheet, hooker, translator, locale switcher) folding into one window.",
+      "palette": ["#060b16", "#2f7bff", "#e2e8f0", "#94a3b8"],
+      "materials": ["stacked faux windows", "real app screenshots"],
+      "viewport": "Headline over a pile of small tool windows that collapse into the VNexus window as you scroll.",
+      "risk": "Leans on a before/after gimmick; must not name or mock other tools unfairly.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "nav", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline + download", "x": 1, "y": 1, "w": 10, "h": 2, "accent": true },
+          { "label": "scattered tool windows", "x": 0, "y": 3, "w": 5, "h": 4 },
+          { "label": "→ one VNexus window", "x": 5, "y": 3, "w": 7, "h": 4, "accent": true },
+          { "label": "replaced: tool → feature rows", "x": 1, "y": 7, "w": 10, "h": 2 },
+          { "label": "download", "x": 2, "y": 9, "w": 8, "h": 1 }
+        ]
+      }
+    }
+  ],
+  "reroll": true,
+  "steer": true,
+  "buildPath": { "value": "code" }
+}
