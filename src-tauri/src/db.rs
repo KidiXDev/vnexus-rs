@@ -8,8 +8,11 @@ use crate::models::{
     LinkedGame, SortDirection, VndbOverview,
 };
 use crate::validation::{normalized_rating, validate_cache_section};
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, Row, TransactionBehavior, params, params_from_iter, types::Value,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -111,7 +114,11 @@ impl Database {
             running: false,
             executable_missing: false,
         };
-        self.insert_detail(&self.connect()?, &game)?;
+        let connection = self.connect()?;
+        Self::insert_detail(
+            &mut connection.prepare(&import_game_sql(ConflictPolicy::KeepExisting, false))?,
+            &game,
+        )?;
         Ok(game)
     }
 
@@ -440,8 +447,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn all_games(&self) -> AppResult<Vec<GameDetail>> {
-        let connection = self.connect()?;
+    pub(crate) fn all_games(connection: &Connection) -> AppResult<Vec<GameDetail>> {
         let mut statement =
             connection.prepare(&format!("SELECT {DETAIL_COLUMNS} FROM games ORDER BY id"))?;
         Ok(statement
@@ -449,78 +455,99 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn import_bundle(
+    pub(crate) fn import_bundle(
         &self,
         games: &[GameDetail],
         cache: &[VndbCacheRecord],
         policy: ConflictPolicy,
+        has_history: bool,
+        restore_history: impl FnOnce(&Connection, &HashSet<&str>) -> AppResult<()>,
     ) -> AppResult<Vec<ImportResult>> {
         let mut connection = self.connect()?;
-        let transaction = connection.transaction()?;
-        let results = self.import_games_on(&transaction, games, policy)?;
-        let accepted = games
-            .iter()
-            .zip(&results)
-            .filter_map(|(game, result)| {
-                (*result != ImportResult::Skipped).then_some(game.id.as_str())
-            })
-            .collect::<std::collections::HashSet<_>>();
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut results = Vec::with_capacity(games.len());
+        let mut accepted = HashSet::with_capacity(games.len());
+        let sql = import_game_sql(policy, has_history);
+        let mut write_game = transaction.prepare(&sql)?;
+        let mut existing = transaction.prepare("SELECT 1 FROM games WHERE id=?1")?;
+        let mut clear_cache = transaction.prepare("DELETE FROM vndb_cache WHERE game_id=?1")?;
+        let mut clear_sessions =
+            transaction.prepare("DELETE FROM play_sessions WHERE game_id=?1")?;
+        let mut clear_settings =
+            transaction.prepare("DELETE FROM game_translator WHERE game_id=?1")?;
+        for game in games {
+            let exists = existing
+                .query_row([&game.id], |_| Ok(()))
+                .optional()?
+                .is_some();
+            if exists && !matches!(policy, ConflictPolicy::Replace) {
+                results.push(ImportResult::Skipped);
+                continue;
+            }
+            Self::insert_detail(&mut write_game, game)?;
+            accepted.insert(game.id.as_str());
+            results.push(if exists {
+                ImportResult::Replaced
+            } else {
+                ImportResult::Imported
+            });
+            if exists {
+                clear_cache.execute([&game.id])?;
+                if has_history {
+                    clear_sessions.execute([&game.id])?;
+                    clear_settings.execute([&game.id])?;
+                }
+            }
+        }
+        drop((
+            write_game,
+            existing,
+            clear_cache,
+            clear_sessions,
+            clear_settings,
+        ));
         for item in cache
             .iter()
             .filter(|item| accepted.contains(item.game_id.as_str()))
         {
             self.set_cache_on(&transaction, item)?;
         }
+        restore_history(&transaction, &accepted)?;
         transaction.commit()?;
         Ok(results)
     }
 
-    fn import_games_on(
-        &self,
-        connection: &Connection,
-        games: &[GameDetail],
-        policy: ConflictPolicy,
-    ) -> AppResult<Vec<ImportResult>> {
-        let mut results = Vec::with_capacity(games.len());
-        for source in games {
-            let exists = connection
-                .query_row("SELECT 1 FROM games WHERE id=?1", [&source.id], |_| Ok(()))
-                .optional()?
-                .is_some();
-            let mut game = source.clone();
-            let result = if exists {
-                match policy {
-                    ConflictPolicy::KeepExisting => ImportResult::Skipped,
-                    ConflictPolicy::Replace => {
-                        connection.execute("DELETE FROM games WHERE id=?1", [&game.id])?;
-                        self.insert_detail(connection, &game)?;
-                        ImportResult::Replaced
-                    }
-                    ConflictPolicy::ImportAsCopy => {
-                        game.id = Uuid::new_v4().to_string();
-                        self.insert_detail(connection, &game)?;
-                        ImportResult::Imported
-                    }
-                }
-            } else {
-                self.insert_detail(connection, &game)?;
-                ImportResult::Imported
-            };
-            results.push(result);
-        }
-        Ok(results)
-    }
-
-    fn insert_detail(&self, connection: &Connection, game: &GameDetail) -> AppResult<()> {
-        connection.execute(&format!(
-            "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)"
-        ), params![game.id,game.vndb_id,game.title,game.alternate_title,game.developer,game.description,
-            game.release_date,game.executable_path,json(&game.launch_arguments)?,game.launch_in_japanese,
-            json(&game.custom_tags)?,json(&game.remote_tags)?,json(&game.platforms)?,game.rating,
-            game.cover_source,game.cover_provenance,game.cover_original,game.cover_320,game.cover_640,game.favorite,
-            game.discord_disabled,game.discord_hide_cover,to_i64(game.playtime_seconds)?,game.last_played_at,
-            game.date_added_at,game.updated_at,game.install_size_bytes.map(to_i64).transpose()?,
-            game.walkthrough_url])?;
+    fn insert_detail(statement: &mut rusqlite::Statement<'_>, game: &GameDetail) -> AppResult<()> {
+        statement.execute(params![
+            game.id,
+            game.vndb_id,
+            game.title,
+            game.alternate_title,
+            game.developer,
+            game.description,
+            game.release_date,
+            game.executable_path,
+            json(&game.launch_arguments)?,
+            game.launch_in_japanese,
+            json(&game.custom_tags)?,
+            json(&game.remote_tags)?,
+            json(&game.platforms)?,
+            game.rating,
+            game.cover_source,
+            game.cover_provenance,
+            game.cover_original,
+            game.cover_320,
+            game.cover_640,
+            game.favorite,
+            game.discord_disabled,
+            game.discord_hide_cover,
+            to_i64(game.playtime_seconds)?,
+            game.last_played_at,
+            game.date_added_at,
+            game.updated_at,
+            game.install_size_bytes.map(to_i64).transpose()?,
+            game.walkthrough_url
+        ])?;
         Ok(())
     }
 
@@ -534,8 +561,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn all_vndb_cache(&self) -> AppResult<Vec<VndbCacheRecord>> {
-        let connection = self.connect()?;
+    pub(crate) fn all_vndb_cache(connection: &Connection) -> AppResult<Vec<VndbCacheRecord>> {
         let mut statement = connection.prepare("SELECT game_id,section,value,fetched_at FROM vndb_cache WHERE schema_version=1 ORDER BY game_id,section")?;
         let rows = statement.query_map([], |row| {
             let text: String = row.get(2)?;
@@ -558,6 +584,25 @@ impl Database {
 }
 
 const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url";
+
+fn import_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
+    use std::fmt::Write;
+    let mut sql = format!(
+        "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)"
+    );
+    if matches!(policy, ConflictPolicy::Replace) {
+        sql.push_str(" ON CONFLICT(id) DO UPDATE SET ");
+        for column in DETAIL_COLUMNS.split(',').skip(1) {
+            match (has_history, column) {
+                (false, "playtime_seconds") => sql.push_str("playtime_seconds=max(games.playtime_seconds,excluded.playtime_seconds),"),
+                (false, "last_played_at") => sql.push_str("last_played_at=coalesce(max(games.last_played_at,excluded.last_played_at),games.last_played_at,excluded.last_played_at),"),
+                _ => write!(sql, "{column}=excluded.{column},").expect("writing to String"),
+            }
+        }
+        sql.pop();
+    }
+    sql
+}
 const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags";
 
 fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {

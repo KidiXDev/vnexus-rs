@@ -7,6 +7,8 @@ use reqwest::header::CONTENT_TYPE;
 use sha2::{Digest, Sha256};
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const MAX_COVER_BYTES: usize = 32 * 1024 * 1024;
@@ -20,6 +22,7 @@ const SCREENSHOT_THUMBNAIL_WIDTH: u32 = 640;
 pub struct AssetStore {
     root: PathBuf,
     client: Client,
+    pub(crate) changes: Arc<Mutex<()>>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,7 +36,7 @@ pub struct ProcessedCover {
 pub(crate) struct PackageAssets {
     staging: PathBuf,
     target: PathBuf,
-    changes: Vec<(PathBuf, Option<PathBuf>)>,
+    additions: Vec<PathBuf>,
     committed: bool,
 }
 
@@ -42,26 +45,23 @@ impl PackageAssets {
         Self {
             staging,
             target,
-            changes: Vec::new(),
+            additions: Vec::new(),
             committed: false,
         }
     }
 
-    pub(crate) fn promote(&mut self, id: &str, has_new: bool) -> AppResult<()> {
+    pub(crate) fn promote(&mut self, id: &str) -> AppResult<()> {
         let destination = self.target.join(id);
-        let backup = if destination.exists() {
-            let backup = self.staging.join("backup").join(id);
-            if let Some(parent) = backup.parent() {
-                std::fs::create_dir_all(parent)?;
+        std::fs::create_dir_all(&destination)?;
+        for entry in std::fs::read_dir(self.staging.join("new").join(id))? {
+            let entry = entry?;
+            let path = destination.join(entry.file_name());
+            // A matching filename has the same content hash, so repairing it is safe before commit.
+            let existed = path.exists();
+            replace_asset(&path, &entry.path())?;
+            if !existed {
+                self.additions.push(path);
             }
-            std::fs::rename(&destination, &backup)?;
-            Some(backup)
-        } else {
-            None
-        };
-        self.changes.push((destination.clone(), backup));
-        if has_new {
-            std::fs::rename(self.staging.join("new").join(id), destination)?;
         }
         Ok(())
     }
@@ -74,11 +74,8 @@ impl PackageAssets {
 impl Drop for PackageAssets {
     fn drop(&mut self) {
         if !self.committed {
-            for (destination, backup) in self.changes.iter().rev() {
-                let _ = std::fs::remove_dir_all(destination);
-                if let Some(backup) = backup {
-                    let _ = std::fs::rename(backup, destination);
-                }
+            for path in &self.additions {
+                let _ = std::fs::remove_file(path);
             }
         }
         let _ = std::fs::remove_dir_all(&self.staging);
@@ -89,7 +86,11 @@ impl AssetStore {
     pub fn new(root: impl Into<PathBuf>, client: Client) -> AppResult<Self> {
         let root = root.into();
         std::fs::create_dir_all(&root)?;
-        Ok(Self { root, client })
+        Ok(Self {
+            root,
+            client,
+            changes: Arc::new(Mutex::new(())),
+        })
     }
 
     pub fn root(&self) -> &Path {
@@ -576,9 +577,12 @@ mod tests {
         std::fs::write(staging.join("new").join(&id).join("new"), b"new").unwrap();
         {
             let mut transaction = PackageAssets::new(staging.clone(), target.clone());
-            transaction.promote(&id, true).unwrap();
+            transaction.promote(&id).unwrap();
+            assert!(target.join(&id).join("old").is_file());
+            assert!(target.join(&id).join("new").is_file());
         }
-        assert!(target.join(id).join("old").is_file());
+        assert!(target.join(&id).join("old").is_file());
+        assert!(!target.join(id).join("new").exists());
         assert!(!staging.exists());
     }
 }

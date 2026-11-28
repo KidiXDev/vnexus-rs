@@ -21,19 +21,18 @@ pub async fn import_library_package(
     policy: ConflictPolicy,
     progress: Channel<TransferProgress>,
 ) -> AppResult<TransferReport> {
-    let busy_game_ids = state
-        .sessions
-        .list()
-        .into_iter()
-        .map(|game| game.game_id)
-        .collect();
     state
         .transfers
-        .import(PathBuf::from(path), policy, busy_game_ids, move |value| {
-            progress
-                .send(value)
-                .map_err(|_| AppError::new("io", "The package import was cancelled"))
-        })
+        .import(
+            PathBuf::from(path),
+            policy,
+            state.sessions.clone(),
+            move |value| {
+                progress
+                    .send(value)
+                    .map_err(|_| AppError::new("io", "The package import was cancelled"))
+            },
+        )
         .await
 }
 

@@ -2,7 +2,7 @@ use crate::{
     db::Database,
     error::{AppError, AppResult},
     installer::PinnedArchive,
-    models::{GameSessionEvent, RunningGame},
+    models::{GameDetail, GameSessionEvent, RunningGame},
     validation::validate_game_id,
 };
 use std::{
@@ -108,7 +108,7 @@ impl SessionManager {
             .values()
             .filter_map(|slot| match slot {
                 Slot::Running(session) => Some((session.order, session.running_now())),
-                Slot::Reserved => None,
+                Slot::Reserved | Slot::Replacing => None,
             })
             .collect();
         games.sort_by_key(|(order, _)| *order);
@@ -148,6 +148,16 @@ impl SessionManager {
         !self.slots.lock().expect("session lock poisoned").is_empty()
     }
 
+    pub(crate) fn reserve_replacements(
+        &self,
+        games: &[GameDetail],
+    ) -> AppResult<ReplacementReservation> {
+        ReplacementReservation::new(
+            self.slots.clone(),
+            games.iter().map(|game| game.id.as_str()),
+        )
+    }
+
     pub async fn detach_all(&self) -> AppResult<()> {
         let sessions: Vec<_> = self
             .slots
@@ -156,7 +166,7 @@ impl SessionManager {
             .values()
             .filter_map(|slot| match slot {
                 Slot::Running(session) => Some(session.clone()),
-                Slot::Reserved => None,
+                Slot::Reserved | Slot::Replacing => None,
             })
             .collect();
 
@@ -168,7 +178,10 @@ impl SessionManager {
                 session.cancel.notify_waiters();
             }
         }
-        self.slots.lock().expect("session lock poisoned").clear();
+        self.slots
+            .lock()
+            .expect("session lock poisoned")
+            .retain(|_, slot| matches!(slot, Slot::Replacing));
         Ok(())
     }
 
@@ -370,8 +383,15 @@ impl SessionManager {
 
     fn reserve(&self, game_id: &str) -> AppResult<()> {
         let mut slots = self.slots.lock().expect("session lock poisoned");
-        if slots.contains_key(game_id) {
-            return Err(AppError::new("already_running", "Game is already running"));
+        match slots.get(game_id) {
+            Some(Slot::Replacing) => {
+                return Err(AppError::new(
+                    "already_running",
+                    "This game is being replaced by a library import",
+                ));
+            }
+            Some(_) => return Err(AppError::new("already_running", "Game is already running")),
+            None => {}
         }
         slots.insert(game_id.to_string(), Slot::Reserved);
         Ok(())
@@ -457,7 +477,42 @@ where
 
 enum Slot {
     Reserved,
+    Replacing,
     Running(Arc<Session>),
+}
+
+pub(crate) struct ReplacementReservation {
+    slots: Arc<Mutex<HashMap<String, Slot>>>,
+    ids: Vec<String>,
+}
+
+impl ReplacementReservation {
+    fn new<'a>(
+        slots: Arc<Mutex<HashMap<String, Slot>>>,
+        ids: impl Iterator<Item = &'a str>,
+    ) -> AppResult<Self> {
+        let ids: Vec<_> = ids.map(str::to_owned).collect();
+        {
+            let mut active = slots.lock().expect("session lock poisoned");
+            if ids.iter().any(|id| active.contains_key(id)) {
+                return Err(AppError::new(
+                    "already_running",
+                    "Wait for affected games to finish launching or stop them before replacing package records",
+                ));
+            }
+            active.extend(ids.iter().cloned().map(|id| (id, Slot::Replacing)));
+        }
+        Ok(Self { slots, ids })
+    }
+}
+
+impl Drop for ReplacementReservation {
+    fn drop(&mut self) {
+        let mut slots = self.slots.lock().expect("session lock poisoned");
+        for id in &self.ids {
+            slots.remove(id);
+        }
+    }
 }
 
 struct Session {

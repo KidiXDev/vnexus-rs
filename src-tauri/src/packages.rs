@@ -4,11 +4,13 @@ use crate::error::{AppError, AppResult};
 use crate::models::{
     ConflictPolicy, GameDetail, PackagePreview, TransferProgress, TransferReport, TransferWarning,
 };
+use crate::translator_models::GameTranslatorSettings;
 use crate::validation::{normalized_rating, valid_game_detail};
-use serde::{Deserialize, Serialize};
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize, ser::SerializeSeq};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
@@ -17,6 +19,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 const MAX_GAMES: usize = 10_000;
 const MAX_MANIFEST: u64 = 1024 * 1024;
 const MAX_GAMES_JSON: u64 = 256 * 1024 * 1024;
+const MAX_HISTORY: u64 = 256 * 1024 * 1024;
+const MAX_HISTORY_RECORD: u64 = 4 * 1024 * 1024;
+const HISTORY_ENTRY: &str = "data/history.jsonl";
 const MAX_COVER: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL: u64 = 20 * 1024 * 1024 * 1024;
 
@@ -29,7 +34,7 @@ struct Manifest {
     game_count: usize,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PackageData {
     games: Vec<GameDetail>,
@@ -37,9 +42,30 @@ struct PackageData {
 }
 
 const PACKAGE_FORMAT: &str = "vnxpkg";
-const PACKAGE_VERSION: u32 = 2;
+const PACKAGE_VERSION: u32 = 3;
+const LEGACY_PACKAGE_VERSION: u32 = 2;
+
+#[derive(Deserialize, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum HistoryRecord {
+    Session {
+        game_id: String,
+        started_at: i64,
+        ended_at: i64,
+        seconds: i64,
+    },
+    Translator {
+        game_id: String,
+        settings: Box<GameTranslatorSettings>,
+    },
+}
 
 struct LoadedPackage {
+    version: u32,
     data: PackageData,
     cover_entries: HashMap<String, String>,
     uncompressed_bytes: u64,
@@ -61,52 +87,45 @@ impl Drop for PartialOutput {
 pub fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePreview> {
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
-    let ids = package_ids(&package)?;
     let existing = db.game_inventory()?;
-    let conflicts = ids.iter().filter(|id| existing.contains_key(*id)).count();
+    let games = &package.data.games;
+    let conflicts = games
+        .iter()
+        .filter(|game| existing.contains_key(&game.id))
+        .count();
     let mut warnings = Vec::new();
-    if package.cover_entries.len() < ids.len() {
+    if package.cover_entries.len() < games.len() {
         warnings.push(warning(
             "cover",
             "Some records do not include a cover asset",
         ));
     }
     Ok(PackagePreview {
-        version: PACKAGE_VERSION,
-        game_count: ids.len() as u64,
+        version: package.version,
+        game_count: games.len() as u64,
         conflict_count: conflicts as u64,
         warnings,
     })
 }
 
-pub fn import_package_with_progress(
+pub fn import_package_with_progress<R>(
     path: &Path,
     db: &Database,
     assets: &AssetStore,
     policy: ConflictPolicy,
-    busy_game_ids: &HashSet<String>,
+    reserve_replacements: impl FnOnce(&[GameDetail]) -> AppResult<R>,
     mut progress: impl FnMut(TransferProgress) -> AppResult<()>,
 ) -> AppResult<TransferReport> {
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
-    if matches!(policy, ConflictPolicy::Replace)
-        && package_ids(&package)?
-            .iter()
-            .any(|id| busy_game_ids.contains(id))
-    {
-        return Err(AppError::new(
-            "already_running",
-            "Stop affected running games before replacing package records",
-        ));
-    }
     let existing = db.game_inventory()?;
     let stage_root = assets.root().join(format!(".package-{}", Uuid::new_v4()));
     let staging = AssetStore::new(stage_root.join("new"), reqwest::Client::new())?;
     let mut asset_transaction = PackageAssets::new(stage_root, assets.root().to_owned());
     let mut report = TransferReport::default();
     let mut uncompressed_bytes = package.uncompressed_bytes;
-    let mut cache = Vec::new();
-    let mut games = Vec::new();
+    let mut cache = package.data.vndb_cache;
+    let mut games = Vec::with_capacity(package.data.games.len());
 
     let mut remaps = HashMap::new();
     let total = package.data.games.len() as u64;
@@ -124,17 +143,13 @@ pub fn import_package_with_progress(
             report.skipped += 1;
             continue;
         }
+        let source_cover = package.cover_entries.get(&game.id);
         if existing.contains_key(&game.id) && matches!(policy, ConflictPolicy::ImportAsCopy) {
-            let old = game.id.clone();
-            game.id = Uuid::new_v4().to_string();
-            remaps.insert(old, game.id.clone());
+            let copy_id = Uuid::new_v4().to_string();
+            remaps.insert(std::mem::replace(&mut game.id, copy_id.clone()), copy_id);
         }
         game.running = false;
-        let original_id = remaps
-            .iter()
-            .find_map(|(old, new)| (new == &game.id).then_some(old.as_str()))
-            .unwrap_or(&game.id);
-        if let Some(entry) = package.cover_entries.get(original_id) {
+        if let Some(entry) = source_cover {
             let bytes = read_entry(&mut archive, entry, MAX_COVER)?;
             account_export(&mut uncompressed_bytes, bytes.len() as u64)?;
             let source = game
@@ -154,15 +169,21 @@ pub fn import_package_with_progress(
         }
         games.push(game);
     }
-    for mut item in package.data.vndb_cache {
+    for item in &mut cache {
         if let Some(id) = remaps.get(&item.game_id) {
             item.game_id = id.clone();
         }
-        cache.push(item);
     }
 
+    let reservation = if matches!(policy, ConflictPolicy::Replace) {
+        Some(reserve_replacements(&games)?)
+    } else {
+        None
+    };
     for game in &mut games {
-        asset_transaction.promote(&game.id, game.cover_original.is_some())?;
+        if game.cover_original.is_some() {
+            asset_transaction.promote(&game.id)?;
+        }
         rewrite_package_assets(game, staging.root(), assets.root())?;
     }
     progress(TransferProgress {
@@ -170,15 +191,38 @@ pub fn import_package_with_progress(
         completed: games.len() as u64,
         total: games.len() as u64,
     })?;
-    let results = db.import_bundle(&games, &cache, policy)?;
-    for result in results {
+    let has_history = package.version == PACKAGE_VERSION;
+    let results = db.import_bundle(
+        &games,
+        &cache,
+        policy,
+        has_history,
+        |connection, accepted| {
+            if has_history {
+                restore_history(&mut archive, connection, &remaps, accepted)?;
+            }
+            Ok(())
+        },
+    )?;
+    asset_transaction.commit();
+    drop(reservation);
+    for (game, result) in games.iter().zip(results) {
         match result {
             ImportResult::Imported => report.imported += 1,
-            ImportResult::Replaced => report.replaced += 1,
+            ImportResult::Replaced => {
+                report.replaced += 1;
+                let keep = [&game.cover_original, &game.cover_320, &game.cover_640];
+                let keep: Vec<_> = keep
+                    .into_iter()
+                    .filter_map(|path| path.as_deref())
+                    .collect();
+                if let Err(error) = assets.prune_game(&game.id, &keep) {
+                    log::warn!("old package cover cleanup failed: {error}");
+                }
+            }
             ImportResult::Skipped => report.skipped += 1,
         }
     }
-    asset_transaction.commit();
     Ok(report)
 }
 
@@ -188,30 +232,23 @@ pub fn export_package_with_progress(
     assets: &AssetStore,
     mut progress: impl FnMut(TransferProgress) -> AppResult<()>,
 ) -> AppResult<TransferReport> {
-    let games = db.all_games()?;
+    let mut connection = db.connect()?;
+    let snapshot = connection.transaction()?;
+    let games = Database::all_games(&snapshot)?;
     if games.len() > MAX_GAMES {
         return Err(package_error("The library contains more than 10,000 games"));
     }
-    let data = PackageData {
-        games: sanitized_games(&games),
-        vndb_cache: db.all_vndb_cache()?,
-    };
     let manifest = Manifest {
-        version: 2,
-        format: "vnxpkg".into(),
+        version: PACKAGE_VERSION,
+        format: PACKAGE_FORMAT.into(),
         exported_at: OffsetDateTime::now_utc()
             .format(&Rfc3339)
             .map_err(|_| package_error("Could not format export time"))?,
         game_count: games.len(),
     };
     let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(json_error)?;
-    let games_bytes = serde_json::to_vec(&data).map_err(json_error)?;
-    if games_bytes.len() as u64 > MAX_GAMES_JSON {
-        return Err(package_error("The library metadata exceeds 256 MiB"));
-    }
     let mut total_size = 0;
     account_export(&mut total_size, manifest_bytes.len() as u64)?;
-    account_export(&mut total_size, games_bytes.len() as u64)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -224,7 +261,7 @@ pub fn export_package_with_progress(
     let mut writer = ZipWriter::new(file);
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
-        .compression_level(Some(9));
+        .compression_level(Some(6));
     writer
         .start_file("manifest.json", options)
         .map_err(zip_error)?;
@@ -232,7 +269,35 @@ pub fn export_package_with_progress(
     writer
         .start_file("data/games.json", options)
         .map_err(zip_error)?;
-    writer.write_all(&games_bytes)?;
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Metadata<'a> {
+        games: ExportGames<'a>,
+        vndb_cache: Vec<VndbCacheRecord>,
+    }
+    {
+        let mut metadata = LimitedWriter::new(BufWriter::new(&mut writer), MAX_GAMES_JSON);
+        serde_json::to_writer(
+            &mut metadata,
+            &Metadata {
+                games: ExportGames(&games),
+                vndb_cache: Database::all_vndb_cache(&snapshot)?,
+            },
+        )
+        .map_err(json_error)?;
+        metadata.flush()?;
+        account_export(&mut total_size, metadata.written())?;
+    }
+    writer
+        .start_file(HISTORY_ENTRY, options)
+        .map_err(zip_error)?;
+    {
+        let mut history = LimitedWriter::new(BufWriter::new(&mut writer), MAX_HISTORY);
+        export_history(&snapshot, &mut history)?;
+        history.flush()?;
+        account_export(&mut total_size, history.written())?;
+    }
+    snapshot.commit()?;
     let mut report = TransferReport::default();
     for (index, game) in games.iter().enumerate() {
         progress(TransferProgress {
@@ -298,12 +363,23 @@ fn load_package(archive: &mut ZipArchive<File>) -> AppResult<LoadedPackage> {
     if manifest.format != PACKAGE_FORMAT {
         return Err(package_error("The archive is not a VNexus package"));
     }
-    if manifest.version != PACKAGE_VERSION {
+    if !matches!(manifest.version, LEGACY_PACKAGE_VERSION | PACKAGE_VERSION) {
         return Err(package_error("This package version is not supported"));
     }
-    let games_bytes = read_entry(archive, "data/games.json", MAX_GAMES_JSON)?;
-    let data: PackageData =
-        serde_json::from_slice(&games_bytes).map_err(|_| package_error("games.json is invalid"))?;
+    let history_size = match archive.by_name(HISTORY_ENTRY) {
+        Ok(file) if manifest.version == PACKAGE_VERSION && file.size() <= MAX_HISTORY => {
+            file.size()
+        }
+        Err(zip::result::ZipError::FileNotFound) if manifest.version == LEGACY_PACKAGE_VERSION => 0,
+        _ => return Err(package_error("The package history is missing or invalid")),
+    };
+    let entry = archive.by_name("data/games.json").map_err(zip_error)?;
+    let metadata_size = entry.size();
+    if metadata_size > MAX_GAMES_JSON {
+        return Err(package_error("The library metadata exceeds 256 MiB"));
+    }
+    let data: PackageData = serde_json::from_reader(BufReader::new(entry.take(metadata_size + 1)))
+        .map_err(|_| package_error("games.json is invalid"))?;
     if data.games.len() != manifest.game_count || data.games.len() > MAX_GAMES {
         return Err(package_error(
             "The manifest game count does not match games.json",
@@ -311,9 +387,10 @@ fn load_package(archive: &mut ZipArchive<File>) -> AppResult<LoadedPackage> {
     }
     validate_package_ids(&data.games)?;
     Ok(LoadedPackage {
+        version: manifest.version,
         data,
         cover_entries,
-        uncompressed_bytes: manifest_bytes.len() as u64 + games_bytes.len() as u64,
+        uncompressed_bytes: manifest_bytes.len() as u64 + metadata_size + history_size,
     })
 }
 
@@ -360,6 +437,7 @@ fn validate_archive(archive: &mut ZipArchive<File>) -> AppResult<HashMap<String,
         }
         let allowed = name == "manifest.json"
             || name == "data/games.json"
+            || name == HISTORY_ENTRY
             || name.starts_with("assets/covers/");
         if !allowed {
             return Err(package_error("The package contains an unknown file"));
@@ -397,15 +475,6 @@ fn read_entry(archive: &mut ZipArchive<File>, name: &str, limit: u64) -> AppResu
     Ok(bytes)
 }
 
-fn package_ids(package: &LoadedPackage) -> AppResult<Vec<String>> {
-    Ok(package
-        .data
-        .games
-        .iter()
-        .map(|game| game.id.clone())
-        .collect())
-}
-
 fn validate_package_ids(games: &[GameDetail]) -> AppResult<()> {
     let mut seen = HashSet::new();
     for game in games {
@@ -418,11 +487,13 @@ fn validate_package_ids(games: &[GameDetail]) -> AppResult<()> {
     Ok(())
 }
 
-fn sanitized_games(games: &[GameDetail]) -> Vec<GameDetail> {
-    games
-        .iter()
-        .cloned()
-        .map(|mut game| {
+struct ExportGames<'a>(&'a [GameDetail]);
+
+impl Serialize for ExportGames<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for game in self.0 {
+            let mut game = game.clone();
             game.cover_original = None;
             game.cover_320 = None;
             game.cover_640 = None;
@@ -433,9 +504,152 @@ fn sanitized_games(games: &[GameDetail]) -> Vec<GameDetail> {
             {
                 game.cover_source = None;
             }
-            game
-        })
-        .collect()
+            sequence.serialize_element(&game)?;
+        }
+        sequence.end()
+    }
+}
+
+struct LimitedWriter<W> {
+    writer: W,
+    limit: u64,
+    written: u64,
+}
+
+impl<W: Write> LimitedWriter<W> {
+    fn new(writer: W, limit: u64) -> Self {
+        Self {
+            writer,
+            limit,
+            written: 0,
+        }
+    }
+
+    fn written(&self) -> u64 {
+        self.written
+    }
+}
+
+impl<W: Write> Write for LimitedWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() as u64 > self.limit - self.written {
+            return Err(io::Error::other("Package entry exceeds its size limit"));
+        }
+        let count = self.writer.write(bytes)?;
+        self.written += count as u64;
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.writer.flush()
+    }
+}
+
+fn export_history(connection: &Connection, mut writer: impl Write) -> AppResult<()> {
+    let mut sessions = connection.prepare(
+        "SELECT game_id,started_at,ended_at,seconds FROM play_sessions ORDER BY game_id,started_at",
+    )?;
+    let mut rows = sessions.query([])?;
+    while let Some(row) = rows.next()? {
+        write_history_record(
+            &mut writer,
+            &HistoryRecord::Session {
+                game_id: row.get(0)?,
+                started_at: row.get(1)?,
+                ended_at: row.get(2)?,
+                seconds: row.get(3)?,
+            },
+        )?;
+    }
+    let mut settings =
+        connection.prepare("SELECT game_id,settings FROM game_translator ORDER BY game_id")?;
+    let mut rows = settings.query([])?;
+    while let Some(row) = rows.next()? {
+        let json: String = row.get(1)?;
+        write_history_record(
+            &mut writer,
+            &HistoryRecord::Translator {
+                game_id: row.get(0)?,
+                settings: serde_json::from_str(&json).map_err(json_error)?,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn write_history_record(writer: &mut impl Write, record: &HistoryRecord) -> AppResult<()> {
+    let mut limited = LimitedWriter::new(writer, MAX_HISTORY_RECORD);
+    serde_json::to_writer(&mut limited, record).map_err(json_error)?;
+    limited.write_all(b"\n")?;
+    Ok(())
+}
+
+fn restore_history(
+    archive: &mut ZipArchive<File>,
+    connection: &Connection,
+    remaps: &HashMap<String, String>,
+    accepted: &HashSet<&str>,
+) -> AppResult<()> {
+    let entry = archive.by_name(HISTORY_ENTRY).map_err(zip_error)?;
+    let size = entry.size();
+    let mut history = BufReader::new(entry.take(size + 1));
+    let mut line = Vec::new();
+    let mut sessions = connection.prepare(
+        "INSERT INTO play_sessions(game_id,started_at,ended_at,seconds) VALUES (?1,?2,?3,?4)",
+    )?;
+    let mut settings =
+        connection.prepare("INSERT INTO game_translator(game_id,settings) VALUES (?1,?2)")?;
+    let mut read = 0;
+    loop {
+        line.clear();
+        let count = (&mut history)
+            .take(MAX_HISTORY_RECORD + 1)
+            .read_until(b'\n', &mut line)? as u64;
+        if count == 0 {
+            break;
+        }
+        read += count;
+        if count > MAX_HISTORY_RECORD || read > size || !line.ends_with(b"\n") {
+            return Err(package_error(
+                "A package history record exceeds its size limit or is incomplete",
+            ));
+        }
+        let record = serde_json::from_slice(&line).map_err(json_error)?;
+        let original = match &record {
+            HistoryRecord::Session { game_id, .. } | HistoryRecord::Translator { game_id, .. } => {
+                game_id
+            }
+        };
+        let game_id = remaps.get(original).unwrap_or(original);
+        if !accepted.contains(game_id.as_str()) {
+            continue;
+        }
+        match &record {
+            HistoryRecord::Session {
+                started_at,
+                ended_at,
+                seconds,
+                ..
+            } => {
+                if *seconds < 0 || OffsetDateTime::from_unix_timestamp(*started_at).is_err() {
+                    return Err(package_error("A package play session is invalid"));
+                }
+                sessions.execute(params![game_id, started_at, ended_at, seconds])?;
+            }
+            HistoryRecord::Translator {
+                settings: value, ..
+            } => {
+                settings.execute(params![
+                    game_id,
+                    serde_json::to_string(&value).map_err(json_error)?
+                ])?;
+            }
+        }
+    }
+    if read != size {
+        return Err(package_error("The package history is incomplete"));
+    }
+    Ok(())
 }
 
 fn account_export(total: &mut u64, bytes: u64) -> AppResult<()> {
@@ -527,100 +741,5 @@ fn json_error(error: serde_json::Error) -> AppError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::models::GameInput;
-
-    fn game() -> GameDetail {
-        let db = Database::open(
-            std::env::temp_dir().join(format!("vnexus-package-{}.sqlite3", Uuid::new_v4())),
-        )
-        .unwrap();
-        db.create_game(&GameInput {
-            title: "Game".into(),
-            alternate_title: None,
-            developer: String::new(),
-            description: String::new(),
-            release_date: None,
-            executable_path: None,
-            launch_arguments: vec![],
-            launch_in_japanese: false,
-            custom_tags: vec![],
-            cover_source: None,
-            vndb_id: None,
-            discord_disabled: false,
-            discord_hide_cover: false,
-            walkthrough_url: None,
-        })
-        .unwrap()
-    }
-
-    #[test]
-    fn traversal_names_are_rejected() {
-        let path = std::env::temp_dir().join(format!("vnexus-unsafe-{}.zip", Uuid::new_v4()));
-        let mut writer = ZipWriter::new(File::create(&path).unwrap());
-        writer
-            .start_file("../escape", SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(b"x").unwrap();
-        writer.finish().unwrap();
-        let mut archive = open_archive(&path).unwrap();
-        assert!(validate_archive(&mut archive).is_err());
-    }
-
-    #[test]
-    fn duplicate_and_invalid_package_ids_are_rejected() {
-        let first = game();
-        assert!(validate_package_ids(&[first.clone(), first.clone()]).is_err());
-        let mut invalid = first;
-        invalid.id = "not-a-uuid".into();
-        assert!(validate_package_ids(&[invalid]).is_err());
-    }
-
-    #[test]
-    fn export_metadata_does_not_expose_asset_paths() {
-        let mut game = game();
-        game.cover_source = Some(r"C:\private\cover.png".into());
-        game.cover_original = Some(r"C:\appdata\original.png".into());
-        game.cover_320 = Some(r"C:\appdata\320.webp".into());
-        game.cover_640 = Some(r"C:\appdata\640.webp".into());
-        let clean = sanitized_games(&[game]).pop().unwrap();
-        assert!(clean.cover_source.is_none() && clean.cover_original.is_none());
-        assert!(clean.cover_320.is_none() && clean.cover_640.is_none());
-    }
-
-    #[test]
-    fn export_limit_is_rejected() {
-        let mut total = MAX_TOTAL;
-        assert!(account_export(&mut total, 1).is_err());
-    }
-
-    #[test]
-    fn canceled_export_removes_its_partial_file() {
-        let root = std::env::temp_dir().join(format!("vnexus-export-{}", Uuid::new_v4()));
-        let db = Database::open(root.join("library.sqlite3")).unwrap();
-        let assets = AssetStore::new(root.join("covers"), reqwest::Client::new()).unwrap();
-        let output = root.join("library.vnxpkg");
-        let result = export_package_with_progress(&output, &db, &assets, |_| {
-            Err(AppError::new("io", "channel closed"))
-        });
-        assert!(result.is_err() && !output.exists());
-        assert!(!std::fs::read_dir(root).unwrap().flatten().any(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("library.partial-")
-        }));
-    }
-
-    #[test]
-    fn export_overwrites_an_existing_package() {
-        let root = std::env::temp_dir().join(format!("vnexus-export-{}", Uuid::new_v4()));
-        let db = Database::open(root.join("library.sqlite3")).unwrap();
-        let assets = AssetStore::new(root.join("covers"), reqwest::Client::new()).unwrap();
-        let output = root.join("library.vnxpkg");
-        export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
-        export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
-        assert!(open_archive(&output).is_ok());
-    }
-}
+#[path = "packages_tests.rs"]
+mod tests;

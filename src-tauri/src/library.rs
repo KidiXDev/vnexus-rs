@@ -26,6 +26,7 @@ impl Library {
     }
 
     pub async fn create(&self, input: GameInput) -> AppResult<GameDetail> {
+        let _changes = self.assets.changes.lock().await;
         validate_input(&input)?;
         let db = self.db.clone();
         let create_input = input.clone();
@@ -68,6 +69,7 @@ impl Library {
     }
 
     pub async fn update(&self, id: &str, input: GameInput) -> AppResult<GameDetail> {
+        let _changes = self.assets.changes.lock().await;
         validate_game_id(id)?;
         validate_input(&input)?;
         let db = self.db.clone();
@@ -144,6 +146,7 @@ impl Library {
         id: &str,
         overview: &VndbOverview,
     ) -> AppResult<GameDetail> {
+        let _changes = self.assets.changes.lock().await;
         validate_game_id(id)?;
         let db = self.db.clone();
         let lookup_id = id.to_owned();
@@ -202,6 +205,7 @@ impl Library {
         id: String,
         overview: VndbOverview,
     ) -> AppResult<GameDetail> {
+        let _changes = self.assets.changes.lock().await;
         validate_game_id(&id)?;
         let db = self.db.clone();
         blocking(move || {
@@ -338,6 +342,7 @@ impl Library {
     }
 
     pub fn delete(&self, id: &str) -> AppResult<()> {
+        let _changes = self.assets.changes.blocking_lock();
         validate_game_id(id)?;
         let screenshots = self
             .db
@@ -357,6 +362,7 @@ impl Library {
     }
 
     pub fn clear(&self) -> AppResult<()> {
+        let _changes = self.assets.changes.blocking_lock();
         self.db.clear()?;
         if let Err(error) = self.assets.clear() {
             log::warn!("cover cleanup after clearing the library failed: {error}");

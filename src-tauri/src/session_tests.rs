@@ -19,6 +19,28 @@ fn game_ids_must_be_uuids() {
     assert!(validate_game_id("../../game").is_err());
 }
 
+#[test]
+fn package_replacement_excludes_pending_launches_until_drop() {
+    let slots = Arc::new(Mutex::new(HashMap::from([(
+        "pending".into(),
+        Slot::Reserved,
+    )])));
+    assert!(ReplacementReservation::new(slots.clone(), ["idle", "pending"].into_iter()).is_err());
+    assert!(!slots.lock().unwrap().contains_key("idle"));
+    let reservation = ReplacementReservation::new(slots.clone(), ["idle"].into_iter()).unwrap();
+    assert!(matches!(
+        slots.lock().unwrap().get("idle"),
+        Some(Slot::Replacing)
+    ));
+    assert!(ReplacementReservation::new(slots.clone(), ["idle"].into_iter()).is_err());
+    drop(reservation);
+    assert!(!slots.lock().unwrap().contains_key("idle"));
+    assert!(matches!(
+        slots.lock().unwrap().get("pending"),
+        Some(Slot::Reserved)
+    ));
+}
+
 #[tokio::test]
 async fn final_persistence_retries_twice_before_succeeding() {
     let attempts = AtomicUsize::new(0);

@@ -5,8 +5,9 @@ use crate::{
     library::blocking,
     models::{ConflictPolicy, PackagePreview, TransferProgress, TransferReport},
     packages::{export_package_with_progress, import_package_with_progress, inspect_package},
+    session::SessionManager,
 };
-use std::{collections::HashSet, path::PathBuf};
+use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
 pub struct Transfers {
@@ -28,7 +29,7 @@ impl Transfers {
         &self,
         path: PathBuf,
         policy: ConflictPolicy,
-        busy_game_ids: HashSet<String>,
+        sessions: SessionManager,
         progress: F,
     ) -> AppResult<TransferReport>
     where
@@ -36,8 +37,17 @@ impl Transfers {
     {
         let db = self.db.clone();
         let assets = self.assets.clone();
+        let changes = assets.changes.clone().lock_owned().await;
         blocking(move || {
-            import_package_with_progress(&path, &db, &assets, policy, &busy_game_ids, progress)
+            let _changes = changes;
+            import_package_with_progress(
+                &path,
+                &db,
+                &assets,
+                policy,
+                |games| sessions.reserve_replacements(games),
+                progress,
+            )
         })
         .await
     }
@@ -48,7 +58,11 @@ impl Transfers {
     {
         let db = self.db.clone();
         let assets = self.assets.clone();
-        blocking(move || export_package_with_progress(&path, &db, &assets, progress).map(|_| ()))
-            .await
+        let changes = assets.changes.clone().lock_owned().await;
+        blocking(move || {
+            let _changes = changes;
+            export_package_with_progress(&path, &db, &assets, progress).map(|_| ())
+        })
+        .await
     }
 }

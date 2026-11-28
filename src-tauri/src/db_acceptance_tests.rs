@@ -47,8 +47,12 @@ fn game(index: u128, title: impl Into<String>) -> GameDetail {
 fn insert_games(db: &Database, games: impl IntoIterator<Item = GameDetail>) {
     let mut connection = db.connect().unwrap();
     let transaction = connection.transaction().unwrap();
-    for game in games {
-        db.insert_detail(&transaction, &game).unwrap();
+    {
+        let sql = import_game_sql(ConflictPolicy::KeepExisting, false);
+        let mut insert = transaction.prepare(&sql).unwrap();
+        for game in games {
+            Database::insert_detail(&mut insert, &game).unwrap();
+        }
     }
     transaction.commit().unwrap();
 }
@@ -178,7 +182,9 @@ fn version_four_rebuilds_rowid_fts_without_losing_data() {
     let mut updated = reopened.get_game(&Uuid::from_u128(1).to_string()).unwrap();
     updated.title = "Updated searchable".into();
     reopened
-        .import_bundle(&[updated], &[], ConflictPolicy::Replace)
+        .import_bundle(&[updated], &[], ConflictPolicy::Replace, false, |_, _| {
+            Ok(())
+        })
         .unwrap();
     request.search = "searchable".into();
     assert_eq!(reopened.list_games(&request).unwrap().items.len(), 1);
