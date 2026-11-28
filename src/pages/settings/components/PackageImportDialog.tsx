@@ -61,10 +61,12 @@ function PackageSummary({ preview }: { preview: PackagePreview }) {
     <div className="flex items-center gap-3 rounded-lg border border-border/40 bg-background/30 p-4">
       <PackageOpen className="size-5 shrink-0 text-primary" />
       <div className="flex min-w-0 flex-col">
-        <strong>{preview.gameCount} games</strong>
-        <span className="text-sm text-muted-foreground">
-          Package version {preview.version} · {preview.conflictCount} UUID
-          conflicts
+        <strong className="tabular-nums">
+          {preview.gameCount} {preview.gameCount === 1 ? 'game' : 'games'}
+        </strong>
+        <span className="text-sm text-muted-foreground tabular-nums">
+          Package version {preview.version} · {preview.conflictCount} UUID{' '}
+          {preview.conflictCount === 1 ? 'conflict' : 'conflicts'}
         </span>
       </div>
     </div>

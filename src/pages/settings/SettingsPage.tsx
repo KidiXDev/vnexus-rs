@@ -1,16 +1,21 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  Clock,
+  Gamepad2,
+  Gauge,
+  Radio,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert
+} from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { useConfirm } from '@/components/ConfirmProvider';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useModal } from '@/hooks/use-modal';
 import { api, dialogs, errorMessage } from '@/lib/api';
@@ -21,6 +26,7 @@ import {
   refreshGameQueries
 } from '@/lib/query';
 import { withMinimumDuration } from '@/lib/utils';
+import { OptionSelect } from '@/pages/translator/components/fields';
 import { useUiStore } from '@/stores/ui-store';
 import type {
   AppConfig,
@@ -33,7 +39,11 @@ import type {
 
 import { PackageImportDialog } from './components/PackageImportDialog';
 import { SettingsInfoPanel } from './components/SettingsInfoPanel';
-import { SettingRow, SettingsSection } from './components/SettingsSection';
+import {
+  SegmentedChoice,
+  SettingRow,
+  SettingsSection
+} from './components/SettingsSection';
 import {
   TransferProgressDialog,
   type TransferResult
@@ -44,66 +54,32 @@ const selectOptions = {
     ['off', 'Off'],
     ['window', 'Open Window'],
     ['tray', 'Minimized to Tray']
-  ],
+  ] as ReadonlyArray<readonly [AppConfig['startup'], string]>,
   gameLaunch: [
     ['none', 'Do Nothing'],
     ['minimize', 'Minimize'],
     ['hide', 'Hide to Tray']
-  ],
+  ] as ReadonlyArray<readonly [AppConfig['onGameLaunch'], string]>,
   explicit: [
     ['safe', 'Safe'],
     ['suggestive', 'Suggestive'],
     ['explicit', 'Explicit']
-  ],
+  ] as ReadonlyArray<readonly [AppConfig['vndbContent']['explicit'], string]>,
   violence: [
     ['safe', 'Safe'],
     ['mild', 'Mild'],
     ['graphic', 'Graphic']
-  ],
+  ] as ReadonlyArray<readonly [AppConfig['vndbContent']['violence'], string]>,
   filtered: [
     ['hide', 'Hide'],
     ['show', 'Show']
-  ],
+  ] as ReadonlyArray<readonly [AppConfig['vndbContent']['filtered'], string]>,
   spoiler: [
     ['none', 'No Spoilers'],
     ['minor', 'Minor'],
     ['major', 'Major']
-  ]
-} as const;
-
-function ContentSelect({
-  id,
-  value,
-  options,
-  onChange
-}: {
-  id: string;
-  value: string;
-  options: ReadonlyArray<readonly [string, string]>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Select
-      value={value}
-      onValueChange={(nextValue) => {
-        if (nextValue) onChange(nextValue);
-      }}
-    >
-      <SelectTrigger id={id} className="w-45">
-        <SelectValue>
-          {options.find(([optionValue]) => optionValue === value)?.[1] ?? value}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {options.map(([optionValue, label]) => (
-          <SelectItem key={optionValue} value={optionValue}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
+  ] as ReadonlyArray<readonly [AppConfig['vndbContent']['spoiler'], string]>
+};
 
 const TRANSFER_MIN_MS = 1200;
 
@@ -296,24 +272,24 @@ export default function SettingsPage() {
     importing.isPending || exporting.isPending || inspectingPackage;
   return (
     <Page title="Settings" subtitle="Customize your VNexus experience">
-      <div className="grid grid-cols-1 gap-8 pb-8 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
           <SettingsSection
+            icon={SlidersHorizontal}
             title="General"
-            description="Control how VNexus starts, closes, and updates"
+            description="Control how VNexus starts, closes, and checks for updates."
+            divided
           >
             <SettingRow
               id="startup-mode"
               title="Start with Windows"
               description="Open VNexus automatically when you sign in to Windows."
             >
-              <ContentSelect
+              <OptionSelect
                 id="startup-mode"
                 value={config.startup}
                 options={selectOptions.startup}
-                onChange={(startup) =>
-                  save({ startup: startup as AppConfig['startup'] })
-                }
+                onChange={(startup) => save({ startup })}
               />
             </SettingRow>
             <SettingRow
@@ -332,15 +308,11 @@ export default function SettingsPage() {
               title="When a Game Launches"
               description="VNexus comes back once the last running game exits."
             >
-              <ContentSelect
+              <OptionSelect
                 id="game-launch-action"
                 value={config.onGameLaunch}
                 options={selectOptions.gameLaunch}
-                onChange={(onGameLaunch) =>
-                  save({
-                    onGameLaunch: onGameLaunch as AppConfig['onGameLaunch']
-                  })
-                }
+                onChange={(onGameLaunch) => save({ onGameLaunch })}
               />
             </SettingRow>
             <SettingRow
@@ -357,11 +329,14 @@ export default function SettingsPage() {
           </SettingsSection>
 
           <SettingsSection
-            title="Playtime"
-            description="Adjust how VNexus tracks time spent in games"
+            icon={Gamepad2}
+            title="Gameplay & Display"
+            description="Adjust playtime tracking, external integrations, and on-screen indicators."
+            divided
           >
             <SettingRow
               id="idle-detection"
+              icon={Clock}
               title="Idle Detection"
               description="Pause playtime after 5 minutes without keyboard or mouse input. Not recommended if you use auto-play."
             >
@@ -371,16 +346,11 @@ export default function SettingsPage() {
                 onCheckedChange={(checked) => void setIdleDetection(checked)}
               />
             </SettingRow>
-          </SettingsSection>
-
-          <SettingsSection
-            title="Apps Integration"
-            description="Connect VNexus with other apps"
-          >
             <SettingRow
               id="discord-rpc"
+              icon={Radio}
               title="Discord Rich Presence"
-              description="Enable to show currently playing game in your Discord status."
+              description="Show your currently playing visual novel in your Discord status."
             >
               <Switch
                 id="discord-rpc"
@@ -388,14 +358,9 @@ export default function SettingsPage() {
                 onCheckedChange={(checked) => save({ discordRpc: checked })}
               />
             </SettingRow>
-          </SettingsSection>
-
-          <SettingsSection
-            title="Display"
-            description="Adjust what VNexus shows on screen"
-          >
             <SettingRow
               id="fps-counter"
+              icon={Gauge}
               title="FPS Counter"
               description="Show the current frame rate in the bottom-right corner."
             >
@@ -408,24 +373,23 @@ export default function SettingsPage() {
           </SettingsSection>
 
           <SettingsSection
-            title="VNDB Content Settings"
-            description="Configure content filtering for VNDB integration"
+            icon={ShieldCheck}
+            title="VNDB Content"
+            description="Configure content filtering and spoiler visibility for VNDB metadata."
+            divided
           >
             <SettingRow
               id="explicit-content"
               title="Explicit Content"
-              description="Filter games based on explicit content level"
+              description="Filter games and screenshots based on explicit content level."
             >
-              <ContentSelect
+              <SegmentedChoice
                 id="explicit-content"
                 value={config.vndbContent.explicit}
                 options={selectOptions.explicit}
                 onChange={(explicit) =>
                   save({
-                    vndbContent: {
-                      ...config.vndbContent,
-                      explicit: explicit as AppConfig['vndbContent']['explicit']
-                    }
+                    vndbContent: { ...config.vndbContent, explicit }
                   })
                 }
               />
@@ -433,18 +397,15 @@ export default function SettingsPage() {
             <SettingRow
               id="violence-content"
               title="Violence Content"
-              description="Filter games based on violence level"
+              description="Filter games and screenshots based on violence level."
             >
-              <ContentSelect
+              <SegmentedChoice
                 id="violence-content"
                 value={config.vndbContent.violence}
                 options={selectOptions.violence}
                 onChange={(violence) =>
                   save({
-                    vndbContent: {
-                      ...config.vndbContent,
-                      violence: violence as AppConfig['vndbContent']['violence']
-                    }
+                    vndbContent: { ...config.vndbContent, violence }
                   })
                 }
               />
@@ -452,18 +413,15 @@ export default function SettingsPage() {
             <SettingRow
               id="filtered-content"
               title="Content Filter"
-              description="Show or hide filtered content"
+              description="Choose whether filtered VNDB media is hidden or shown."
             >
-              <ContentSelect
+              <SegmentedChoice
                 id="filtered-content"
                 value={config.vndbContent.filtered}
                 options={selectOptions.filtered}
                 onChange={(filtered) =>
                   save({
-                    vndbContent: {
-                      ...config.vndbContent,
-                      filtered: filtered as AppConfig['vndbContent']['filtered']
-                    }
+                    vndbContent: { ...config.vndbContent, filtered }
                   })
                 }
               />
@@ -471,21 +429,75 @@ export default function SettingsPage() {
             <SettingRow
               id="spoiler-level"
               title="Spoiler Level"
-              description="Control spoiler visibility in game information"
+              description="Control spoiler visibility across tags and character details."
             >
-              <ContentSelect
+              <SegmentedChoice
                 id="spoiler-level"
                 value={config.vndbContent.spoiler}
                 options={selectOptions.spoiler}
                 onChange={(spoiler) =>
                   save({
-                    vndbContent: {
-                      ...config.vndbContent,
-                      spoiler: spoiler as AppConfig['vndbContent']['spoiler']
-                    }
+                    vndbContent: { ...config.vndbContent, spoiler }
                   })
                 }
               />
+            </SettingRow>
+          </SettingsSection>
+
+          <SettingsSection
+            icon={TriangleAlert}
+            iconClassName="bg-destructive/10 text-destructive"
+            className="border-destructive/30 bg-destructive/5"
+            title="Danger Zone"
+            description="Irreversible actions affecting your preferences or library records."
+            divided
+          >
+            <SettingRow
+              id="reset-settings"
+              title="Reset Settings"
+              description="Restore all preferences, including translator settings, to their default values."
+            >
+              <Button
+                id="reset-settings"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void confirm({
+                    title: 'Reset Settings',
+                    description:
+                      'Reset all settings, including translator settings, to their default values? This cannot be undone.',
+                    confirmLabel: 'Reset',
+                    destructive: false,
+                    action: () => reset.mutateAsync()
+                  })
+                }
+              >
+                <RotateCcw />
+                Reset Settings
+              </Button>
+            </SettingRow>
+            <SettingRow
+              id="clear-library"
+              title="Clear All Games"
+              description="Remove every game record and VNexus-managed cover file. Installed game folders stay untouched."
+            >
+              <Button
+                id="clear-library"
+                variant="destructive"
+                size="sm"
+                onClick={() =>
+                  void confirm({
+                    title: 'Clear All Games',
+                    description:
+                      'Remove every game record and all VNexus-managed cover files? Installed game folders will not be deleted.',
+                    confirmLabel: 'Delete All',
+                    action: () => clear.mutateAsync()
+                  })
+                }
+              >
+                <Trash2 />
+                Clear All Games
+              </Button>
             </SettingRow>
           </SettingsSection>
         </div>
@@ -499,25 +511,6 @@ export default function SettingsPage() {
           transferBusy={transferBusy}
           onExport={() => void chooseExport()}
           onImport={() => void chooseImport()}
-          onReset={() =>
-            void confirm({
-              title: 'Reset Settings',
-              description:
-                'Reset all settings, including translator settings, to their default values? This cannot be undone.',
-              confirmLabel: 'Reset',
-              destructive: false,
-              action: () => reset.mutateAsync()
-            })
-          }
-          onClearLibrary={() =>
-            void confirm({
-              title: 'Clear All Games',
-              description:
-                'Remove every game record and all VNexus-managed cover files? Installed game folders will not be deleted.',
-              confirmLabel: 'Delete All',
-              action: () => clear.mutateAsync()
-            })
-          }
         />
       </div>
 

@@ -1,17 +1,26 @@
 import { useMutation } from '@tanstack/react-query';
-import { FolderOpen, RefreshCw } from 'lucide-react';
+import {
+  Archive,
+  Clock,
+  FolderOpen,
+  Gamepad2,
+  PackageOpen,
+  PackagePlus,
+  RefreshCw,
+  type LucideIcon
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PendingLabel } from '@/components/PendingLabel';
+import { TitledCard } from '@/components/TitledCard';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle
-} from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
+} from '@/components/ui/tooltip';
 import { api, errorMessage } from '@/lib/api';
 import { appIcon } from '@/lib/app-icon';
 import { formatPlaytime } from '@/lib/format';
@@ -50,6 +59,28 @@ function UpdateButton() {
   );
 }
 
+function SnapshotMetric({
+  icon: Icon,
+  label,
+  value
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-lg border border-border/40 bg-background/40 p-3">
+      <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{label}</span>
+      </dt>
+      <dd className="mt-1 truncate text-base font-semibold tabular-nums">
+        {value}
+      </dd>
+    </div>
+  );
+}
+
 interface SettingsInfoPanelProps {
   version: string;
   gameCount: number;
@@ -59,8 +90,6 @@ interface SettingsInfoPanelProps {
   transferBusy: boolean;
   onExport: () => void;
   onImport: () => void;
-  onReset: () => void;
-  onClearLibrary: () => void;
 }
 
 function AboutCard({
@@ -73,147 +102,124 @@ function AboutCard({
 >) {
   return (
     <Card className="glassmorphism border-border/30">
-      <CardHeader>
-        <CardTitle>About VNexus</CardTitle>
-        <CardAction>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Open GitHub repository"
-            title="GitHub repository"
-            onClick={() => openExternal(REPOSITORY_URL)}
-          >
-            <GitHubIcon />
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-center justify-start gap-4">
+      <CardContent className="gap-4">
+        <div className="flex items-start gap-3.5">
           <img
-            className="size-16 rounded-xl"
+            className="size-14 shrink-0 rounded-xl shadow-sm ring-1 ring-border/40"
             src={appIcon}
             alt="VNexus app icon"
-            width={64}
-            height={64}
+            width={56}
+            height={56}
           />
-          <div className="text-left">
-            <h3 className="font-semibold">
-              VNexus {version === 'dev' ? version : `v${version}`}
-            </h3>
-            <p className="text-sm text-muted-foreground">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h2 className="font-heading text-base font-semibold">VNexus</h2>
+              <Badge variant="secondary" className="font-mono tabular-nums">
+                {version === 'dev' ? version : `v${version}`}
+              </Badge>
+            </div>
+            <p className="mt-0.5 text-sm text-muted-foreground">
               Visual Novel Game Launcher
             </p>
-            <p className="text-sm text-muted-foreground italic">
-              Developed by: KidiXDev
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Developed by KidiXDev
             </p>
           </div>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Open GitHub repository"
+                  onClick={() => openExternal(REPOSITORY_URL)}
+                />
+              }
+            >
+              <GitHubIcon />
+            </TooltipTrigger>
+            <TooltipContent>GitHub repository</TooltipContent>
+          </Tooltip>
         </div>
-        <Separator />
-        <dl className="space-y-2 text-sm">
-          <div className="flex justify-between gap-4">
-            <dt className="text-muted-foreground">Games in library:</dt>
-            <dd className="tabular-nums">{gameCount}</dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-muted-foreground">Total playtime:</dt>
-            <dd className="tabular-nums">
-              {formatPlaytime(totalPlaytimeSeconds)}
-            </dd>
-          </div>
+
+        <dl className="grid grid-cols-2 gap-2.5">
+          <SnapshotMetric
+            icon={Gamepad2}
+            label="Games"
+            value={String(gameCount)}
+          />
+          <SnapshotMetric
+            icon={Clock}
+            label="Playtime"
+            value={formatPlaytime(totalPlaytimeSeconds)}
+          />
         </dl>
-        <UpdateButton />
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={() =>
-            void api
-              .openLogsFolder()
-              .catch((error) => toast.error(errorMessage(error)))
-          }
-        >
-          <FolderOpen />
-          Open Logs Folder
-        </Button>
+
+        <div className="flex flex-col gap-2">
+          <UpdateButton />
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() =>
+              void api
+                .openLogsFolder()
+                .catch((error) => toast.error(errorMessage(error)))
+            }
+          >
+            <FolderOpen />
+            Open Logs Folder
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-function TransferCard(
+function LibraryBackupCard(
   props: Pick<
     SettingsInfoPanelProps,
-    | 'isExporting'
-    | 'isImporting'
-    | 'transferBusy'
-    | 'onExport'
-    | 'onImport'
-    | 'onReset'
+    'isExporting' | 'isImporting' | 'transferBusy' | 'onExport' | 'onImport'
   >
 ) {
   return (
-    <Card className="glassmorphism border-border/30">
-      <CardHeader>
-        <CardTitle>Export &amp; Import</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={props.onExport}
-          disabled={props.transferBusy}
-        >
-          <PendingLabel pending={props.isExporting}>
-            Export Library
-          </PendingLabel>
-        </Button>
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={props.onImport}
-          disabled={props.transferBusy}
-        >
-          <PendingLabel pending={props.isImporting}>
-            Import Library
-          </PendingLabel>
-        </Button>
-        <Button variant="outline" className="w-full" onClick={props.onReset}>
-          Reset Settings
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
-
-function DangerCard({
-  onClearLibrary
-}: Pick<SettingsInfoPanelProps, 'onClearLibrary'>) {
-  return (
-    <Card className="glassmorphism border-red-500/30 bg-red-500/5">
-      <CardHeader>
-        <CardTitle className="text-red-400">Danger Zone</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          These actions are irreversible. Please proceed with caution.
-        </p>
-        <Button
-          variant="destructive"
-          className="w-full"
-          onClick={onClearLibrary}
-        >
-          Clear All Games
-        </Button>
-      </CardContent>
-    </Card>
+    <TitledCard
+      icon={Archive}
+      title="Library Backup"
+      description="Export or restore your library metadata and covers as a .vnxpkg archive."
+      headerClassName="border-b border-border/40 pb-5"
+      contentClassName="gap-2"
+    >
+      <Button
+        variant="outline"
+        className="w-full"
+        onClick={props.onExport}
+        disabled={props.transferBusy}
+      >
+        <PendingLabel pending={props.isExporting}>
+          <PackagePlus />
+          Export Library
+        </PendingLabel>
+      </Button>
+      <Button
+        variant="outline"
+        className="w-full"
+        onClick={props.onImport}
+        disabled={props.transferBusy}
+      >
+        <PendingLabel pending={props.isImporting}>
+          <PackageOpen />
+          Import Library
+        </PendingLabel>
+      </Button>
+    </TitledCard>
   );
 }
 
 export function SettingsInfoPanel(props: SettingsInfoPanelProps) {
   return (
-    <aside className="space-y-6">
+    <aside className="space-y-6 lg:sticky lg:top-8">
       <AboutCard {...props} />
-      <TransferCard {...props} />
-      <DangerCard {...props} />
+      <LibraryBackupCard {...props} />
     </aside>
   );
 }
