@@ -21,7 +21,7 @@ function decimalsOf(step: number): number {
   return String(step).split('.')[1]?.length ?? 0;
 }
 
-export function clampToStep(
+function clampToStep(
   value: number,
   { min, max, step }: { min?: number; max?: number; step?: number }
 ): number {

@@ -69,7 +69,3 @@ export function formatBytes(bytes: number | null): string {
   }
   return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unit]}`;
 }
-
-export function dateInputValue(value: string | null): string {
-  return value?.match(/^\d{4}-\d{2}-\d{2}/u)?.[0] ?? '';
-}

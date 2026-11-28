@@ -9,9 +9,9 @@ export type GameSort =
   | 'releaseDate';
 export type SortDirection = 'asc' | 'desc';
 export type ViewMode = 'grid' | 'list';
-export type ExplicitLevel = 'safe' | 'suggestive' | 'explicit';
-export type ViolenceLevel = 'safe' | 'mild' | 'graphic';
-export type FilteredContent = 'hide' | 'show';
+type ExplicitLevel = 'safe' | 'suggestive' | 'explicit';
+type ViolenceLevel = 'safe' | 'mild' | 'graphic';
+type FilteredContent = 'hide' | 'show';
 export type SpoilerLevel = 'none' | 'minor' | 'major';
 
 export interface VndbContentConfig {
@@ -29,7 +29,7 @@ export interface LibraryViewConfig {
   filter: LibraryFilter;
 }
 
-export interface WindowConfig {
+interface WindowConfig {
   x: number | null;
   y: number | null;
   width: number;
@@ -37,8 +37,8 @@ export interface WindowConfig {
   maximized: boolean;
 }
 
-export type StartupMode = 'off' | 'window' | 'tray';
-export type GameLaunchAction = 'none' | 'minimize' | 'hide';
+type StartupMode = 'off' | 'window' | 'tray';
+type GameLaunchAction = 'none' | 'minimize' | 'hide';
 
 export interface AppConfig {
   schemaVersion: number;
@@ -136,7 +136,7 @@ export interface GameDetail {
   executableMissing: boolean;
 }
 
-export interface LibraryStats {
+interface LibraryStats {
   gameCount: number;
   totalPlaytimeSeconds: number;
 }
@@ -201,7 +201,7 @@ export interface VndbSearchItem {
   image: VndbImage | null;
 }
 
-export interface VndbExternalLink {
+interface VndbExternalLink {
   label: string;
   url: string;
 }
@@ -242,7 +242,7 @@ export interface WalkthroughCell {
   lines: WalkthroughLine[];
 }
 
-export interface WalkthroughTable {
+interface WalkthroughTable {
   rows: WalkthroughCell[][];
 }
 
@@ -275,7 +275,7 @@ export interface VndbScreenshot {
   image: VndbImage;
 }
 
-export interface VndbVoiceActor {
+interface VndbVoiceActor {
   staffId: string;
   name: string;
   note: string | null;
