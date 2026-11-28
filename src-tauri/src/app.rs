@@ -115,6 +115,7 @@ pub fn run() {
             commands::shell::open_external_url,
             commands::shell::open_logs_folder,
             commands::updates::check_for_update,
+            commands::updates::install_update,
         ])
         .register_asynchronous_uri_scheme_protocol(
             cover_protocol::SCHEME,
@@ -141,6 +142,12 @@ pub fn run() {
 }
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    if app.config().plugins.0.contains_key("updater") {
+        app.handle()
+            .plugin(tauri_plugin_updater::Builder::new().build())?;
+    }
+
     let local_data = app.path().app_local_data_dir()?;
     let config_dir = app.path().app_config_dir()?;
     let database = Database::open(local_data.join("library.sqlite3"))?;
@@ -242,15 +249,14 @@ fn log_panics() {
     }));
 }
 
-pub(crate) async fn background<T, F>(task: F) -> AppResult<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> AppResult<T> + Send + 'static,
-{
-    tokio::task::spawn_blocking(task).await.map_err(|error| {
+pub(crate) async fn background<T: Send + 'static>(
+    task: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    crate::run_blocking(task, |error| {
         log::error!("background task failed: {error}");
         AppError::new("io", "A background operation stopped unexpectedly")
-    })?
+    })
+    .await
 }
 
 pub(crate) async fn sync_discord(app: AppHandle) {

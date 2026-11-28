@@ -30,6 +30,7 @@ pub enum SortDirection {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(Default))]
 #[serde(rename_all = "camelCase")]
 pub struct GameInput {
     pub title: String,

@@ -5,10 +5,8 @@ import {
   CartesianGrid,
   Pie,
   PieChart,
-  Rectangle,
   XAxis,
-  YAxis,
-  type BarShapeProps
+  YAxis
 } from 'recharts';
 
 import {
@@ -26,6 +24,7 @@ import {
 } from '@/lib/statistics';
 import type { GamePlaytime, TagPlaytime } from '@/types/models';
 
+import { renderColoredBar } from './chart-shapes';
 import { StatisticsPanel } from './StatisticsPanel';
 
 const shareChartConfig = {
@@ -35,23 +34,6 @@ const shareChartConfig = {
 const tagsChartConfig = {
   hours: { label: 'Playtime', color: 'var(--chart-2)' }
 } satisfies ChartConfig;
-
-type ColoredBarProps = BarShapeProps & {
-  payload?: { fill?: string };
-};
-
-function renderColoredBar(props: ColoredBarProps) {
-  return (
-    <Rectangle
-      x={props.x}
-      y={props.y}
-      width={props.width}
-      height={props.height}
-      radius={props.radius}
-      fill={props.payload?.fill ?? props.fill}
-    />
-  );
-}
 
 function shareTooltipRow(
   _value: unknown,

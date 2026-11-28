@@ -1,31 +1,16 @@
 use super::*;
-use crate::models::GameInput;
 use crate::translator::models::GameTranslatorSettings;
+use crate::{db::test_database, models::GameInput};
 
 fn game() -> GameDetail {
-    let db = Database::open(
-        std::env::temp_dir().join(format!("vnexus-package-{}.sqlite3", Uuid::new_v4())),
-    )
-    .unwrap();
+    let db = test_database("package");
     create_game(&db)
 }
 
 fn create_game(db: &Database) -> GameDetail {
     db.create_game(&GameInput {
         title: "Game".into(),
-        alternate_title: None,
-        developer: String::new(),
-        description: String::new(),
-        release_date: None,
-        executable_path: None,
-        launch_arguments: vec![],
-        launch_in_japanese: false,
-        custom_tags: vec![],
-        cover_source: None,
-        vndb_id: None,
-        discord_disabled: false,
-        discord_hide_cover: false,
-        walkthrough_url: None,
+        ..GameInput::default()
     })
     .unwrap()
 }

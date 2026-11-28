@@ -567,28 +567,8 @@ fn replace_output(target: &Path, temporary: &Path) -> AppResult<()> {
         std::fs::rename(temporary, target)?;
         return Ok(());
     }
-    use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW};
-    use windows::core::PCWSTR;
-    let wide = |path: &Path| {
-        path.as_os_str()
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>()
-    };
-    let target = wide(target);
-    let temporary = wide(temporary);
-    unsafe {
-        ReplaceFileW(
-            PCWSTR::from_raw(target.as_ptr()),
-            PCWSTR::from_raw(temporary.as_ptr()),
-            PCWSTR::null(),
-            REPLACE_FILE_FLAGS(0),
-            None,
-            None,
-        )
-    }
-    .map_err(|_| package_error("The export file could not be atomically replaced"))
+    crate::windows_file::replace_file(target, temporary, None)
+        .map_err(|_| package_error("The export file could not be atomically replaced"))
 }
 
 #[cfg(not(windows))]

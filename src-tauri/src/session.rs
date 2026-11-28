@@ -85,14 +85,7 @@ impl SessionManager {
             log::error!("failed to stop game {game_id}: {error}");
             return Err(AppError::new("io", "The game process could not be stopped"));
         }
-        let waited = tokio::task::spawn_blocking({
-            let session = session.clone();
-            move || wait_for_process_tree(&session.process)
-        })
-        .await
-        .map_err(join_error)
-        .and_then(|result| result);
-        if let Err(error) = waited {
+        if let Err(error) = wait_for_session(&session).await {
             log::error!("stopped process confirmation failed: {error}");
         }
         self.finalize(game_id, session, "stopped").await;
@@ -289,14 +282,7 @@ impl SessionManager {
 
         let monitor_manager = self.clone();
         tokio::spawn(async move {
-            let waited = tokio::task::spawn_blocking({
-                let session = session.clone();
-                move || wait_for_process_tree(&session.process)
-            })
-            .await
-            .map_err(join_error)
-            .and_then(|result| result);
-            if let Err(error) = waited {
+            if let Err(error) = wait_for_session(&session).await {
                 log::error!("process monitor failed: {error}");
                 monitor_manager.emit(GameSessionEvent::Error {
                     game_id: Some(game_id.clone()),
@@ -580,6 +566,11 @@ impl IdleClock {
 
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+async fn wait_for_session(session: &Arc<Session>) -> AppResult<()> {
+    let session = Arc::clone(session);
+    crate::run_blocking(move || wait_for_process_tree(&session.process), join_error).await
 }
 
 fn join_error(error: tokio::task::JoinError) -> AppError {

@@ -89,8 +89,7 @@ export function LibraryToolbar({
     onView({
       filter: 'all',
       sort: 'lastPlayed',
-      direction: 'desc',
-      gridSize: 150
+      direction: 'desc'
     });
   };
 

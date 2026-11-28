@@ -1,4 +1,4 @@
-export type ProviderKind = 'google' | 'openAi';
+type ProviderKind = 'google' | 'openAi';
 
 export type ProcessorKind =
   | 'normalize'
@@ -87,14 +87,14 @@ export interface NounEntry {
   note: string;
 }
 
-export interface HookConfig {
+interface HookConfig {
   flushDelayMs: number;
   codepage: number;
   maxBuffer: number;
   autoOpenPicker: boolean;
 }
 
-export interface OverlayBounds {
+interface OverlayBounds {
   x: number | null;
   y: number | null;
   width: number;
@@ -130,7 +130,7 @@ export interface OverlayConfig {
   shrinkDelayMs: number;
 }
 
-export interface MagpieConfig {
+interface MagpieConfig {
   scalingMode: number;
   autoScale: boolean;
   windowed: boolean;
@@ -154,13 +154,13 @@ export interface TranslatorConfig {
   magpie: MagpieConfig;
 }
 
-export interface GameHookSettings {
+interface GameHookSettings {
   processName: string | null;
   threads: SavedThread[];
   hookCodes: string[];
 }
 
-export interface SavedThread {
+interface SavedThread {
   hookCode: string;
   name: string;
   ctx: number;

@@ -1,6 +1,6 @@
 import type { ProviderResult, TranslatorLine } from '@/types/translator';
 
-export interface DisplayFrame {
+interface DisplayFrame {
   line: TranslatorLine;
   results: Map<string, ProviderResult>;
 }

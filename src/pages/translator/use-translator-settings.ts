@@ -17,7 +17,7 @@ import type {
   TranslatorConfig
 } from '@/types/translator';
 
-export const translatorConfigKey = ['translator-config'] as const;
+const translatorConfigKey = ['translator-config'] as const;
 export const translatorStatusKey = ['translator-status'];
 export const gameTranslatorKey = (gameId: string) =>
   ['game-translator', gameId] as const;
@@ -48,27 +48,37 @@ export function useTranslatorSync() {
   }, []);
 }
 
+function useTranslatorSave<T>(
+  key: readonly unknown[],
+  save: (next: T) => Promise<unknown>
+) {
+  const persist = useDebouncedCallback((next: T) => {
+    void save(next).catch((error) => toast.error(errorMessage(error)));
+  }, SAVE_DELAY_MS);
+
+  useEffect(() => () => void persist.flush(), [persist]);
+
+  return (next: T) => {
+    queryClient.setQueryData(key, next);
+    persist(next);
+  };
+}
+
 export function useTranslatorConfig() {
   const query = useQuery({
     queryKey: translatorConfigKey,
     queryFn: api.getTranslatorConfig,
     staleTime: Infinity
   });
-  const persist = useDebouncedCallback((next: TranslatorConfig) => {
-    void api
-      .updateTranslatorConfig(next)
-      .then(() =>
-        queryClient.invalidateQueries({ queryKey: translatorStatusKey })
-      )
-      .catch((error) => toast.error(errorMessage(error)));
-  }, SAVE_DELAY_MS);
-
-  useEffect(() => () => void persist.flush(), [persist]);
-
-  const commit = (next: TranslatorConfig) => {
-    queryClient.setQueryData(translatorConfigKey, next);
-    persist(next);
-  };
+  const commit = useTranslatorSave(
+    translatorConfigKey,
+    (next: TranslatorConfig) =>
+      api
+        .updateTranslatorConfig(next)
+        .then(() =>
+          queryClient.invalidateQueries({ queryKey: translatorStatusKey })
+        )
+  );
 
   return { query, config: query.data, commit };
 }
@@ -80,18 +90,9 @@ export function useGameTranslator(gameId: string) {
     queryFn: () => api.getGameTranslator(gameId),
     staleTime: Infinity
   });
-  const persist = useDebouncedCallback((next: GameTranslatorSettings) => {
-    void api
-      .updateGameTranslator(gameId, next)
-      .catch((error) => toast.error(errorMessage(error)));
-  }, SAVE_DELAY_MS);
-
-  useEffect(() => () => void persist.flush(), [persist]);
-
-  const commit = (next: GameTranslatorSettings) => {
-    queryClient.setQueryData(key, next);
-    persist(next);
-  };
+  const commit = useTranslatorSave(key, (next: GameTranslatorSettings) =>
+    api.updateGameTranslator(gameId, next)
+  );
 
   const clearHooks = async () => {
     try {

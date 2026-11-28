@@ -12,9 +12,9 @@ export interface WeekdayBucket extends PlaytimeBucket {
   share: number;
 }
 
-export type DayPeriodId = 'night' | 'morning' | 'afternoon' | 'evening';
+type DayPeriodId = 'night' | 'morning' | 'afternoon' | 'evening';
 
-export interface DayPeriodMeta {
+interface DayPeriodMeta {
   id: DayPeriodId;
   label: string;
   range: string;
@@ -53,7 +53,7 @@ export interface TagChartItem {
   fill: string;
 }
 
-export const CHART_COLORS = [
+const CHART_COLORS = [
   'var(--chart-1)',
   'var(--chart-2)',
   'var(--chart-3)',
@@ -62,7 +62,7 @@ export const CHART_COLORS = [
   'var(--chart-6)'
 ] as const;
 
-export const DAY_PERIODS: readonly DayPeriodMeta[] = [
+const DAY_PERIODS: readonly DayPeriodMeta[] = [
   {
     id: 'night',
     label: 'Night',
@@ -109,7 +109,7 @@ export function formatPercent(share: number): string {
   return `${Math.round(pct)}%`;
 }
 
-export function localDateKey(date: Date): string {
+function localDateKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
@@ -178,7 +178,7 @@ export function weekdayBuckets(byWeekday: number[]): WeekdayBucket[] {
   });
 }
 
-export function periodForHour(hour: number): DayPeriodMeta {
+function periodForHour(hour: number): DayPeriodMeta {
   if (hour < 6) return DAY_PERIODS[0];
   if (hour < 12) return DAY_PERIODS[1];
   if (hour < 18) return DAY_PERIODS[2];

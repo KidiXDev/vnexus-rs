@@ -6,7 +6,7 @@ export function staggerStyle(index: number): CSSProperties {
   return { '--stagger': index } as CSSProperties;
 }
 
-export const MIN_PENDING_MS = 500;
+const MIN_PENDING_MS = 500;
 
 export async function withMinimumDuration<T>(
   task: Promise<T>,

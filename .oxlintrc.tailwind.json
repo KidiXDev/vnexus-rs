@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": ["oxlint-tailwindcss"],
+  "categories": { "correctness": "off" },
+  "settings": { "tailwindcss": { "entryPoint": "src/theme.css" } },
+  "rules": {
+    "tailwindcss/enforce-canonical": "warn",
+    "tailwindcss/prefer-scale-token": "warn"
+  }
+}

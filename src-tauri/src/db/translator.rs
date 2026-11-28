@@ -65,30 +65,15 @@ pub struct GameExecutable {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::GameInput;
-    use uuid::Uuid;
+    use crate::{db::test_database, models::GameInput};
 
     #[test]
     fn settings_round_trip_and_follow_game_deletion() {
-        let path =
-            std::env::temp_dir().join(format!("vnexus-translator-{}.sqlite3", Uuid::new_v4()));
-        let database = Database::open(path).unwrap();
+        let database = test_database("translator");
         let game = database
             .create_game(&GameInput {
                 title: "Game".into(),
-                alternate_title: None,
-                developer: String::new(),
-                description: String::new(),
-                release_date: None,
-                executable_path: None,
-                launch_arguments: vec![],
-                launch_in_japanese: false,
-                custom_tags: vec![],
-                cover_source: None,
-                vndb_id: None,
-                discord_disabled: false,
-                discord_hide_cover: false,
-                walkthrough_url: None,
+                ..GameInput::default()
             })
             .unwrap();
         assert!(!database.game_translator(&game.id).unwrap().enabled);

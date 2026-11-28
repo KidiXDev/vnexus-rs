@@ -38,11 +38,7 @@ impl Transfers {
     where
         F: FnMut(TransferProgress) -> AppResult<()> + Send + 'static,
     {
-        let db = self.db.clone();
-        let assets = self.assets.clone();
-        let changes = assets.changes.clone().lock_owned().await;
-        blocking(move || {
-            let _changes = changes;
+        self.with_asset_changes(move |db, assets| {
             import_package_with_progress(
                 &path,
                 &db,
@@ -59,12 +55,22 @@ impl Transfers {
     where
         F: FnMut(TransferProgress) -> AppResult<()> + Send + 'static,
     {
+        self.with_asset_changes(move |db, assets| {
+            export_package_with_progress(&path, &db, &assets, progress).map(|_| ())
+        })
+        .await
+    }
+
+    async fn with_asset_changes<T: Send + 'static>(
+        &self,
+        task: impl FnOnce(Database, AssetStore) -> AppResult<T> + Send + 'static,
+    ) -> AppResult<T> {
         let db = self.db.clone();
         let assets = self.assets.clone();
         let changes = assets.changes.clone().lock_owned().await;
         blocking(move || {
             let _changes = changes;
-            export_package_with_progress(&path, &db, &assets, progress).map(|_| ())
+            task(db, assets)
         })
         .await
     }

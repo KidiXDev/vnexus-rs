@@ -1,4 +1,4 @@
-use super::{Database, row_json};
+use super::{Database, GameIdentity, map_game_identity, row_json};
 use crate::{
     error::{AppError, AppResult},
     models::{GameListItem, GameListQuery, GamePage, GameSort, LibraryFilter, SortDirection},
@@ -115,12 +115,19 @@ const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer
 fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
     let mut tags: Vec<String> = row_json(row, 5)?;
     tags.extend(row_json::<Vec<String>>(row, 12)?);
+    let GameIdentity {
+        id,
+        vndb_id,
+        title,
+        alternate_title,
+        developer,
+    } = map_game_identity(row)?;
     Ok(GameListItem {
-        id: row.get(0)?,
-        vndb_id: row.get(1)?,
-        title: row.get(2)?,
-        alternate_title: row.get(3)?,
-        developer: row.get(4)?,
+        id,
+        vndb_id,
+        title,
+        alternate_title,
+        developer,
         tags,
         cover_320: row.get(6)?,
         cover_640: row.get(7)?,

@@ -1,10 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import {
-  originalStyle,
-  panelStyle,
-  translationStyle
-} from '@/overlay/overlay-style';
+import { originalStyle, panelStyle } from '@/overlay/overlay-style';
+import { TranslationLine } from '@/overlay/TranslationLine';
 import {
   SettingRow,
   SettingsSection
@@ -357,16 +354,9 @@ function OverlayPreview({
   );
   const translations = (shown.length > 0 ? shown : providers.slice(0, 1)).map(
     (provider, index) => (
-      <p
-        key={provider.id}
-        className="m-0 leading-snug"
-        style={translationStyle(overlay, provider.color)}
-      >
-        {overlay.showProviderName && (
-          <span className="mr-1 opacity-60">{provider.name}:</span>
-        )}
+      <TranslationLine key={provider.id} overlay={overlay} provider={provider}>
         {SAMPLE_TRANSLATIONS[index]}
-      </p>
+      </TranslationLine>
     )
   );
 
