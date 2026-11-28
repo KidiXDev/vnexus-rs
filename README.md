@@ -12,6 +12,8 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4.svg)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db.svg)](https://tauri.app)
 
+[Website](https://vnexus.logiclab.id/) · [Download](https://github.com/KidiXDev/vnexus-rs/releases/latest)
+
 </div>
 
 ---
@@ -43,7 +45,7 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 ### Playtime and statistics
 - Accurate playtime tracking that follows the whole process tree, including games started
   through launchers
-- Statistics page with daily history, weekday and hour-of-day charts, and session records
+- Statistics page with daily activity, play streaks, top games and tags, and session records
 - Discord Rich Presence for the game you are playing
 
 ### VNDB integration
@@ -52,8 +54,10 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
   and spoiler levels
 
 ### Launching
-- Launch games in a Japanese locale through [Locale Emulator](https://github.com/xupefei/Locale-Emulator)
-- Built-in walkthrough reader for [Seiya Saiga](https://seiya-saiga.com) guides
+- Launch games in a Japanese locale with [Locale Emulator](https://github.com/xupefei/Locale-Emulator),
+  downloaded on first use
+- Find and read [Seiya Saiga](https://seiya-saiga.com) walkthroughs in the app, translate them,
+  and check off choices as you play
 
 ### In-game translator
 - Reads text straight from running games using the LunaTranslator hook engine
@@ -66,27 +70,29 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
   custom fonts and text effects
 - Per-game overrides for languages, providers and dictionaries
 - Global hotkeys and one-click window upscaling with [Magpie](https://github.com/Blinue/Magpie)
-- API keys are encrypted with Windows DPAPI and never leave the backend
+- Saved API keys are stored locally and encrypted with Windows DPAPI
 
 ### Data portability
 - Export and import your whole library as a `.vnxpkg` package
 
 ## Installation
 
-Download the latest installer from the [Releases](https://github.com/KidiXDev/vnexus-rs/releases)
-page and run it.
+Download and run the `*_x64-setup.exe` installer from the
+[latest release](https://github.com/KidiXDev/vnexus-rs/releases/latest).
 
-VNexus requires Windows 10 or 11 with the Microsoft Edge WebView2 runtime, which is already
-installed on Windows 11. Translator components (about 66 MB) are downloaded on demand from the
-official LunaTranslator release the first time you enable the translator.
+VNexus requires 64-bit Windows 10 or 11 and the Microsoft Edge WebView2 runtime.
+To set up in-game translation, open **Translator** and select **Install Components**.
+VNexus downloads and verifies the LunaTranslator hook engine and Magpie. If an existing
+installation needs attention, the same page offers **Update Components** or **Reinstall Components**.
 
 ## Building from source
 
 ### Prerequisites
 
 - Windows 10 or 11
-- [Rust](https://rustup.rs) (stable, 2024 edition)
+- [Rust](https://rustup.rs) stable with `rustfmt` and Clippy
 - [Bun](https://bun.sh)
+- [Node.js](https://nodejs.org) 22.22.2 or newer in the 22.x series, as used by CI
 - The [Tauri prerequisites for Windows](https://tauri.app/start/prerequisites/): Microsoft
   C++ Build Tools and WebView2
 
@@ -95,7 +101,7 @@ official LunaTranslator release the first time you enable the translator.
 ```bash
 git clone https://github.com/KidiXDev/vnexus-rs.git
 cd vnexus-rs
-bun install
+bun install --frozen-lockfile
 bun run tauri dev
 ```
 
@@ -111,14 +117,21 @@ The NSIS installer is written to `src-tauri/target/release/bundle/nsis/`.
 
 ### Checks
 
-Run the full quality gate before opening a pull request:
+Run the project checks before opening a pull request.
 
 ```bash
 bun run check
 ```
 
-It runs TypeScript type checking, oxlint, the 800-line file limit, Vitest, `cargo fmt`,
-Clippy with warnings as errors, the Rust tests and a production build.
+It runs TypeScript checks, oxlint, Knip, jscpd, the 800-line source file limit, Vitest, Rust formatting
+checks, Clippy, Rust tests, and a frontend production build. The [Windows CI workflow](.github/workflows/ci.yml)
+runs these checks on pushes to `main` and `dev` and on pull requests targeting either branch.
+
+Run `bun run knip` to check the desktop app on its own. Dependency and import issues can fail
+the check. Unused files, exports, and types are reported as warnings outside the shadcn components.
+
+Run `bun run jscpd` for a duplication report on the desktop app's TypeScript and Rust source.
+Duplicate blocks are reported in CI without failing the build.
 
 ## Tech stack
 
@@ -127,7 +140,7 @@ Clippy with warnings as errors, the Rust tests and a production build.
 | Desktop shell | [Tauri 2](https://tauri.app) |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui on Base UI, TanStack Query and Virtual, Zustand |
 | Backend | Rust, SQLite (rusqlite with FTS5 search), reqwest, Win32 APIs |
-| Tooling | Bun, oxlint, Prettier, Vitest, Clippy |
+| Tooling | Bun, oxlint, oxfmt, Vitest, Clippy |
 
 ## Where your data lives
 
@@ -143,8 +156,8 @@ Uninstalling VNexus never touches your installed games.
 Contributions are welcome. Please open an issue first for larger changes so the approach can
 be discussed.
 
-1. Fork the repository and create a branch from `main`.
-2. Make your change and keep each `.ts`, `.tsx` and `.rs` file under 800 lines.
+1. Fork the repository and create a branch from your intended pull request base.
+2. Keep TypeScript and Rust source files under `src` and `src-tauri/src` at 800 lines or fewer.
 3. Run `bun run check` and make sure it passes.
 4. Open a pull request that describes what changed and why.
 
