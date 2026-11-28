@@ -40,3 +40,5 @@ ds-bundle/
 .ds-sync/
 ds-bundle/
 .design-sync/
+# impeccable review captures
+.impeccable/review/
