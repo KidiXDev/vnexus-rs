@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "website/og/og-image.html"
+        ],
+        "createdAt": "2026-11-28T05:58:12.901Z",
+        "reason": "Claude: outlined tategaki is intentional low-ink decoration in a static share banner render"
+      },
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "website/og/og-image.html"
+        ],
+        "createdAt": "2026-11-28T05:58:13.116Z",
+        "reason": "Claude: fixed 1200x630 render canvas for the og:image, clipping is the point"
+      }
+    ]
+  }
+}
