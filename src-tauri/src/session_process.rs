@@ -1,29 +1,15 @@
 use crate::error::{AppError, AppResult};
-use std::{collections::HashSet, path::Path};
+use std::path::Path;
 
-fn retain_descendants(tracked: &mut HashSet<u32>, processes: &[(u32, u32)]) -> Vec<u32> {
-    let mut discovered = Vec::new();
-    loop {
-        let mut changed = false;
-        for &(pid, parent) in processes {
-            if !tracked.contains(&pid) && tracked.contains(&parent) {
-                tracked.insert(pid);
-                discovered.push(pid);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    tracked.retain(|pid| processes.iter().any(|(running, _)| running == pid));
-    discovered
+fn born_during_parent_lifetime(child: u64, parent_start: u64, parent_exit: u64) -> bool {
+    child >= parent_start && (parent_exit == 0 || child <= parent_exit)
 }
 
 #[cfg(windows)]
 mod platform {
     use super::*;
     use std::{
+        collections::HashMap,
         mem::size_of,
         os::windows::ffi::OsStrExt,
         sync::{
@@ -34,31 +20,32 @@ mod platform {
     };
     use windows::{
         Win32::{
-            Foundation::{CloseHandle, HANDLE},
+            Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0},
             System::{
                 Diagnostics::ToolHelp::{
                     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
                     TH32CS_SNAPPROCESS,
                 },
                 JobObjects::{
-                    AssignProcessToJobObject, CreateJobObjectW,
+                    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
                     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JobObjectBasicAccountingInformation,
                     QueryInformationJobObject, TerminateJobObject,
                 },
                 Threading::{
-                    CREATE_SUSPENDED, CreateProcessW, OpenProcess, PROCESS_INFORMATION,
-                    PROCESS_SET_QUOTA, PROCESS_TERMINATE, ResumeThread, STARTUPINFOW,
-                    TerminateProcess,
+                    CREATE_SUSPENDED, CreateProcessW, GetProcessTimes, OpenProcess,
+                    PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+                    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ResumeThread, STARTUPINFOW,
+                    TerminateProcess, WaitForSingleObject,
                 },
             },
         },
-        core::{PCWSTR, PWSTR},
+        core::{BOOL, PCWSTR, PWSTR},
     };
 
     pub struct ProcessTree {
         pub pid: u32,
         job: OwnedHandle,
-        tracked: Mutex<HashSet<u32>>,
+        tracked: Mutex<HashMap<u32, TrackedProcess>>,
         stopped: AtomicBool,
     }
 
@@ -78,6 +65,17 @@ mod platform {
             unsafe {
                 let _ = CloseHandle(self.0);
             }
+        }
+    }
+
+    struct TrackedProcess {
+        handle: OwnedHandle,
+        in_job: bool,
+    }
+
+    impl TrackedProcess {
+        fn exited(&self) -> bool {
+            unsafe { WaitForSingleObject(self.handle.0, 0) == WAIT_OBJECT_0 }
         }
     }
 
@@ -126,7 +124,13 @@ mod platform {
         Ok(ProcessTree {
             pid: info.dwProcessId,
             job,
-            tracked: Mutex::new(HashSet::from([info.dwProcessId])),
+            tracked: Mutex::new(HashMap::from([(
+                info.dwProcessId,
+                TrackedProcess {
+                    handle: process,
+                    in_job: true,
+                },
+            )])),
             stopped: AtomicBool::new(false),
         })
     }
@@ -170,11 +174,15 @@ mod platform {
 
     pub fn stop(tree: &ProcessTree) -> Result<(), windows::core::Error> {
         let _ = refresh_descendants(tree);
+        let tracked = tree.tracked.lock().expect("process tree lock poisoned");
         unsafe { TerminateJobObject(tree.job.0, 1) }?;
-        for pid in tracked_pids(tree) {
-            if let Ok(process) = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) } {
-                let _ = unsafe { TerminateProcess(process, 1) };
-                let _ = unsafe { CloseHandle(process) };
+        for process in tracked.values() {
+            if !process.in_job
+                && !process.exited()
+                && let Err(error) = unsafe { TerminateProcess(process.handle.0, 1) }
+                && !process.exited()
+            {
+                return Err(error);
             }
         }
         tree.stopped.store(true, Ordering::Release);
@@ -182,20 +190,86 @@ mod platform {
     }
 
     fn refresh_descendants(tree: &ProcessTree) -> AppResult<()> {
-        let processes = process_snapshot()?;
-        let discovered = {
-            let mut tracked = tree.tracked.lock().expect("process tree lock poisoned");
-            retain_descendants(&mut tracked, &processes)
-        };
-        for pid in discovered {
-            if let Ok(process) =
-                unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }
-            {
-                let _ = unsafe { AssignProcessToJobObject(tree.job.0, process) };
-                let _ = unsafe { CloseHandle(process) };
+        let mut tracked = tree.tracked.lock().expect("process tree lock poisoned");
+        if tree.stopped.load(Ordering::Acquire) || tracked.is_empty() {
+            return Ok(());
+        }
+        let exited: Vec<_> = tracked
+            .iter()
+            .filter_map(|(&pid, process)| process.exited().then_some(pid))
+            .collect();
+        let mut processes = process_snapshot()?;
+        loop {
+            let mut candidates = Vec::new();
+            processes.retain(|&(pid, parent)| {
+                if tracked.contains_key(&pid) {
+                    return false;
+                }
+                if !tracked.contains_key(&parent) {
+                    return true;
+                }
+                let access = PROCESS_SET_QUOTA
+                    | PROCESS_TERMINATE
+                    | PROCESS_QUERY_LIMITED_INFORMATION
+                    | PROCESS_SYNCHRONIZE;
+                if let Ok(handle) = unsafe { OpenProcess(access, false, pid) } {
+                    candidates.push((pid, parent, OwnedHandle(handle)));
+                }
+                false
+            });
+            if candidates.is_empty() {
+                break;
+            }
+            // Verify ancestry with both handles open, so neither ID can be reused during this check.
+            let Ok(confirmed) = process_snapshot() else {
+                break;
+            };
+            let confirmed: HashMap<_, _> = confirmed.into_iter().collect();
+            for (pid, parent, process) in candidates {
+                if confirmed.get(&pid) != Some(&parent) {
+                    continue;
+                }
+                let Some((child_start, _)) = process_times(process.0) else {
+                    continue;
+                };
+                let parent = &tracked[&parent];
+                let parent_exited = parent.exited();
+                let Some((parent_start, parent_exit)) = process_times(parent.handle.0) else {
+                    continue;
+                };
+                let parent_exit = if parent_exited { parent_exit } else { 0 };
+                if !born_during_parent_lifetime(child_start, parent_start, parent_exit) {
+                    continue;
+                }
+                let mut in_job = BOOL::default();
+                let _ = unsafe { IsProcessInJob(process.0, Some(tree.job.0), &mut in_job) };
+                let in_job = in_job.as_bool()
+                    || unsafe { AssignProcessToJobObject(tree.job.0, process.0) }.is_ok();
+                tracked.insert(
+                    pid,
+                    TrackedProcess {
+                        handle: process,
+                        in_job,
+                    },
+                );
             }
         }
+        for pid in exited {
+            tracked.remove(&pid);
+        }
         Ok(())
+    }
+
+    fn process_times(handle: HANDLE) -> Option<(u64, u64)> {
+        let mut created = FILETIME::default();
+        let mut exited = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            .ok()?;
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        Some((ticks(created), ticks(exited)))
     }
 
     fn process_snapshot() -> AppResult<Vec<(u32, u32)>> {
@@ -230,7 +304,7 @@ mod platform {
             .lock()
             .expect("process tree lock poisoned")
             .iter()
-            .copied()
+            .filter_map(|(&pid, process)| (!process.exited()).then_some(pid))
             .collect()
     }
 
@@ -322,10 +396,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn retains_children_after_the_launcher_exits() {
-        let mut tracked = HashSet::from([10]);
-        let discovered = retain_descendants(&mut tracked, &[(12, 11), (11, 10)]);
-        assert_eq!(discovered, vec![11, 12]);
-        assert_eq!(tracked, HashSet::from([11, 12]));
+    fn checks_parent_identity_even_if_the_launcher_has_exited() {
+        assert!(born_during_parent_lifetime(15, 10, 20));
+        assert!(born_during_parent_lifetime(25, 10, 0));
+        assert!(!born_during_parent_lifetime(8, 10, 0));
+        assert!(!born_during_parent_lifetime(25, 10, 20));
     }
 }
