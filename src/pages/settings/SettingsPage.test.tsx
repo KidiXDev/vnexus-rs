@@ -42,6 +42,7 @@ function sampleBootstrap(): BootstrapData {
       checkUpdates: true,
       idleDetection: false,
       discordRpc: true,
+      discordButtons: true,
       showFpsCounter: false,
       vndbContent: { ...defaultVndbContent },
       libraryView: { ...defaultLibraryView },

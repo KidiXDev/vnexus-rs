@@ -261,11 +261,10 @@ pub(crate) async fn background<T: Send + 'static>(
 
 pub(crate) async fn sync_discord(app: AppHandle) {
     let state = app.state::<AppState>();
-    let enabled = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .discord_rpc;
+    let (enabled, buttons) = {
+        let config = state.config.read().expect("config lock poisoned");
+        (config.discord_rpc, config.discord_buttons)
+    };
     let running = state.sessions.list();
     let details = state
         .library
@@ -274,6 +273,7 @@ pub(crate) async fn sync_discord(app: AppHandle) {
     match details {
         Ok(games) => state.discord.sync(
             enabled,
+            buttons,
             running
                 .into_iter()
                 .zip(games)

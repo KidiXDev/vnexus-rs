@@ -124,6 +124,8 @@ fn enabled() -> bool {
 pub struct AppConfig {
     pub schema_version: u32,
     pub discord_rpc: bool,
+    #[serde(default = "enabled")]
+    pub discord_buttons: bool,
     pub vndb_content: VndbContentConfig,
     pub library_view: LibraryViewConfig,
     pub window: WindowConfig,
@@ -148,6 +150,7 @@ impl Default for AppConfig {
         Self {
             schema_version: 1,
             discord_rpc: true,
+            discord_buttons: true,
             vndb_content: VndbContentConfig::default(),
             library_view: LibraryViewConfig::default(),
             window: WindowConfig {

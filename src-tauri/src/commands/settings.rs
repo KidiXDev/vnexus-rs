@@ -33,6 +33,7 @@ pub async fn bootstrap(state: State<'_, AppState>) -> AppResult<BootstrapData> {
 #[serde(rename_all = "camelCase")]
 pub struct ConfigChanges {
     discord_rpc: Option<bool>,
+    discord_buttons: Option<bool>,
     vndb_content: Option<VndbContentConfig>,
     library_view: Option<LibraryViewConfig>,
     show_fps_counter: Option<bool>,
@@ -45,9 +46,10 @@ pub struct ConfigChanges {
 
 #[tauri::command]
 pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<AppConfig> {
-    let update_discord = changes.discord_rpc.is_some();
+    let update_discord = changes.discord_rpc.is_some() || changes.discord_buttons.is_some();
     let saved = save_config(app.clone(), move |config| {
         config.discord_rpc = changes.discord_rpc.unwrap_or(config.discord_rpc);
+        config.discord_buttons = changes.discord_buttons.unwrap_or(config.discord_buttons);
         if let Some(content) = changes.vndb_content {
             config.vndb_content = content;
         }
