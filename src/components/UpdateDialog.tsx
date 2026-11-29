@@ -1,4 +1,5 @@
 import { CircleX, Download, Loader2 } from 'lucide-react';
+import { useId } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -21,6 +22,7 @@ import {
 import type { TransferProgress } from '@/types/models';
 
 function UpdateProgress({ progress }: { progress: TransferProgress }) {
+  const labelId = useId();
   const installing = progress.phase === 'install';
   const known = !installing && progress.total > 0;
   const percentage = known
@@ -29,7 +31,7 @@ function UpdateProgress({ progress }: { progress: TransferProgress }) {
   return (
     <div className="space-y-3 rounded-lg border border-border/40 bg-background/30 p-4">
       <div className="flex items-center justify-between gap-4 text-sm">
-        <span className="flex items-center gap-2">
+        <span id={labelId} className="flex items-center gap-2">
           <Loader2 className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
           {installing ? 'Starting installer' : 'Downloading update'}
         </span>
@@ -39,7 +41,10 @@ function UpdateProgress({ progress }: { progress: TransferProgress }) {
           </span>
         )}
       </div>
-      <Progress value={installing ? 100 : percentage} />
+      <Progress
+        aria-labelledby={labelId}
+        value={installing ? 100 : percentage}
+      />
       {!installing && (
         <p className="text-xs text-muted-foreground tabular-nums">
           {formatBytes(progress.completed)}

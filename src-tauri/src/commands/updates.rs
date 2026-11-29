@@ -135,11 +135,12 @@ async fn install_windows_update(
                 downloaded += chunk as u64;
                 report("download", downloaded, total.unwrap_or(0));
             },
-            || report("install", 0, 0),
+            || {},
         )
         .await
         .map_err(|error| update_error("Could not download or verify the update", error))?;
     ensure_games_closed(app)?;
+    report("install", 0, 0);
     update
         .install(installer)
         .map_err(|error| update_error("Could not install the update", error))
