@@ -148,7 +148,14 @@ export const api = {
   openExternalUrl: (url: string) => call<void>('open_external_url', { url }),
   openLogsFolder: () => call<void>('open_logs_folder'),
   checkForUpdate: () => call<AppUpdate | null>('check_for_update'),
-  installUpdate: (version: string) => call<void>('install_update', { version }),
+  installUpdate: (
+    version: string,
+    onProgress?: (progress: TransferProgress) => void
+  ) => {
+    const progress = new Channel<TransferProgress>();
+    progress.onmessage = onProgress ?? (() => null);
+    return call<void>('install_update', { version, progress });
+  },
 
   translatorStatus: () => call<TranslatorStatus>('translator_status'),
   translatorThreads: () => call<HookThread[]>('translator_threads'),

@@ -43,6 +43,7 @@ type GameLaunchAction = 'none' | 'minimize' | 'hide';
 export interface AppConfig {
   schemaVersion: number;
   discordRpc: boolean;
+  discordButtons: boolean;
   vndbContent: VndbContentConfig;
   libraryView: LibraryViewConfig;
   window: WindowConfig;

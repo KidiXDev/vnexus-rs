@@ -1,65 +1,75 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { notifyUpdate } from '@/lib/updates';
+import {
+  dismissUpdate,
+  installUpdate,
+  notifyUpdate,
+  useUpdateStore
+} from '@/lib/updates';
+import type { TransferProgress } from '@/types/models';
 
-const { info, installUpdate, openExternalUrl, error } = vi.hoisted(() => ({
-  info: vi.fn<
-    (
-      message: string,
-      options: {
-        action: { label: string; onClick: () => void };
-      }
-    ) => void
-  >(),
-  installUpdate: vi.fn<(version: string) => Promise<void>>(),
-  openExternalUrl: vi.fn<(url: string) => Promise<void>>(),
-  error: vi.fn()
+const { apiInstall } = vi.hoisted(() => ({
+  apiInstall:
+    vi.fn<
+      (
+        version: string,
+        onProgress?: (progress: TransferProgress) => void
+      ) => Promise<void>
+    >()
 }));
 
-vi.mock('sonner', () => ({
-  toast: { info, error, loading: () => 'download', dismiss: vi.fn() }
-}));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 vi.mock('@/lib/api', () => ({
-  api: { installUpdate, openExternalUrl },
+  api: { installUpdate: apiInstall, openExternalUrl: vi.fn() },
   errorMessage: (failure: Error) => failure.message
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  openExternalUrl.mockResolvedValue();
-});
-
-it('offers to install a signed update and reports a failed install', async () => {
-  installUpdate.mockRejectedValueOnce(
-    new Error('Signature verification failed')
-  );
-  notifyUpdate({ version: '1.2.0', canInstall: true });
-
-  const action = info.mock.calls[0]?.[1].action;
-  expect(action?.label).toBe('Install and Restart');
-  expect(installUpdate).not.toHaveBeenCalled();
-  action?.onClick();
-  action?.onClick();
-
-  expect(installUpdate).toHaveBeenCalledExactlyOnceWith('1.2.0');
-  await vi.waitFor(() => {
-    expect(error).toHaveBeenCalledWith(
-      'Signature verification failed',
-      expect.objectContaining({ id: 'download' })
-    );
+  useUpdateStore.setState({
+    open: false,
+    update: null,
+    progress: null,
+    error: null
   });
 });
 
-it('opens GitHub for a release that requires a manual download', () => {
-  notifyUpdate({ version: '1.2.0', canInstall: false });
+it('streams download progress and reports a failed install', async () => {
+  let report: ((progress: TransferProgress) => void) | undefined;
+  let fail: ((error: Error) => void) | undefined;
+  apiInstall.mockImplementationOnce((_version, onProgress) => {
+    report = onProgress;
+    return new Promise((_resolve, reject) => {
+      fail = reject;
+    });
+  });
+  notifyUpdate({ version: '1.2.0', canInstall: true });
 
-  const action = info.mock.calls[0]?.[1].action;
-  expect(action?.label).toBe('Download');
-  action?.onClick();
+  const install = installUpdate('1.2.0');
+  void installUpdate('1.2.0');
+  expect(apiInstall).toHaveBeenCalledOnce();
 
-  expect(openExternalUrl).toHaveBeenCalledWith(
-    'https://github.com/KidiXDev/vnexus-rs/releases/latest'
-  );
-  expect(installUpdate).not.toHaveBeenCalled();
+  const progress = { phase: 'download', completed: 512, total: 1024 };
+  report?.(progress);
+  expect(useUpdateStore.getState().progress).toEqual(progress);
+
+  dismissUpdate();
+  expect(useUpdateStore.getState().open).toBe(true);
+
+  fail?.(new Error('Signature verification failed'));
+  await install;
+  expect(useUpdateStore.getState()).toMatchObject({
+    progress: null,
+    error: 'Signature verification failed'
+  });
+});
+
+it('shows and dismisses an available update', () => {
+  const update = { version: '1.2.0', canInstall: false };
+  notifyUpdate(update);
+  expect(useUpdateStore.getState()).toMatchObject({ open: true, update });
+
+  dismissUpdate();
+  expect(useUpdateStore.getState()).toMatchObject({ open: false, update });
 });

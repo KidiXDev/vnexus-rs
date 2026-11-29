@@ -12,6 +12,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Sidebar } from '@/components/Sidebar';
 import { TitleBar } from '@/components/TitleBar';
 import { Toaster } from '@/components/ui/sonner';
+import { UpdateDialog } from '@/components/UpdateDialog';
 import { usePageTransitions } from '@/hooks/use-page-transitions';
 import { bootstrapQueryOptions } from '@/lib/query';
 
@@ -98,6 +99,7 @@ export function AppShell() {
           />
         </div>
         <Toaster position="top-right" offset={{ top: 48, right: 16 }} />
+        <UpdateDialog />
         {showFpsCounter && <FpsCounter />}
       </div>
     </PageTransitionContext.Provider>

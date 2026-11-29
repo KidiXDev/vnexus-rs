@@ -11,6 +11,10 @@ use std::{
 const APP_ID: &str = "1475182444490653898";
 const RETRY_INTERVAL: Duration = Duration::from_secs(15);
 const APP_LABEL: &str = "VNexus - Visual Novel Game Launcher";
+const LINKS: [(&str, &str); 2] = [
+    ("Official Site", "https://vnexus.logiclab.id"),
+    ("GitHub", "https://github.com/KidiXDev/vnexus-rs"),
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscordGame {
@@ -53,8 +57,12 @@ impl DiscordService {
         }
     }
 
-    pub fn sync(&self, enabled: bool, games: Vec<DiscordGame>) {
-        let _ = self.inner.sender.send(Command::Sync { enabled, games });
+    pub fn sync(&self, enabled: bool, buttons: bool, games: Vec<DiscordGame>) {
+        let _ = self.inner.sender.send(Command::Sync {
+            enabled,
+            buttons,
+            games,
+        });
     }
 
     pub fn shutdown(&self) {
@@ -82,6 +90,7 @@ impl Default for DiscordService {
 enum Command {
     Sync {
         enabled: bool,
+        buttons: bool,
         games: Vec<DiscordGame>,
     },
     Shutdown,
@@ -93,6 +102,7 @@ struct DesiredPresence {
     details: String,
     started_at: i64,
     cover_url: Option<String>,
+    buttons: bool,
 }
 
 fn run(receiver: Receiver<Command>) {
@@ -102,7 +112,11 @@ fn run(receiver: Receiver<Command>) {
 
     loop {
         match receiver.recv_timeout(RETRY_INTERVAL) {
-            Ok(Command::Sync { enabled, games }) => desired = select_presence(enabled, &games),
+            Ok(Command::Sync {
+                enabled,
+                buttons,
+                games,
+            }) => desired = select_presence(enabled, buttons, &games),
             Ok(Command::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
                 close_client(&mut client);
                 return;
@@ -118,7 +132,7 @@ fn run(receiver: Receiver<Command>) {
     }
 }
 
-fn select_presence(enabled: bool, games: &[DiscordGame]) -> Option<DesiredPresence> {
+fn select_presence(enabled: bool, buttons: bool, games: &[DiscordGame]) -> Option<DesiredPresence> {
     enabled
         .then(|| games.iter().rev().find(|game| !game.disabled))
         .flatten()
@@ -129,6 +143,7 @@ fn select_presence(enabled: bool, games: &[DiscordGame]) -> Option<DesiredPresen
             cover_url: (!game.hide_cover)
                 .then(|| game.cover_url.as_deref().and_then(https_url))
                 .flatten(),
+            buttons,
         })
 }
 
@@ -163,10 +178,18 @@ fn apply(client: &mut Option<DiscordIpcClient>, desired: Option<&DesiredPresence
             .small_image("base")
             .small_text(APP_LABEL);
     }
-    let activity = activity::Activity::new()
+    let mut activity = activity::Activity::new()
         .details(desired.details.clone())
         .timestamps(activity::Timestamps::new().start(desired.started_at.saturating_mul(1_000)))
         .assets(assets);
+    if desired.buttons {
+        activity = activity.buttons(
+            LINKS
+                .iter()
+                .map(|(label, url)| activity::Button::new(*label, *url))
+                .collect(),
+        );
+    }
 
     if let Some(active) = client.as_mut()
         && let Err(error) = active.set_activity(activity)
@@ -214,10 +237,23 @@ mod tests {
         let mut disabled = game("disabled", 30);
         disabled.disabled = true;
         let games = vec![game("older", 10), disabled, game("newer", 20)];
-        assert_eq!(select_presence(true, &games).unwrap().game_id, "newer");
+        assert_eq!(
+            select_presence(true, true, &games).unwrap().game_id,
+            "newer"
+        );
         let tied = vec![game("z-first", 20), game("a-second", 20)];
-        assert_eq!(select_presence(true, &tied).unwrap().game_id, "a-second");
-        assert!(select_presence(false, &games).is_none());
+        assert_eq!(
+            select_presence(true, true, &tied).unwrap().game_id,
+            "a-second"
+        );
+        assert!(select_presence(false, true, &games).is_none());
+    }
+
+    #[test]
+    fn buttons_follow_setting() {
+        let games = [game("game", 10)];
+        assert!(select_presence(true, true, &games).unwrap().buttons);
+        assert!(!select_presence(true, false, &games).unwrap().buttons);
     }
 
     #[test]
@@ -225,21 +261,21 @@ mod tests {
         let mut candidate = game("game", 10);
         candidate.cover_url = Some("http://example.com/cover.jpg".into());
         assert!(
-            select_presence(true, &[candidate.clone()])
+            select_presence(true, true, &[candidate.clone()])
                 .unwrap()
                 .cover_url
                 .is_none()
         );
         candidate.cover_url = Some("https://example.com/cover.jpg".into());
         assert!(
-            select_presence(true, &[candidate.clone()])
+            select_presence(true, true, &[candidate.clone()])
                 .unwrap()
                 .cover_url
                 .is_some()
         );
         candidate.hide_cover = true;
         assert!(
-            select_presence(true, &[candidate])
+            select_presence(true, true, &[candidate])
                 .unwrap()
                 .cover_url
                 .is_none()

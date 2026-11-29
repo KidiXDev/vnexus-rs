@@ -166,6 +166,7 @@ describe('frontend trust-boundary helpers', () => {
       config: {
         schemaVersion: 1,
         discordRpc: false,
+        discordButtons: true,
         vndbContent: {
           explicit: 'safe',
           violence: 'safe',

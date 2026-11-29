@@ -3,6 +3,7 @@ import {
   Clock,
   Gamepad2,
   Gauge,
+  Link,
   Radio,
   RotateCcw,
   ShieldCheck,
@@ -356,6 +357,19 @@ export default function SettingsPage() {
                 id="discord-rpc"
                 checked={config.discordRpc}
                 onCheckedChange={(checked) => save({ discordRpc: checked })}
+              />
+            </SettingRow>
+            <SettingRow
+              id="discord-buttons"
+              icon={Link}
+              title="Rich Presence Buttons"
+              description="Show the official site and GitHub buttons in your Discord status."
+            >
+              <Switch
+                id="discord-buttons"
+                checked={config.discordButtons}
+                disabled={!config.discordRpc}
+                onCheckedChange={(checked) => save({ discordButtons: checked })}
               />
             </SettingRow>
             <SettingRow
