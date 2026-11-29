@@ -1,9 +1,12 @@
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    models::TransferProgress,
+};
 use reqwest::{StatusCode, header::ACCEPT};
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, ipc::Channel};
 #[cfg(windows)]
 use tauri::{Manager, WebviewWindow};
 #[cfg(windows)]
@@ -77,13 +80,17 @@ pub async fn check_for_update(app: AppHandle) -> AppResult<Option<AppUpdate>> {
 }
 
 #[tauri::command]
-pub async fn install_update(window: tauri::WebviewWindow, version: String) -> AppResult<()> {
+pub async fn install_update(
+    window: tauri::WebviewWindow,
+    version: String,
+    progress: Channel<TransferProgress>,
+) -> AppResult<()> {
     #[cfg(windows)]
     if window.label() == "main" && window.config().plugins.0.contains_key("updater") {
-        return install_windows_update(window, version).await;
+        return install_windows_update(window, version, progress).await;
     }
     #[cfg(not(windows))]
-    let _ = (window, version);
+    let _ = (window, version, progress);
 
     Err(AppError::new(
         "update_unavailable",
@@ -92,7 +99,11 @@ pub async fn install_update(window: tauri::WebviewWindow, version: String) -> Ap
 }
 
 #[cfg(windows)]
-async fn install_windows_update(window: WebviewWindow, version: String) -> AppResult<()> {
+async fn install_windows_update(
+    window: WebviewWindow,
+    version: String,
+    progress: Channel<TransferProgress>,
+) -> AppResult<()> {
     static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _install = INSTALL
         .try_lock()
@@ -110,8 +121,22 @@ async fn install_windows_update(window: WebviewWindow, version: String) -> AppRe
             )
         })?;
     update.timeout = Some(Duration::from_secs(600));
+    let report = |phase: &str, completed: u64, total: u64| {
+        let _ = progress.send(TransferProgress {
+            phase: phase.to_string(),
+            completed,
+            total,
+        });
+    };
+    let mut downloaded = 0;
     let installer = update
-        .download(|_, _| {}, || {})
+        .download(
+            |chunk, total| {
+                downloaded += chunk as u64;
+                report("download", downloaded, total.unwrap_or(0));
+            },
+            || report("install", 0, 0),
+        )
         .await
         .map_err(|error| update_error("Could not download or verify the update", error))?;
     ensure_games_closed(app)?;
