@@ -8,6 +8,7 @@ mod error;
 mod game_window;
 mod installer;
 mod library;
+mod magpie;
 mod models;
 mod session;
 mod transfers;

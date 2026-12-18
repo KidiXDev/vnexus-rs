@@ -138,7 +138,6 @@ impl TranslatorConfig {
         overlay.effect_width = overlay.effect_width.clamp(0.0, 1.0);
         overlay.grow_delay_ms = overlay.grow_delay_ms.min(MAX_RESIZE_DELAY_MS);
         overlay.shrink_delay_ms = overlay.shrink_delay_ms.min(MAX_RESIZE_DELAY_MS);
-        self.magpie.scaling_mode = self.magpie.scaling_mode.min(6);
         self.hotkeys
             .retain(|_, accelerator| !accelerator.trim().is_empty());
     }
@@ -461,22 +460,22 @@ pub enum TranslatorAction {
     MagpieWindowed,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MagpieConfig {
-    pub scaling_mode: u8,
+    pub effect: MagpieEffect,
     pub auto_scale: bool,
     pub windowed: bool,
 }
 
-impl Default for MagpieConfig {
-    fn default() -> Self {
-        Self {
-            scaling_mode: 4,
-            auto_scale: false,
-            windowed: false,
-        }
-    }
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MagpieEffect {
+    Bilinear,
+    Bicubic,
+    #[default]
+    Anime4kUpscaleS,
+    CunnyNvlFast,
 }
 
 // Per-game settings

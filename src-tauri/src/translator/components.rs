@@ -45,11 +45,6 @@ pub const LUNA_ARCHIVE: PinnedArchive = PinnedArchive {
             "LunaTranslator_x64/files/runtime3.13-64/vcruntime140_1.dll",
             "vcruntime140_1.dll",
         ),
-        ("LunaTranslator_x64/files/Magpie/", "Magpie/"),
-        (
-            "LunaTranslator_x64/LunaTranslator/defaultconfig/Magpie/config.json",
-            "magpie-default.json",
-        ),
     ],
     verify_files: &[
         "LunaHost64.dll",
@@ -57,7 +52,6 @@ pub const LUNA_ARCHIVE: PinnedArchive = PinnedArchive {
         "LunaHook64.dll",
         "LunaSubprocess32.exe",
         "LunaSubprocess64.exe",
-        "Magpie/Magpie.Core.exe",
     ],
     marker: ".luna.sha256",
     version: Some(VERSION),
@@ -244,6 +238,3 @@ pub fn injector_exe(is_64bit: bool) -> &'static str {
         "LunaSubprocess32.exe"
     }
 }
-
-pub const MAGPIE_EXE: &str = "Magpie/Magpie.Core.exe";
-pub const MAGPIE_DEFAULT_CONFIG: &str = "magpie-default.json";

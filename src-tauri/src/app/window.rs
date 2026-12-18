@@ -354,6 +354,7 @@ fn finish_exit(app: AppHandle) {
         if let Err(error) = background(move || {
             discord.shutdown();
             translator.shutdown();
+            crate::magpie::shutdown();
             Ok(())
         })
         .await

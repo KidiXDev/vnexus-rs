@@ -8,6 +8,7 @@ import {
   OptionSelect
 } from '@/pages/translator/components/fields';
 import {
+  type MagpieEffect,
   TRANSLATOR_LANGUAGES,
   type TranslatorConfig
 } from '@/types/translator';
@@ -30,14 +31,11 @@ const CODEPAGE_OPTIONS = [
 ] as const;
 
 const MAGPIE_OPTIONS = [
-  'Lanczos',
-  'FSR',
-  'FSRCNNX',
-  'ACNet',
-  'Anime4K',
-  'CRT-Geom',
-  'Integer Scale 2x'
-].map((mode, index) => [String(index), mode] as const);
+  ['bilinear', 'Bilinear'],
+  ['bicubic', 'Bicubic'],
+  ['anime4k-upscale-s', 'Anime4K'],
+  ['cunny-nvl-fast', 'CuNNy']
+] as const satisfies readonly (readonly [MagpieEffect, string])[];
 
 export function GeneralTab({
   config,
@@ -187,9 +185,11 @@ export function GeneralTab({
         >
           <OptionSelect
             id="magpie-mode"
-            value={String(config.magpie.scalingMode)}
+            value={config.magpie.effect}
             options={MAGPIE_OPTIONS}
-            onChange={(mode) => patchMagpie({ scalingMode: Number(mode) })}
+            onChange={(effect) =>
+              patchMagpie({ effect: effect as MagpieEffect })
+            }
           />
         </SettingRow>
         <SettingRow

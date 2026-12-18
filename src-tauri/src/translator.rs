@@ -23,7 +23,6 @@ const HISTORY_LIMIT: usize = 500;
 
 pub(crate) mod components;
 pub(crate) mod hotkeys;
-pub(crate) mod magpie;
 pub(crate) mod models;
 pub(crate) mod overlay;
 pub(crate) mod providers;
