@@ -250,7 +250,7 @@ fn dict_with_prompt(nouns: &[NounEntry], prompt: &str) -> (String, bool) {
     if !regex.is_match(prompt).unwrap_or(false) {
         return (prompt.to_string(), false);
     }
-    let replaced = regex.try_replacen(prompt, 0, |captures: &Captures| {
+    let replaced = regex.try_replacen(prompt, 0, |captures: &Captures<str>| {
         let tab_split = &captures[1] == "TabSplit";
         let next = captures.get(3).map_or("", |next| next.as_str());
         if nouns.is_empty() {
@@ -299,7 +299,7 @@ fn context_prompt(prompt: &str, context: &[ContextTurn], configured: usize) -> S
         return prompt.to_string();
     };
     regex
-        .try_replacen(prompt, 0, |captures: &Captures| {
+        .try_replacen(prompt, 0, |captures: &Captures<str>| {
             let count = match &captures[2] {
                 "N" => configured,
                 digits => digits.parse().unwrap_or(0),
