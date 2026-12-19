@@ -83,3 +83,21 @@ fn idle_stretches_are_excluded_from_playtime() {
     clock.sample(Duration::from_secs(1), at(965), &mut counted_until);
     assert_eq!(clock.played(Duration::from_secs(965), true), 660);
 }
+
+#[cfg(windows)]
+#[test]
+fn launched_process_sees_added_environment_variables() {
+    let folder = std::env::temp_dir().join(format!("vnexus-env-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let output = folder.join("env.txt");
+    let cmd = std::path::PathBuf::from(std::env::var("ComSpec").unwrap());
+    let tree = start_process_tree(
+        &cmd,
+        &["/c".into(), "echo".into(), "%SteamAppId%>env.txt".into()],
+        &folder,
+        &crate::steam::launch_environment(1340140),
+    )
+    .unwrap();
+    wait_for_process_tree(&tree).unwrap();
+    assert_eq!(std::fs::read_to_string(&output).unwrap().trim(), "1340140");
+}

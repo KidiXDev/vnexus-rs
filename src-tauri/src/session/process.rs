@@ -32,10 +32,10 @@ mod platform {
                     QueryInformationJobObject, TerminateJobObject,
                 },
                 Threading::{
-                    CREATE_SUSPENDED, CreateProcessW, GetProcessTimes, OpenProcess,
-                    PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-                    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ResumeThread, STARTUPINFOW,
-                    TerminateProcess, WaitForSingleObject,
+                    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetProcessTimes,
+                    OpenProcess, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+                    PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ResumeThread,
+                    STARTUPINFOW, TerminateProcess, WaitForSingleObject,
                 },
             },
         },
@@ -79,8 +79,14 @@ mod platform {
         }
     }
 
-    pub fn start(program: &Path, args: &[String], cwd: &Path) -> AppResult<ProcessTree> {
+    pub fn start(
+        program: &Path,
+        args: &[String],
+        cwd: &Path,
+        environment: &[(String, String)],
+    ) -> AppResult<ProcessTree> {
         let program_wide = wide(program.as_os_str());
+        let environment_block = (!environment.is_empty()).then(|| environment_block(environment));
         let cwd_wide = wide(cwd.as_os_str());
         let mut command_wide: Vec<u16> = command_line(program, args).encode_utf16().collect();
         command_wide.push(0);
@@ -98,8 +104,10 @@ mod platform {
                 None,
                 None,
                 false,
-                CREATE_SUSPENDED,
-                None,
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                environment_block
+                    .as_ref()
+                    .map(|block| block.as_ptr().cast()),
                 PCWSTR(cwd_wide.as_ptr()),
                 &startup,
                 &mut info,
@@ -308,6 +316,27 @@ mod platform {
             .collect()
     }
 
+    pub(super) fn environment_block(extra: &[(String, String)]) -> Vec<u16> {
+        let mut variables: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os()
+            .filter(|(key, _)| {
+                !extra
+                    .iter()
+                    .any(|(name, _)| key.to_string_lossy().eq_ignore_ascii_case(name))
+            })
+            .chain(extra.iter().map(|(key, value)| (key.into(), value.into())))
+            .collect();
+        variables.sort_by_key(|(key, _)| key.to_string_lossy().to_uppercase());
+        let mut block = Vec::new();
+        for (key, value) in variables {
+            block.extend(key.encode_wide());
+            block.push(u16::from(b'='));
+            block.extend(value.encode_wide());
+            block.push(0);
+        }
+        block.push(0);
+        block
+    }
+
     fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
         value.encode_wide().chain(Some(0)).collect()
     }
@@ -322,8 +351,13 @@ mod platform {
 pub use platform::ProcessTree;
 
 #[cfg(windows)]
-pub fn start_process_tree(program: &Path, args: &[String], cwd: &Path) -> AppResult<ProcessTree> {
-    platform::start(program, args, cwd)
+pub fn start_process_tree(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    environment: &[(String, String)],
+) -> AppResult<ProcessTree> {
+    platform::start(program, args, cwd, environment)
 }
 
 #[cfg(windows)]
@@ -401,5 +435,21 @@ mod tests {
         assert!(born_during_parent_lifetime(25, 10, 0));
         assert!(!born_during_parent_lifetime(8, 10, 0));
         assert!(!born_during_parent_lifetime(25, 10, 20));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn environment_block_overrides_variables_case_insensitively() {
+        let block = platform::environment_block(&[("PATH".into(), "override".into())]);
+        let text = String::from_utf16(&block).unwrap();
+        let entries: Vec<&str> = text.split('\0').filter(|entry| !entry.is_empty()).collect();
+        assert!(block.ends_with(&[0, 0]));
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.to_uppercase().starts_with("PATH="))
+                .collect::<Vec<_>>(),
+            vec![&"PATH=override"]
+        );
     }
 }
