@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { PencilLine, WandSparkles } from 'lucide-react';
+import { Download, PencilLine, WandSparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 
 import { useConfirm } from '@/components/ConfirmProvider';
 import { Page, ErrorState, LoadingState } from '@/components/Page';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useModal } from '@/hooks/use-modal';
 import { api, BackendError, errorMessage } from '@/lib/api';
@@ -16,6 +17,7 @@ import type { GameInput, VndbOverview } from '@/types/models';
 
 import { GameForm } from './components/GameForm';
 import { GameWizard } from './components/GameWizard';
+import { SteamImportDialog } from './components/SteamImportDialog';
 import { VndbSearchDialog } from './components/VndbSearchDialog';
 
 const emptyGame: GameInput = {
@@ -80,6 +82,7 @@ export default function GameEditorPage() {
   const [input, setInput] = useState<GameInput>(emptyGame);
   const [mode, setMode] = useState<AddMode>('wizard');
   const searchModal = useModal<string>();
+  const steamModal = useModal();
   const confirm = useConfirm();
   const [initializedId, setInitializedId] = useState<string | null>(null);
   const game = useQuery({
@@ -201,7 +204,17 @@ export default function GameEditorPage() {
           ? 'Update local details and VNDB metadata'
           : 'Add a new visual novel to your library'
       }
-      actions={!editMode && <ModeSwitch mode={mode} onChange={setMode} />}
+      actions={
+        !editMode && (
+          <>
+            <Button variant="outline" onClick={() => steamModal.show()}>
+              <Download />
+              Import from Steam
+            </Button>
+            <ModeSwitch mode={mode} onChange={setMode} />
+          </>
+        )
+      }
     >
       {!editMode && mode === 'wizard' ? (
         <GameWizard
@@ -240,6 +253,12 @@ export default function GameEditorPage() {
           onRefreshVndb={() => refresh.mutate()}
           onSubmit={() => save.mutate()}
           onCancel={() => void discard()}
+        />
+      )}
+      {!editMode && (
+        <SteamImportDialog
+          open={steamModal.dialogProps.open}
+          onOpenChange={steamModal.dialogProps.onOpenChange}
         />
       )}
       <VndbSearchDialog
