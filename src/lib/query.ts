@@ -97,9 +97,13 @@ export async function refreshGameQueries(gameId?: string) {
   await queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
 }
 
-export function applyGameDeleted(gameId: string) {
+function removeFromLibraryQueries(gameId: string, hidden?: boolean) {
   queryClient.setQueriesData<InfiniteData<GamePage>>(
-    { queryKey: queryKeys.library },
+    {
+      queryKey: queryKeys.library,
+      predicate: (query) =>
+        hidden === undefined || (query.queryKey[2] === 'hidden') !== hidden
+    },
     (data) =>
       data?.pages.some((page) => page.items.some((game) => game.id === gameId))
         ? {
@@ -111,8 +115,31 @@ export function applyGameDeleted(gameId: string) {
                 page.filteredCount === null ? null : page.filteredCount - 1
             }))
           }
-        : data
+        : undefined
   );
+}
+
+export async function setGameHidden(gameId: string, hidden: boolean) {
+  await api.setHidden(gameId, hidden);
+  const library = { queryKey: queryKeys.library };
+  const statistics = { queryKey: queryKeys.statistics };
+  await Promise.all([
+    queryClient.cancelQueries(library),
+    queryClient.cancelQueries(statistics)
+  ]);
+  removeFromLibraryQueries(gameId, hidden);
+  queryClient.setQueryData<GameDetail>(queryKeys.game(gameId), (game) =>
+    game ? { ...game, hidden } : undefined
+  );
+  queryClient.removeQueries({ ...statistics, type: 'inactive' });
+  await Promise.all([
+    queryClient.invalidateQueries(library),
+    queryClient.invalidateQueries(statistics)
+  ]);
+}
+
+export function applyGameDeleted(gameId: string) {
+  removeFromLibraryQueries(gameId);
   queryClient.removeQueries({ queryKey: ['screenshot-thumbnail'] });
   void queryClient.invalidateQueries({
     queryKey: queryKeys.library,

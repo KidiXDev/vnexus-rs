@@ -34,6 +34,7 @@ fn game(index: u128, title: impl Into<String>) -> GameDetail {
         cover_320: None,
         cover_640: None,
         favorite: false,
+        hidden: false,
         discord_disabled: false,
         discord_hide_cover: false,
         playtime_seconds: 0,
@@ -257,13 +258,26 @@ fn every_library_filter_has_the_expected_membership() {
     recent_favorite_high.playtime_seconds = 60_001;
     let mut recent = game(2, "Recent");
     recent.last_played_at = Some(now - 60);
+    recent.steam_app_id = Some(1340140);
     let mut old_favorite = game(3, "Old favorite");
     old_favorite.last_played_at = Some(now - 8 * 86_400);
     old_favorite.favorite = true;
+    let mut hidden = recent_favorite_high.clone();
+    hidden.id = Uuid::from_u128(5).to_string();
+    hidden.title = "Hidden favorite".into();
+    hidden.steam_app_id = Some(3418570);
     insert_games(
         &db,
-        [recent_favorite_high, recent, old_favorite, game(4, "Plain")],
+        [
+            recent_favorite_high,
+            recent,
+            old_favorite,
+            game(4, "Plain"),
+            hidden,
+        ],
     );
+    db.set_hidden(&Uuid::from_u128(5).to_string(), true)
+        .unwrap();
 
     let cases = [
         (
@@ -281,6 +295,8 @@ fn every_library_filter_has_the_expected_membership() {
             2,
             vec!["Old favorite", "Recent favorite high"],
         ),
+        (LibraryFilter::Steam, 1, vec!["Recent"]),
+        (LibraryFilter::Hidden, 1, vec!["Hidden favorite"]),
         (LibraryFilter::HighPlaytime, 1, vec!["Recent favorite high"]),
     ];
     for (filter, count, expected) in cases {
@@ -296,6 +312,47 @@ fn every_library_filter_has_the_expected_membership() {
             expected
         );
     }
+}
+
+#[test]
+fn hidden_games_stay_out_of_search_and_statistics_until_unhidden() {
+    let db = database();
+    let game = db
+        .create_game(&crate::models::GameInput {
+            title: "Moonlit Game".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    db.update_playtime(&game.id, 10, 60, 70).unwrap();
+    db.set_hidden(&game.id, true).unwrap();
+
+    let db = Database::open(db.path.clone()).unwrap();
+    assert!(db.get_game(&game.id).unwrap().hidden);
+    let mut request = query(GameSort::Title, SortDirection::Asc);
+    for search in ["Mo", "Moonlit"] {
+        request.search = search.into();
+        request.filter = LibraryFilter::All;
+        assert_eq!(db.list_games(&request).unwrap().filtered_count, Some(0));
+        request.filter = LibraryFilter::Hidden;
+        let page = db.list_games(&request).unwrap();
+        assert_eq!(page.filtered_count, Some(1));
+        assert_eq!(page.items[0].id, game.id);
+        assert!(page.items[0].hidden);
+    }
+    let stats = db.statistics(0).unwrap();
+    assert!(stats.top_games.is_empty());
+    assert!(stats.recent_sessions.is_empty());
+    assert_eq!(stats.total_playtime_seconds, 60);
+
+    db.set_hidden(&game.id, false).unwrap();
+    assert_eq!(db.list_games(&request).unwrap().filtered_count, Some(0));
+    request.filter = LibraryFilter::All;
+    let visible = db.list_games(&request).unwrap();
+    assert_eq!(visible.items[0].id, game.id);
+    assert!(!visible.items[0].hidden);
+    let stats = db.statistics(0).unwrap();
+    assert_eq!(stats.top_games[0].game_id, game.id);
+    assert_eq!(stats.recent_sessions[0].game_id, game.id);
 }
 
 #[test]
@@ -449,6 +506,7 @@ fn version_six_library_gains_the_steam_app_id_column() {
         .execute_batch(
             "DROP INDEX games_steam_app_id;
              ALTER TABLE games DROP COLUMN steam_app_id;
+             ALTER TABLE games DROP COLUMN hidden;
              PRAGMA user_version=6;",
         )
         .unwrap();
@@ -457,12 +515,13 @@ fn version_six_library_gains_the_steam_app_id_column() {
     let kept = reopened.get_game(&Uuid::from_u128(1).to_string()).unwrap();
     assert_eq!(kept.title, "Before Steam");
     assert_eq!(kept.steam_app_id, None);
+    assert!(!kept.hidden);
     let version: i64 = reopened
         .connect()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
 }
 
 #[test]

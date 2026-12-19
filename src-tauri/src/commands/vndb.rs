@@ -128,7 +128,7 @@ pub async fn find_game_by_vndb_id(
     vndb_id: String,
 ) -> AppResult<Option<LinkedGame>> {
     let library = state.library.clone();
-    background(move || library.linked_game(&vndb_id)).await
+    background(move || Ok(library.linked_game(&vndb_id)?.filter(|game| !game.hidden))).await
 }
 
 fn validate_vndb_id(id: &str) -> AppResult<()> {

@@ -7,6 +7,8 @@ pub enum LibraryFilter {
     All,
     Recent,
     Favorite,
+    Steam,
+    Hidden,
     HighPlaytime,
 }
 
@@ -91,6 +93,7 @@ pub struct GameListItem {
     pub playtime_seconds: u64,
     pub last_played_at: Option<i64>,
     pub favorite: bool,
+    pub hidden: bool,
     pub executable_configured: bool,
     #[serde(default)]
     pub running: bool,
@@ -127,6 +130,8 @@ pub struct GameDetail {
     pub cover_320: Option<String>,
     pub cover_640: Option<String>,
     pub favorite: bool,
+    #[serde(default)]
+    pub hidden: bool,
     pub discord_disabled: bool,
     pub discord_hide_cover: bool,
     pub playtime_seconds: u64,
@@ -149,4 +154,6 @@ pub struct GameDetail {
 pub struct LinkedGame {
     pub id: String,
     pub title: String,
+    #[serde(skip)]
+    pub hidden: bool,
 }

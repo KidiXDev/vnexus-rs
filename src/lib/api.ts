@@ -91,6 +91,8 @@ export const api = {
   deleteGame: (gameId: string) => call<void>('delete_game', { gameId }),
   setFavorite: (gameId: string, favorite: boolean) =>
     call<void>('set_game_favorite', { gameId, favorite }),
+  setHidden: (gameId: string, hidden: boolean) =>
+    call<void>('set_game_hidden', { gameId, hidden }),
   refreshInstallSize: (gameId: string) =>
     call<number | null>('refresh_install_size', { gameId }),
   openGameFolder: (gameId: string) =>

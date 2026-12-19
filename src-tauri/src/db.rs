@@ -96,6 +96,7 @@ impl Database {
             cover_320: None,
             cover_640: None,
             favorite: false,
+            hidden: false,
             discord_disabled: input.discord_disabled,
             discord_hide_cover: input.discord_hide_cover,
             playtime_seconds: 0,
@@ -196,12 +197,13 @@ impl Database {
     pub fn game_linked_to(&self, vndb_id: &str) -> AppResult<Option<LinkedGame>> {
         self.connect()?
             .query_row(
-                "SELECT id,title FROM games WHERE vndb_id=?1 ORDER BY date_added_at,id LIMIT 1",
+                "SELECT id,title,hidden FROM games WHERE vndb_id=?1 ORDER BY hidden,date_added_at,id LIMIT 1",
                 [vndb_id],
                 |row| {
                     Ok(LinkedGame {
                         id: row.get(0)?,
                         title: row.get(1)?,
+                        hidden: row.get(2)?,
                     })
                 },
             )
@@ -214,6 +216,16 @@ impl Database {
             self.connect()?.execute(
                 "UPDATE games SET favorite=?1,updated_at=?2 WHERE id=?3",
                 params![favorite, OffsetDateTime::now_utc().unix_timestamp(), id],
+            )?,
+            "Game",
+        )
+    }
+
+    pub fn set_hidden(&self, id: &str, hidden: bool) -> AppResult<()> {
+        changed(
+            self.connect()?.execute(
+                "UPDATE games SET hidden=?1,updated_at=?2 WHERE id=?3",
+                params![hidden, OffsetDateTime::now_utc().unix_timestamp(), id],
             )?,
             "Game",
         )
@@ -357,18 +369,19 @@ impl Database {
             game.updated_at,
             game.install_size_bytes.map(to_i64).transpose()?,
             game.walkthrough_url,
-            game.steam_app_id
+            game.steam_app_id,
+            game.hidden
         ])?;
         Ok(())
     }
 }
 
-const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url,steam_app_id";
+const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url,steam_app_id,hidden";
 
 fn insert_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
     use std::fmt::Write;
     let mut sql = format!(
-        "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)"
+        "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30)"
     );
     if matches!(policy, ConflictPolicy::Replace) {
         sql.push_str(" ON CONFLICT(id) DO UPDATE SET ");
@@ -440,6 +453,7 @@ fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
         install_size_bytes: row.get::<_, Option<i64>>(26)?.map(|v| v as u64),
         walkthrough_url: row.get(27)?,
         steam_app_id: row.get(28)?,
+        hidden: row.get(29)?,
         running: false,
         executable_missing: false,
     })

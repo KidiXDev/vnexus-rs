@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { VndbText } from '@/components/VndbText';
 import { plainVndbText } from '@/components/VndbText';
+import { api } from '@/lib/api';
 import {
   formatBytes,
   formatDate,
@@ -21,7 +22,8 @@ import {
   applyGameSessionEvent,
   queryClient,
   queryKeys,
-  reconcileRunningGames
+  reconcileRunningGames,
+  setGameHidden
 } from '@/lib/query';
 import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
@@ -45,6 +47,7 @@ function listItem(id: string): GameListItem {
     playtimeSeconds: 0,
     lastPlayedAt: null,
     favorite: false,
+    hidden: false,
     executableConfigured: true,
     running: false
   };
@@ -144,6 +147,47 @@ describe('frontend trust-boundary helpers', () => {
     expect(library?.pages[1].items.map((game) => game.id)).toEqual(['last']);
     expect(useUiStore.getState().scrollReset).toBe(scrollReset);
   });
+
+  it.each([
+    [true, 'steam', 'hidden'],
+    [false, 'hidden', 'all']
+  ] as const)(
+    'evicts the game from the source filter when hidden becomes %s',
+    async (hidden, source, destination) => {
+      const sourceKey = [...queryKeys.library, '', source, 'title', 'asc'];
+      const destinationKey = [
+        ...queryKeys.library,
+        '',
+        destination,
+        'title',
+        'asc'
+      ];
+      queryClient.clear();
+      queryClient.setQueryData<InfiniteData<GamePage>>(sourceKey, {
+        pages: [
+          { items: [listItem('target')], nextCursor: null, filteredCount: 1 }
+        ],
+        pageParams: [undefined]
+      });
+      queryClient.setQueryData<InfiniteData<GamePage>>(destinationKey, {
+        pages: [{ items: [], nextCursor: null, filteredCount: 0 }],
+        pageParams: [undefined]
+      });
+      const save = vi.spyOn(api, 'setHidden').mockResolvedValue();
+      try {
+        await setGameHidden('target', hidden);
+        expect(save).toHaveBeenCalledWith('target', hidden);
+        expect(
+          queryClient.getQueryData<InfiniteData<GamePage>>(sourceKey)?.pages[0]
+        ).toEqual({ items: [], nextCursor: null, filteredCount: 0 });
+        expect(queryClient.getQueryState(destinationKey)?.isInvalidated).toBe(
+          true
+        );
+      } finally {
+        save.mockRestore();
+      }
+    }
+  );
 
   it('patches checkpoint caches without rebuilding unaffected games', async () => {
     const target = listItem('target');

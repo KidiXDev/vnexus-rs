@@ -214,6 +214,7 @@ fn steam_app_id_survives_export_and_older_packages_still_import() {
             ..GameInput::default()
         })
         .unwrap();
+    source.set_hidden(&game.id, true).unwrap();
     export_package_with_progress(&output, &source, &assets, |_| Ok(())).unwrap();
     import_package_with_progress(
         &output,
@@ -224,13 +225,13 @@ fn steam_app_id_survives_export_and_older_packages_still_import() {
         |_| Ok(()),
     )
     .unwrap();
-    assert_eq!(
-        destination.get_game(&game.id).unwrap().steam_app_id,
-        Some(1340140)
-    );
+    let imported = destination.get_game(&game.id).unwrap();
+    assert_eq!(imported.steam_app_id, Some(1340140));
+    assert!(imported.hidden);
 
     let mut legacy_game = serde_json::to_value(&game).unwrap();
     legacy_game.as_object_mut().unwrap().remove("steamAppId");
+    legacy_game.as_object_mut().unwrap().remove("hidden");
     let legacy = root.join("legacy.vnxpkg");
     write_legacy_package(&legacy, legacy_game);
     let fresh = Database::open(root.join("fresh.sqlite3")).unwrap();
@@ -244,5 +245,7 @@ fn steam_app_id_survives_export_and_older_packages_still_import() {
     )
     .unwrap();
     assert_eq!(report.imported, 1);
-    assert_eq!(fresh.get_game(&game.id).unwrap().steam_app_id, None);
+    let imported = fresh.get_game(&game.id).unwrap();
+    assert_eq!(imported.steam_app_id, None);
+    assert!(!imported.hidden);
 }

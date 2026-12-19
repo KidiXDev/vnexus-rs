@@ -1,6 +1,12 @@
 import type { TranslatorConfig } from '@/types/translator';
 
-export type LibraryFilter = 'all' | 'recent' | 'favorite' | 'highPlaytime';
+export type LibraryFilter =
+  | 'all'
+  | 'recent'
+  | 'favorite'
+  | 'steam'
+  | 'hidden'
+  | 'highPlaytime';
 export type GameSort =
   | 'lastPlayed'
   | 'title'
@@ -111,6 +117,7 @@ export interface GameListItem {
   playtimeSeconds: number;
   lastPlayedAt: number | null;
   favorite: boolean;
+  hidden: boolean;
   executableConfigured: boolean;
   running: boolean;
 }
@@ -142,6 +149,7 @@ export interface GameDetail {
   cover320: string | null;
   cover640: string | null;
   favorite: boolean;
+  hidden: boolean;
   discordDisabled: boolean;
   discordHideCover: boolean;
   playtimeSeconds: number;

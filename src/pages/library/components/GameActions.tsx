@@ -1,4 +1,4 @@
-import { Edit, FolderOpen, Heart, Trash2 } from 'lucide-react';
+import { Edit, Eye, EyeOff, FolderOpen, Heart, Trash2 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import {
@@ -13,6 +13,7 @@ import type { GameListItem } from '@/types/models';
 export interface GameActionHandlers {
   open: (game: GameListItem) => void;
   favorite: (game: GameListItem) => void;
+  toggleHidden: (game: GameListItem) => void;
   openFolder: (game: GameListItem) => void;
   remove: (game: GameListItem) => void;
   edit: (game: GameListItem) => void;
@@ -78,6 +79,10 @@ export function GameContextMenu({
               className={game.favorite ? 'fill-current text-red-500' : ''}
             />
             {game.favorite ? 'Remove from Favorites' : 'Add to Favorites'}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => handlers.toggleHidden(game)}>
+            {game.hidden ? <Eye /> : <EyeOff />}
+            {game.hidden ? 'Unhide Game' : 'Hide Game'}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

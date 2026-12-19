@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::{Connection, OptionalExtension};
 
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 const INSERT_FTS_ROW: &str = "INSERT INTO games_fts(rowid,game_id,title,alternate_title,developer,tags)
     VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);";
 
@@ -39,7 +39,8 @@ pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
             updated_at INTEGER NOT NULL,
             install_size_bytes INTEGER CHECK(install_size_bytes IS NULL OR install_size_bytes >= 0),
             walkthrough_url TEXT,
-            steam_app_id INTEGER CHECK(steam_app_id IS NULL OR steam_app_id > 0)
+            steam_app_id INTEGER CHECK(steam_app_id IS NULL OR steam_app_id > 0),
+            hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1))
         );
         CREATE INDEX IF NOT EXISTS games_vndb_id ON games(vndb_id);
         CREATE INDEX IF NOT EXISTS games_title ON games(title COLLATE NOCASE, id);
@@ -91,6 +92,11 @@ pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
         "TEXT NOT NULL DEFAULT 'none' CHECK(cover_provenance IN ('none','custom','vndb'))",
     )?;
     add_missing_column(connection, "walkthrough_url", "TEXT")?;
+    add_missing_column(
+        connection,
+        "hidden",
+        "INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1))",
+    )?;
     add_missing_column(
         connection,
         "steam_app_id",

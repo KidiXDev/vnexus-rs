@@ -68,6 +68,7 @@ pub fn run() {
             commands::library::update_game,
             commands::library::delete_game,
             commands::library::set_game_favorite,
+            commands::library::set_game_hidden,
             commands::library::refresh_install_size,
             commands::library::open_game_folder,
             commands::library::clear_library,

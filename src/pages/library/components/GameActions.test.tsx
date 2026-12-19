@@ -35,6 +35,7 @@ it.each([
       playtimeSeconds: 0,
       lastPlayedAt: null,
       favorite: false,
+      hidden: false,
       executableConfigured: true,
       running: false
     };
@@ -43,6 +44,7 @@ it.each([
       edit: vi.fn(),
       openFolder: vi.fn(),
       favorite: vi.fn(),
+      toggleHidden: vi.fn(),
       remove: vi.fn()
     };
     const user = userEvent.setup();
@@ -62,6 +64,7 @@ it.each([
     card.focus();
     fireEvent.contextMenu(card, { button });
     const menu = await screen.findByRole('menu');
+    expect(screen.getByRole('menuitem', { name: 'Hide Game' })).toBeTruthy();
     await waitFor(() =>
       expect(menu.contains(document.activeElement)).toBe(true)
     );

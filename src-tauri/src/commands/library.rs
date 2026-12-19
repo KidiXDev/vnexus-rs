@@ -161,6 +161,16 @@ pub async fn set_game_favorite(
 }
 
 #[tauri::command]
+pub async fn set_game_hidden(
+    state: State<'_, AppState>,
+    game_id: String,
+    hidden: bool,
+) -> AppResult<()> {
+    let library = state.library.clone();
+    background(move || library.set_hidden(&game_id, hidden)).await
+}
+
+#[tauri::command]
 pub async fn refresh_install_size(
     state: State<'_, AppState>,
     game_id: String,

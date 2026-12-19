@@ -1,8 +1,4 @@
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useMutation
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Filter, Search, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -16,8 +12,13 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage } from '@/lib/api';
 import { deleteGameConfirmation } from '@/lib/confirmations';
-import { applyFavorite, applyGameDeleted, queryKeys } from '@/lib/query';
-import { prepareGamePage } from '@/lib/query';
+import {
+  applyFavorite,
+  applyGameDeleted,
+  prepareGamePage,
+  queryKeys,
+  setGameHidden
+} from '@/lib/query';
 import { withMinimumDuration } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 import type { GameListItem, LibraryViewConfig } from '@/types/models';
@@ -336,7 +337,10 @@ export const LibraryBrowser = memo(function LibraryBrowser({
         direction: view.direction
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: keepPreviousData
+    placeholderData: (previousData, previousQuery) =>
+      (previousQuery?.queryKey[2] === 'hidden') === (view.filter === 'hidden')
+        ? previousData
+        : undefined
   });
   const games = useMemo(
     () => query.data?.pages.flatMap((page) => page.items) ?? [],
@@ -357,6 +361,10 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     onSuccess: (_, game) => applyFavorite(game.id, !game.favorite),
     onError: (error) => toast.error(errorMessage(error))
   });
+  const visibility = useMutation({
+    mutationFn: (game: GameListItem) => setGameHidden(game.id, !game.hidden),
+    onError: (error) => toast.error(errorMessage(error))
+  });
   const remove = useMutation({
     mutationFn: (game: GameListItem) =>
       withMinimumDuration(api.deleteGame(game.id)),
@@ -367,6 +375,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
     onError: (error) => toast.error(errorMessage(error))
   });
   const mutateFavorite = favorite.mutate;
+  const toggleHidden = visibility.mutate;
   const removeGame = remove.mutateAsync;
   const fetchNextPage = query.fetchNextPage;
   const fetchNext = useCallback(() => void fetchNextPage(), [fetchNextPage]);
@@ -380,6 +389,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
       },
       edit: (game) => navigate(`/game/${game.id}/edit`),
       favorite: mutateFavorite,
+      toggleHidden,
       openFolder: (game) =>
         void api
           .openGameFolder(game.id)
@@ -387,7 +397,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
       remove: (game: GameListItem) =>
         void confirm(deleteGameConfirmation(game.title, () => removeGame(game)))
     }),
-    [confirm, coverPage, mutateFavorite, navigate, removeGame]
+    [confirm, coverPage, mutateFavorite, navigate, removeGame, toggleHidden]
   );
 
   if (query.isPending) return <LoadingState label="Loading your library…" />;
@@ -420,7 +430,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
                 Try a different search term or clear your filters.
               </>
             ) : view.filter === 'all' ? (
-              'Your visual novel library is empty. Add some games to get started!'
+              'There are no visible games in your library.'
             ) : (
               'No games match the current filter. Try changing your filter settings.'
             )}
@@ -450,7 +460,7 @@ export const LibraryBrowser = memo(function LibraryBrowser({
             )}
             {!search && view.filter === 'all' && (
               <Button size="sm" onClick={() => navigate('/add')}>
-                Add Your First Game
+                Add Game
               </Button>
             )}
           </div>
