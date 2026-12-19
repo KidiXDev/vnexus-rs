@@ -289,6 +289,7 @@ pub(crate) async fn sync_discord(app: AppHandle) {
                         .flatten(),
                     disabled: game.discord_disabled,
                     hide_cover: game.discord_hide_cover,
+                    steam: game.steam_app_id.is_some(),
                 })
                 .collect(),
         ),

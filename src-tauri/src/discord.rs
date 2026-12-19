@@ -24,6 +24,7 @@ pub struct DiscordGame {
     pub cover_url: Option<String>,
     pub disabled: bool,
     pub hide_cover: bool,
+    pub steam: bool,
 }
 
 #[derive(Clone)]
@@ -100,6 +101,7 @@ enum Command {
 struct DesiredPresence {
     game_id: String,
     details: String,
+    state: Option<&'static str>,
     started_at: i64,
     cover_url: Option<String>,
     buttons: bool,
@@ -139,6 +141,7 @@ fn select_presence(enabled: bool, buttons: bool, games: &[DiscordGame]) -> Optio
         .map(|game| DesiredPresence {
             game_id: game.game_id.clone(),
             details: truncate(&format!("Playing {}", game.title), 128),
+            state: game.steam.then_some("Running on Steam"),
             started_at: game.started_at,
             cover_url: (!game.hide_cover)
                 .then(|| game.cover_url.as_deref().and_then(https_url))
@@ -182,6 +185,9 @@ fn apply(client: &mut Option<DiscordIpcClient>, desired: Option<&DesiredPresence
         .details(desired.details.clone())
         .timestamps(activity::Timestamps::new().start(desired.started_at.saturating_mul(1_000)))
         .assets(assets);
+    if let Some(state) = desired.state {
+        activity = activity.state(state);
+    }
     if desired.buttons {
         activity = activity.buttons(
             LINKS
@@ -229,7 +235,22 @@ mod tests {
             cover_url: None,
             disabled: false,
             hide_cover: false,
+            steam: false,
         }
+    }
+
+    #[test]
+    fn steam_games_show_their_platform() {
+        let mut steam = game("steam", 10);
+        assert_eq!(
+            select_presence(true, true, &[steam.clone()]).unwrap().state,
+            None
+        );
+        steam.steam = true;
+        assert_eq!(
+            select_presence(true, true, &[steam]).unwrap().state,
+            Some("Running on Steam")
+        );
     }
 
     #[test]
