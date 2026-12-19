@@ -130,8 +130,14 @@ export interface OverlayConfig {
   shrinkDelayMs: number;
 }
 
+export type MagpieEffect =
+  | 'bilinear'
+  | 'bicubic'
+  | 'anime4k-upscale-s'
+  | 'cunny-nvl-fast';
+
 interface MagpieConfig {
-  scalingMode: number;
+  effect: MagpieEffect;
   autoScale: boolean;
   windowed: boolean;
 }

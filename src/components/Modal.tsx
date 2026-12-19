@@ -40,7 +40,7 @@ export function ConfirmDialog({
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
-      <AlertDialogContent className="glassmorphism border-border/30 bg-popover/95">
+      <AlertDialogContent className="border border-border/30 shadow-xl">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

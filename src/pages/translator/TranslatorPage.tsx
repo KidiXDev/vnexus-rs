@@ -242,7 +242,7 @@ function ComponentsStatus({
   return (
     <Button
       disabled={progress !== null}
-      title={`${detectedVersion}LunaTranslator ${components.targetVersion} hook engine and Magpie. Verified after download.`}
+      title={`${detectedVersion}LunaTranslator ${components.targetVersion} hook engine. Verified after download.`}
       onClick={() => void install()}
     >
       <Download />

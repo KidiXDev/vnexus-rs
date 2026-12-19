@@ -205,8 +205,15 @@ impl SessionManager {
             .parent()
             .ok_or_else(|| AppError::invalid("executablePath", "Executable has no parent folder"))?
             .to_path_buf();
+        let environment = match game.steam_app_id {
+            Some(app_id) => {
+                crate::steam::ensure_running().await?;
+                crate::steam::launch_environment(app_id)
+            }
+            None => Vec::new(),
+        };
         let process = tokio::task::spawn_blocking(move || {
-            start_process_tree(&program, &arguments, &working_dir)
+            start_process_tree(&program, &arguments, &working_dir, &environment)
         })
         .await
         .map_err(join_error)??;

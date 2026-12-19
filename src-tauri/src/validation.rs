@@ -119,6 +119,7 @@ pub fn valid_game_detail(game: &GameDetail) -> bool {
             .is_none_or(valid_persisted_date)
         && game.vndb_id.as_deref().is_none_or(valid_vndb_id)
         && game.walkthrough_url.as_deref().is_none_or(valid_web_url)
+        && game.steam_app_id != Some(0)
         && game
             .rating
             .is_none_or(|rating| rating.is_finite() && (0.0..=10.0).contains(&rating))

@@ -16,6 +16,7 @@ import type {
   PackagePreview,
   RunningGame,
   Statistics,
+  SteamCandidate,
   TransferProgress,
   TransferReport,
   VndbCharacter,
@@ -84,6 +85,7 @@ export const api = {
   getGame: (gameId: string) => call<GameDetail>('get_game', { gameId }),
   getStatistics: () => call<Statistics>('get_statistics'),
   createGame: (input: GameInput) => call<GameDetail>('create_game', { input }),
+  scanSteamLibrary: () => call<SteamCandidate[]>('scan_steam_library'),
   updateGame: (gameId: string, input: GameInput) =>
     call<GameDetail>('update_game', { gameId, input }),
   deleteGame: (gameId: string) => call<void>('delete_game', { gameId }),

@@ -292,7 +292,6 @@ pub(super) fn merge(
         codepage: global.hook.codepage,
         max_buffer: global.hook.max_buffer,
         overlay: global.overlay,
-        magpie: global.magpie,
         process_name: game.hook.process_name.clone(),
         saved_keys: Vec::new(),
         hook_codes: game.hook.hook_codes.clone(),

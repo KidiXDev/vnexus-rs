@@ -53,6 +53,8 @@ pub struct GameInput {
     pub discord_hide_cover: bool,
     #[serde(default)]
     pub walkthrough_url: Option<String>,
+    #[serde(default)]
+    pub steam_app_id: Option<u32>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -134,6 +136,8 @@ pub struct GameDetail {
     pub install_size_bytes: Option<u64>,
     #[serde(default)]
     pub walkthrough_url: Option<String>,
+    #[serde(default)]
+    pub steam_app_id: Option<u32>,
     #[serde(default)]
     pub running: bool,
     #[serde(default)]

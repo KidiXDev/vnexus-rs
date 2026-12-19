@@ -1,11 +1,10 @@
 use super::{
     Control, HISTORY_LIMIT, LineDispatch, ProviderJob, Runtime, WorkerMsg, cancel_provider_tasks,
     components::{self, ComponentStatus},
-    current_generation, magpie,
+    current_generation,
     models::{
-        GameTranslatorSettings, HookThread, MagpieConfig, NounEntry, OverlayConfig,
-        ProcessorConfig, ProviderConfig, ReplaceRule, SavedThread, TranslatorLine,
-        TranslatorStatus,
+        GameTranslatorSettings, HookThread, NounEntry, OverlayConfig, ProcessorConfig,
+        ProviderConfig, ReplaceRule, SavedThread, TranslatorLine, TranslatorStatus,
     },
     overlay,
     providers::ContextTurn,
@@ -72,7 +71,6 @@ struct Active {
     codepage: u32,
     max_buffer: u32,
     overlay: OverlayConfig,
-    magpie: MagpieConfig,
     process_name: Option<String>,
     saved_keys: Vec<String>,
     hook_codes: Vec<String>,
@@ -239,7 +237,6 @@ impl Worker {
             }
             Control::Shutdown => {
                 self.stop();
-                magpie::stop(&self.deps.app, &self.deps.dir);
                 return true;
             }
         }
@@ -391,18 +388,8 @@ impl Worker {
         active.injected = true;
         active.attached = pids;
         let overlay_config = active.overlay.clone();
-        let magpie_config = active.magpie.clone();
         self.runtime().game_hwnd = Some(hwnd);
         overlay::show(&self.deps.app, &overlay_config);
-        if magpie_config.auto_scale {
-            let app = self.deps.app.clone();
-            let dir = self.deps.dir.clone();
-            std::thread::spawn(move || {
-                if let Err(error) = magpie::start(&app, &dir, hwnd, &magpie_config) {
-                    log::warn!("Magpie could not start: {}", error.message);
-                }
-            });
-        }
         self.publish_status();
     }
 

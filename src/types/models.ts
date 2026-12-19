@@ -71,6 +71,23 @@ export interface GameInput {
   discordDisabled: boolean;
   discordHideCover: boolean;
   walkthroughUrl: string | null;
+  steamAppId?: number | null;
+}
+
+export interface VnRef {
+  vndbId: string;
+  title: string;
+}
+
+export interface SteamCandidate {
+  appId: number;
+  name: string;
+  installDir: string;
+  executablePath: string | null;
+  executableUncertain: boolean;
+  sizeOnDisk: number | null;
+  vns: VnRef[];
+  existing: LinkedGame | null;
 }
 
 export interface GameListQuery {
@@ -133,6 +150,7 @@ export interface GameDetail {
   updatedAt: number;
   installSizeBytes: number | null;
   walkthroughUrl: string | null;
+  steamAppId: number | null;
   running: boolean;
   executableMissing: boolean;
 }

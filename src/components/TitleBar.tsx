@@ -7,6 +7,12 @@ import { appIcon } from '@/lib/app-icon';
 
 const appWindow = getCurrentWindow();
 
+function drag(event: MouseEvent<HTMLElement>) {
+  if (event.button !== 0 || (event.target as Element).closest('button')) return;
+  if (event.detail === 2) void appWindow.toggleMaximize();
+  else void appWindow.startDragging();
+}
+
 function useWindowFrame() {
   useEffect(() => {
     let disposed = false;
@@ -44,13 +50,6 @@ export function TitleBar({
   closeLabel?: string;
 }) {
   useWindowFrame();
-  const drag = (event: MouseEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('button'))
-      return;
-    if (event.detail === 2) void appWindow.toggleMaximize();
-    else void appWindow.startDragging();
-  };
-
   return (
     <header
       className="drag glassmorphism relative z-100 flex h-9 shrink-0 items-center justify-between border-x-0 border-t-0 border-b-border/30 text-foreground select-none"

@@ -63,7 +63,8 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 - A floating overlay that follows the game window, with auto hide, click-through, custom fonts
   and text effects
 - Separate settings per game for languages, translation services and dictionaries
-- Global hotkeys and one-click window upscaling with [Magpie](https://github.com/Blinue/Magpie)
+- Global hotkeys and one-click window upscaling with [Magpie](https://github.com/Blinue/Magpie),
+  built in through [Pixelift](https://github.com/KidiXDev/pixelift)
 - API keys are stored encrypted on your computer
 
 ### Backup
@@ -80,8 +81,8 @@ in Windows 11 and most Windows 10 installs.
 
 ### Setting up the translator
 
-Open **Translator** and select **Install Components**. VNexus downloads the text hook engine and
-Magpie for you. If something goes wrong later, the same page offers **Update Components** or
+Open **Translator** and select **Install Components**. VNexus downloads the text hook engine for
+you. If something goes wrong later, the same page offers **Update Components** or
 **Reinstall Components**.
 
 ## Updates
@@ -111,7 +112,8 @@ VNexus is free software, licensed under the [GNU General Public License v3.0](LI
 
 - [LunaTranslator](https://github.com/HIllya51/LunaTranslator) by HIllya51 provides the text
   hook engine behind the in-game translator.
-- [Magpie](https://github.com/Blinue/Magpie) by Blinue provides window upscaling.
+- [Magpie](https://github.com/Blinue/Magpie) by Blinue provides window upscaling, loaded through
+  [Pixelift](https://github.com/KidiXDev/pixelift).
 - [Locale Emulator](https://github.com/xupefei/Locale-Emulator) by xupefei runs games in a
   Japanese locale.
 - [VNDB](https://vndb.org) provides visual novel metadata.

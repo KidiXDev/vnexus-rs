@@ -3,12 +3,11 @@ use crate::{
     app::{AppState, background},
     db::GameExecutable,
     error::{AppError, AppResult},
-    game_window,
+    game_window, magpie,
     models::TransferProgress,
     translator::{
         components::LUNA_ARCHIVE,
         hotkeys::{self, Hotkeys},
-        magpie,
         models::{
             AttachCandidate, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, GameTranslatorSettings,
             HookThread, NounEntry, ProviderKeyStatus, ProviderKind, TranslatorAction,
@@ -274,12 +273,6 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
     match action {
         TranslatorAction::ToggleTranslator => toggle_translator(state)?,
         TranslatorAction::MagpieFullscreen | TranslatorAction::MagpieWindowed => {
-            if !state.translator.status().installed {
-                return Err(AppError::new(
-                    "not_installed",
-                    "Install the translation components from the Translator page first",
-                ));
-            }
             let hwnd = state
                 .translator
                 .game_hwnd()
@@ -293,7 +286,7 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
                 .magpie
                 .clone();
             let windowed = matches!(action, TranslatorAction::MagpieWindowed);
-            magpie::toggle(app, state.translator.dir(), hwnd, &config, windowed)?;
+            magpie::toggle(hwnd, &config, windowed)?;
         }
         TranslatorAction::SelectText => open_panel(app, "threads")?,
         TranslatorAction::SelectProcess => open_panel(app, "process")?,

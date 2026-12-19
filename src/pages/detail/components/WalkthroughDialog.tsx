@@ -307,7 +307,7 @@ export function WalkthroughDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glassmorphism flex h-[85vh] flex-col gap-0 border-border/30 bg-popover/95 p-0 sm:max-w-6xl">
+      <DialogContent className="flex h-[85vh] flex-col gap-0 border border-border/30 p-0 shadow-xl sm:max-w-6xl">
         <DialogHeader className="flex-row items-center gap-3 border-b border-border/40 p-6 pr-14">
           {history.length > 1 && (
             <Button

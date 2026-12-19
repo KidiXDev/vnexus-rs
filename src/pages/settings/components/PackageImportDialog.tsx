@@ -140,7 +140,7 @@ export function PackageImportDialog({
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
-      <DialogContent className="glassmorphism border-border/30 bg-popover/95 sm:max-w-lg">
+      <DialogContent className="border border-border/30 shadow-xl sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Import VNexus Package</DialogTitle>
           <DialogDescription>

@@ -2,6 +2,7 @@ mod library;
 mod session;
 mod settings;
 mod statistics;
+mod steam;
 mod transfer;
 mod vndb;
 mod walkthrough;
@@ -17,6 +18,7 @@ pub(crate) use settings::{
 pub(crate) use statistics::{
     DailyPlaytime, GamePlaytime, LibraryStats, PlaySession, Statistics, TagPlaytime,
 };
+pub(crate) use steam::{SteamCandidate, VnRef};
 pub(crate) use transfer::{
     ConflictPolicy, PackagePreview, TransferProgress, TransferReport, TransferWarning,
 };

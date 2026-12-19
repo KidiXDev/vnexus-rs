@@ -1,0 +1,7 @@
+# Third-party notices
+
+Pixelift links Magpie.Core from [Magpie v0.13.0](https://github.com/Blinue/Magpie/tree/1a6f6c60cbd448b0e303e704f1225f0a4f3254ce), developed by Blinue and contributors and distributed under the [GNU General Public License, version 3](https://github.com/Blinue/Magpie/blob/1a6f6c60cbd448b0e303e704f1225f0a4f3254ce/LICENSE). The build also imports upstream's [HybridCRT properties](https://github.com/Blinue/Magpie/blob/1a6f6c60cbd448b0e303e704f1225f0a4f3254ce/src/HybridCRT.props), which retain Microsoft's MIT attribution.
+
+The [Pixelift Conan manifest](conanfile.txt) uses the pinned upstream versions of fmt, spdlog, parallel-hashmap, RapidJSON, muParser, YAS, Dear ImGui, and rapidhash used by the DLL and its Magpie.Core dependency. The [NuGet manifest](https://github.com/Blinue/Magpie/blob/1a6f6c60cbd448b0e303e704f1225f0a4f3254ce/src/Magpie.Core/packages.config) declares Microsoft C++/WinRT and Windows Implementation Library. The Windows package includes the license files and notices supplied with these dependencies under `licenses/`.
+
+The bundled Anime4K shader is a Magpie port of the MIT-licensed Anime4K Upscale CNN x2 S effect. [Anime4K license](licenses/Anime4K.txt) The bundled CuNNy shader is CuNNy fast NVL, by the CuNNy contributors, and carries its GPLv3-or-later notice in the source. The upstream shader files retain their original comments and attribution. [Anime4K source](https://github.com/bloc97/Anime4K) · [CuNNy source](https://github.com/funnyplanter/CuNNy)

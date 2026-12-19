@@ -417,7 +417,6 @@ mod tests {
             ("LunaTranslator_x64/files/LunaHook/LunaHook64.dll", b"64"),
             ("LunaTranslator_x64/files/LunaSubprocess32.exe", b"helper32"),
             ("LunaTranslator_x64/files/LunaSubprocess64.exe", b"helper64"),
-            ("LunaTranslator_x64/files/Magpie/Magpie.Core.exe", b"magpie"),
         ]);
         let mut spec = ExtractSpec {
             label: LUNA_ARCHIVE.label,

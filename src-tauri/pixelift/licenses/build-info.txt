@@ -1,0 +1,5 @@
+Pixelift ABI: 0.2
+Pixelift source: https://github.com/KidiXDev/pixelift/tree/1d1ac6a277e215b3013c70a79b07eea977f7fd62
+Magpie source: https://github.com/Blinue/Magpie/tree/1a6f6c60cbd448b0e303e704f1225f0a4f3254ce
+MSVC tools: 14.52.37025
+Target: Windows x64 Release

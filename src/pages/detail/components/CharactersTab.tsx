@@ -373,7 +373,7 @@ function CharacterDialog({
       <DialogContent
         ref={popup}
         initialFocus={popup}
-        className="flex h-[80vh] min-w-[80vw] flex-col gap-0 overflow-hidden bg-background/95 p-0 backdrop-blur-xl sm:max-w-[80vw]"
+        className="flex h-[80vh] min-w-[80vw] flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-[80vw]"
       >
         <DialogHeader className="shrink-0 border-b border-border/50 p-6 pb-4">
           <DialogTitle className="flex items-center gap-3 text-2xl font-bold">

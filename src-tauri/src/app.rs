@@ -75,6 +75,7 @@ pub fn run() {
             commands::session::wait_for_game_window,
             commands::session::stop_game,
             commands::session::list_running_games,
+            commands::steam::scan_steam_library,
             commands::vndb::vndb_search,
             commands::vndb::vndb_get_overview,
             commands::walkthrough::find_walkthrough,
@@ -223,6 +224,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     .state::<AppState>()
                     .translator
                     .on_session_started(running.game_id.clone(), running.title.clone());
+                crate::magpie::auto_scale(&handle, running.game_id.clone());
                 window::conceal_for_game(&handle);
             }
             models::GameSessionEvent::Stopped { .. } => {
