@@ -11,6 +11,7 @@ mod library;
 mod magpie;
 mod models;
 mod session;
+mod steam;
 mod transfers;
 mod translator;
 mod validation;
