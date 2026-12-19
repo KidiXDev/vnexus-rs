@@ -66,7 +66,7 @@ export function UpdateDialog() {
       }}
     >
       <DialogContent
-        className="glassmorphism border-border/30 bg-popover/95 sm:max-w-md"
+        className="border border-border/30 shadow-xl sm:max-w-md"
         showCloseButton={!busy}
       >
         <DialogHeader>
