@@ -2,6 +2,7 @@ pub(crate) mod library;
 pub(crate) mod session;
 pub(crate) mod settings;
 pub(crate) mod shell;
+pub(crate) mod steam;
 pub(crate) mod transfer;
 pub(crate) mod translator;
 pub(crate) mod updates;

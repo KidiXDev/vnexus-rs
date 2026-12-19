@@ -75,6 +75,7 @@ pub fn run() {
             commands::session::wait_for_game_window,
             commands::session::stop_game,
             commands::session::list_running_games,
+            commands::steam::scan_steam_library,
             commands::vndb::vndb_search,
             commands::vndb::vndb_get_overview,
             commands::walkthrough::find_walkthrough,

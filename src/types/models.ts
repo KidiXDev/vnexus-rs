@@ -74,6 +74,22 @@ export interface GameInput {
   steamAppId?: number | null;
 }
 
+export interface VnRef {
+  vndbId: string;
+  title: string;
+}
+
+export interface SteamCandidate {
+  appId: number;
+  name: string;
+  installDir: string;
+  executablePath: string | null;
+  executableUncertain: boolean;
+  sizeOnDisk: number | null;
+  vns: VnRef[];
+  existing: LinkedGame | null;
+}
+
 export interface GameListQuery {
   cursor?: string;
   limit: number;

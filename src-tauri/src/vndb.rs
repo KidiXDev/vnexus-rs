@@ -15,6 +15,8 @@ use std::{
 };
 use tokio::sync::Mutex;
 
+mod steam;
+
 const API_ROOT: &str = "https://api.vndb.org/kana";
 const RATE_WINDOW: Duration = Duration::from_secs(300);
 const RATE_LIMIT: usize = 190;
