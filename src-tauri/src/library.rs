@@ -293,6 +293,10 @@ impl Library {
         blocking(move || ids.into_iter().map(|id| db.get_game(&id)).collect()).await
     }
 
+    pub fn import_index(&self) -> AppResult<crate::db::ImportIndex> {
+        self.db.import_index()
+    }
+
     pub fn linked_game(&self, vndb_id: &str) -> AppResult<Option<LinkedGame>> {
         if !valid_vndb_id(vndb_id) {
             return Err(AppError::invalid("vndbId", "VNDB IDs must look like v123"));
@@ -456,6 +460,9 @@ pub fn validate_input(input: &GameInput) -> AppResult<()> {
     {
         return Err(AppError::invalid("vndbId", "VNDB IDs must look like v123"));
     }
+    if input.steam_app_id == Some(0) {
+        return Err(AppError::invalid("steamAppId", "Steam app ID is invalid"));
+    }
     if let Some(date) = input
         .release_date
         .as_deref()
@@ -582,6 +589,7 @@ mod tests {
             discord_disabled: false,
             discord_hide_cover: false,
             walkthrough_url: None,
+            steam_app_id: None,
         }
     }
 

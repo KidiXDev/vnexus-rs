@@ -15,6 +15,32 @@ fn create_game(db: &Database) -> GameDetail {
     .unwrap()
 }
 
+fn write_legacy_package(output: &Path, game: serde_json::Value) {
+    let mut writer = ZipWriter::new(File::create(output).unwrap());
+    writer
+        .start_file("manifest.json", SimpleFileOptions::default())
+        .unwrap();
+    serde_json::to_writer(
+        &mut writer,
+        &Manifest {
+            version: LEGACY_PACKAGE_VERSION,
+            format: PACKAGE_FORMAT.into(),
+            exported_at: "2025-01-01T00:00:00Z".into(),
+            game_count: 1,
+        },
+    )
+    .unwrap();
+    writer
+        .start_file("data/games.json", SimpleFileOptions::default())
+        .unwrap();
+    serde_json::to_writer(
+        &mut writer,
+        &serde_json::json!({ "games": [game], "vndbCache": [] }),
+    )
+    .unwrap();
+    writer.finish().unwrap();
+}
+
 #[test]
 fn history_and_translator_settings_survive_transfer_and_copy() {
     let root = std::env::temp_dir().join(format!("vnexus-transfer-{}", Uuid::new_v4()));
@@ -78,29 +104,7 @@ fn replacing_from_version_two_preserves_local_history() {
     )
     .unwrap();
     game.title = "Imported title".into();
-    let mut writer = ZipWriter::new(File::create(&output).unwrap());
-    writer
-        .start_file("manifest.json", SimpleFileOptions::default())
-        .unwrap();
-    serde_json::to_writer(
-        &mut writer,
-        &Manifest {
-            version: LEGACY_PACKAGE_VERSION,
-            format: PACKAGE_FORMAT.into(),
-            exported_at: "2025-01-01T00:00:00Z".into(),
-            game_count: 1,
-        },
-    )
-    .unwrap();
-    writer
-        .start_file("data/games.json", SimpleFileOptions::default())
-        .unwrap();
-    serde_json::to_writer(
-        &mut writer,
-        &serde_json::json!({ "games": [&game], "vndbCache": [] }),
-    )
-    .unwrap();
-    writer.finish().unwrap();
+    write_legacy_package(&output, serde_json::to_value(&game).unwrap());
 
     assert_eq!(
         inspect_package(&output, &db).unwrap().version,
@@ -194,4 +198,51 @@ fn export_overwrites_an_existing_package() {
     export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
     export_package_with_progress(&output, &db, &assets, |_| Ok(())).unwrap();
     assert!(open_archive(&output).is_ok());
+}
+
+#[test]
+fn steam_app_id_survives_export_and_older_packages_still_import() {
+    let root = std::env::temp_dir().join(format!("vnexus-steam-{}", Uuid::new_v4()));
+    let source = Database::open(root.join("source.sqlite3")).unwrap();
+    let destination = Database::open(root.join("destination.sqlite3")).unwrap();
+    let assets = AssetStore::new(root.join("covers"), reqwest::Client::new()).unwrap();
+    let output = root.join("library.vnxpkg");
+    let game = source
+        .create_game(&GameInput {
+            title: "Steam Game".into(),
+            steam_app_id: Some(1340140),
+            ..GameInput::default()
+        })
+        .unwrap();
+    export_package_with_progress(&output, &source, &assets, |_| Ok(())).unwrap();
+    import_package_with_progress(
+        &output,
+        &destination,
+        &assets,
+        ConflictPolicy::KeepExisting,
+        |_| Ok(()),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        destination.get_game(&game.id).unwrap().steam_app_id,
+        Some(1340140)
+    );
+
+    let mut legacy_game = serde_json::to_value(&game).unwrap();
+    legacy_game.as_object_mut().unwrap().remove("steamAppId");
+    let legacy = root.join("legacy.vnxpkg");
+    write_legacy_package(&legacy, legacy_game);
+    let fresh = Database::open(root.join("fresh.sqlite3")).unwrap();
+    let report = import_package_with_progress(
+        &legacy,
+        &fresh,
+        &assets,
+        ConflictPolicy::KeepExisting,
+        |_| Ok(()),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(report.imported, 1);
+    assert_eq!(fresh.get_game(&game.id).unwrap().steam_app_id, None);
 }

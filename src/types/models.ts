@@ -71,6 +71,7 @@ export interface GameInput {
   discordDisabled: boolean;
   discordHideCover: boolean;
   walkthroughUrl: string | null;
+  steamAppId?: number | null;
 }
 
 export interface GameListQuery {
@@ -133,6 +134,7 @@ export interface GameDetail {
   updatedAt: number;
   installSizeBytes: number | null;
   walkthroughUrl: string | null;
+  steamAppId: number | null;
   running: boolean;
   executableMissing: boolean;
 }

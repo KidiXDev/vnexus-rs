@@ -19,6 +19,7 @@ export function gameInputFromDetail(
     discordDisabled: game.discordDisabled,
     discordHideCover: game.discordHideCover,
     walkthroughUrl: game.walkthroughUrl,
+    steamAppId: game.steamAppId,
     ...changes
   };
 }

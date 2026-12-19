@@ -3,10 +3,12 @@ mod cache;
 mod query;
 mod schema;
 mod stats;
+mod steam;
 mod translator;
 
 pub(crate) use bundle::ImportResult;
 pub(crate) use cache::VndbCacheRecord;
+pub(crate) use steam::ImportIndex;
 pub(crate) use translator::GameExecutable;
 
 use crate::error::{AppError, AppResult};
@@ -102,6 +104,7 @@ impl Database {
             updated_at: now,
             install_size_bytes: None,
             walkthrough_url: clean_optional(input.walkthrough_url.as_deref()),
+            steam_app_id: input.steam_app_id,
             running: false,
             executable_missing: false,
         };
@@ -132,7 +135,7 @@ impl Database {
              cover_original=CASE WHEN ?14 THEN ?17 ELSE cover_original END,
              cover_320=CASE WHEN ?14 THEN ?18 ELSE cover_320 END,
              cover_640=CASE WHEN ?14 THEN ?19 ELSE cover_640 END,updated_at=?20,
-             walkthrough_url=?22 WHERE id=?21",
+             walkthrough_url=?22,steam_app_id=?23 WHERE id=?21",
             params![
                 input.vndb_id,
                 input.title.trim(),
@@ -156,6 +159,7 @@ impl Database {
                 OffsetDateTime::now_utc().unix_timestamp(),
                 id,
                 clean_optional(input.walkthrough_url.as_deref()),
+                input.steam_app_id,
             ],
         )?;
         if changed == 0 {
@@ -352,18 +356,19 @@ impl Database {
             game.date_added_at,
             game.updated_at,
             game.install_size_bytes.map(to_i64).transpose()?,
-            game.walkthrough_url
+            game.walkthrough_url,
+            game.steam_app_id
         ])?;
         Ok(())
     }
 }
 
-const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url";
+const DETAIL_COLUMNS: &str = "id,vndb_id,title,alternate_title,developer,description,release_date,executable_path,launch_arguments,launch_in_japanese,custom_tags,remote_tags,platforms,rating,cover_source,cover_provenance,cover_original,cover_320,cover_640,favorite,discord_disabled,discord_hide_cover,playtime_seconds,last_played_at,date_added_at,updated_at,install_size_bytes,walkthrough_url,steam_app_id";
 
 fn insert_game_sql(policy: ConflictPolicy, has_history: bool) -> String {
     use std::fmt::Write;
     let mut sql = format!(
-        "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)"
+        "INSERT INTO games ({DETAIL_COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)"
     );
     if matches!(policy, ConflictPolicy::Replace) {
         sql.push_str(" ON CONFLICT(id) DO UPDATE SET ");
@@ -434,6 +439,7 @@ fn map_detail(row: &Row<'_>) -> rusqlite::Result<GameDetail> {
         updated_at: row.get(25)?,
         install_size_bytes: row.get::<_, Option<i64>>(26)?.map(|v| v as u64),
         walkthrough_url: row.get(27)?,
+        steam_app_id: row.get(28)?,
         running: false,
         executable_missing: false,
     })

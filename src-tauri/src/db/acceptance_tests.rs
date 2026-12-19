@@ -42,6 +42,7 @@ fn game(index: u128, title: impl Into<String>) -> GameDetail {
         updated_at: timestamp,
         install_size_bytes: None,
         walkthrough_url: None,
+        steam_app_id: None,
         running: false,
         executable_missing: false,
     }
@@ -437,4 +438,50 @@ fn ten_thousand_rows_retain_query_headroom() {
         "10,000-row query matrix took {:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn version_six_library_gains_the_steam_app_id_column() {
+    let db = database();
+    insert_games(&db, [game(1, "Before Steam")]);
+    let connection = db.connect().unwrap();
+    connection
+        .execute_batch(
+            "DROP INDEX games_steam_app_id;
+             ALTER TABLE games DROP COLUMN steam_app_id;
+             PRAGMA user_version=6;",
+        )
+        .unwrap();
+    drop(connection);
+    let reopened = Database::open(db.path.clone()).unwrap();
+    let kept = reopened.get_game(&Uuid::from_u128(1).to_string()).unwrap();
+    assert_eq!(kept.title, "Before Steam");
+    assert_eq!(kept.steam_app_id, None);
+    let version: i64 = reopened
+        .connect()
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 7);
+}
+
+#[test]
+fn steam_app_id_round_trips_through_create_update_and_get() {
+    let db = database();
+    let mut input = crate::models::GameInput {
+        title: "Steam Game".into(),
+        steam_app_id: Some(1340140),
+        ..Default::default()
+    };
+    let created = db.create_game(&input).unwrap();
+    assert_eq!(created.steam_app_id, Some(1340140));
+    assert_eq!(
+        db.get_game(&created.id).unwrap().steam_app_id,
+        Some(1340140)
+    );
+    input.steam_app_id = Some(3418570);
+    let updated = db
+        .update_game_with_cover(&created.id, &input, None)
+        .unwrap();
+    assert_eq!(updated.steam_app_id, Some(3418570));
 }
