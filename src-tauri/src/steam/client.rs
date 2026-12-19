@@ -36,6 +36,21 @@ pub async fn ensure_running() -> AppResult<()> {
     Err(AppError::new("steam", "Steam could not be started"))
 }
 
+pub fn launch(app_id: u32, arguments: &[String]) -> AppResult<()> {
+    let executable =
+        steam_executable().ok_or_else(|| AppError::new("steam", "Steam is not installed"))?;
+    std::process::Command::new(&executable)
+        .arg("-applaunch")
+        .arg(app_id.to_string())
+        .args(arguments)
+        .spawn()
+        .map(drop)
+        .map_err(|error| {
+            log::error!("launching Steam app {app_id} failed: {error}");
+            AppError::new("steam", "Steam could not launch the game")
+        })
+}
+
 fn steam_executable() -> Option<std::path::PathBuf> {
     registry_string(STEAM_KEY, "SteamExe")
         .map(std::path::PathBuf::from)
