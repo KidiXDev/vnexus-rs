@@ -7,6 +7,7 @@ pub enum LibraryFilter {
     All,
     Recent,
     Favorite,
+    Steam,
     HighPlaytime,
 }
 

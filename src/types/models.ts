@@ -1,6 +1,11 @@
 import type { TranslatorConfig } from '@/types/translator';
 
-export type LibraryFilter = 'all' | 'recent' | 'favorite' | 'highPlaytime';
+export type LibraryFilter =
+  | 'all'
+  | 'recent'
+  | 'favorite'
+  | 'steam'
+  | 'highPlaytime';
 export type GameSort =
   | 'lastPlayed'
   | 'title'

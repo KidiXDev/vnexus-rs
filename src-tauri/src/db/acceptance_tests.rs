@@ -257,6 +257,7 @@ fn every_library_filter_has_the_expected_membership() {
     recent_favorite_high.playtime_seconds = 60_001;
     let mut recent = game(2, "Recent");
     recent.last_played_at = Some(now - 60);
+    recent.steam_app_id = Some(1340140);
     let mut old_favorite = game(3, "Old favorite");
     old_favorite.last_played_at = Some(now - 8 * 86_400);
     old_favorite.favorite = true;
@@ -281,6 +282,7 @@ fn every_library_filter_has_the_expected_membership() {
             2,
             vec!["Old favorite", "Recent favorite high"],
         ),
+        (LibraryFilter::Steam, 1, vec!["Recent"]),
         (LibraryFilter::HighPlaytime, 1, vec!["Recent favorite high"]),
     ];
     for (filter, count, expected) in cases {

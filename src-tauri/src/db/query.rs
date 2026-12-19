@@ -164,6 +164,7 @@ fn add_filter(filter: LibraryFilter, conditions: &mut Vec<String>, values: &mut 
             ));
         }
         LibraryFilter::Favorite => conditions.push("g.favorite=1".into()),
+        LibraryFilter::Steam => conditions.push("g.steam_app_id IS NOT NULL".into()),
         LibraryFilter::HighPlaytime => conditions.push("g.playtime_seconds>60000".into()),
     }
 }
