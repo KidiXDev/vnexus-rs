@@ -32,7 +32,8 @@ const filters: { value: LibraryFilter; label: string }[] = [
   { value: 'recent', label: 'Recently Played' },
   { value: 'favorite', label: 'Favorite Games' },
   { value: 'steam', label: 'Steam Games' },
-  { value: 'highPlaytime', label: 'High Playtime (1000+ mins)' }
+  { value: 'highPlaytime', label: 'High Playtime (1000+ mins)' },
+  { value: 'hidden', label: 'Hidden Games' }
 ];
 const sorts: { value: GameSort; label: string }[] = [
   { value: 'lastPlayed', label: 'Last Played' },

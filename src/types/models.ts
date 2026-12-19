@@ -5,6 +5,7 @@ export type LibraryFilter =
   | 'recent'
   | 'favorite'
   | 'steam'
+  | 'hidden'
   | 'highPlaytime';
 export type GameSort =
   | 'lastPlayed'
@@ -116,6 +117,7 @@ export interface GameListItem {
   playtimeSeconds: number;
   lastPlayedAt: number | null;
   favorite: boolean;
+  hidden: boolean;
   executableConfigured: boolean;
   running: boolean;
 }
@@ -147,6 +149,7 @@ export interface GameDetail {
   cover320: string | null;
   cover640: string | null;
   favorite: boolean;
+  hidden: boolean;
   discordDisabled: boolean;
   discordHideCover: boolean;
   playtimeSeconds: number;

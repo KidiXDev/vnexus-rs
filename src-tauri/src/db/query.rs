@@ -18,7 +18,12 @@ impl Database {
             ));
         }
         let limit = query.limit.clamp(1, 100) as usize;
-        let mut conditions = Vec::new();
+        let visibility = if matches!(query.filter, LibraryFilter::Hidden) {
+            "g.hidden=1"
+        } else {
+            "g.hidden=0"
+        };
+        let mut conditions = vec![visibility.to_owned()];
         let mut values = Vec::<Value>::new();
         add_filter(query.filter, &mut conditions, &mut values);
         add_search(&query.search, &mut conditions, &mut values);
@@ -78,7 +83,7 @@ impl Database {
         values.push(Value::Integer((limit + 1) as i64));
         let mut statement = connection.prepare(&sql)?;
         let rows = statement.query_map(params_from_iter(values), |row| {
-            Ok((map_list(row)?, row.get::<_, Value>(13)?))
+            Ok((map_list(row)?, row.get::<_, Value>("sort_key")?))
         })?;
         let mut entries = rows.collect::<Result<Vec<_>, _>>()?;
         let has_more = entries.len() > limit;
@@ -110,7 +115,7 @@ impl Database {
     }
 }
 
-const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags";
+const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags,g.hidden";
 
 fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
     let mut tags: Vec<String> = row_json(row, 5)?;
@@ -134,6 +139,7 @@ fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
         playtime_seconds: row.get::<_, i64>(8)? as u64,
         last_played_at: row.get(9)?,
         favorite: row.get(10)?,
+        hidden: row.get(13)?,
         executable_configured: row.get(11)?,
         running: false,
     })
@@ -156,7 +162,7 @@ enum CursorValue {
 
 fn add_filter(filter: LibraryFilter, conditions: &mut Vec<String>, values: &mut Vec<Value>) {
     match filter {
-        LibraryFilter::All => {}
+        LibraryFilter::All | LibraryFilter::Hidden => {}
         LibraryFilter::Recent => {
             conditions.push("g.last_played_at >= ?".into());
             values.push(Value::Integer(
@@ -195,11 +201,7 @@ fn add_search(search: &str, conditions: &mut Vec<String>, values: &mut Vec<Value
 }
 
 fn where_clause(conditions: &[String]) -> String {
-    if conditions.is_empty() {
-        String::new()
-    } else {
-        format!(" WHERE {}", conditions.join(" AND "))
-    }
+    format!(" WHERE {}", conditions.join(" AND "))
 }
 
 fn sort_expression(sort: GameSort) -> (&'static str, &'static str, bool) {

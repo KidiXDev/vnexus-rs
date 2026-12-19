@@ -21,12 +21,13 @@ impl Database {
     pub fn import_index(&self) -> AppResult<ImportIndex> {
         let connection = self.connect()?;
         let mut statement = connection
-            .prepare("SELECT id,title,steam_app_id,vndb_id FROM games ORDER BY date_added_at,id")?;
+            .prepare("SELECT id,title,steam_app_id,vndb_id,hidden FROM games ORDER BY hidden,date_added_at,id")?;
         let rows = statement.query_map([], |row| {
             Ok((
                 LinkedGame {
                     id: row.get(0)?,
                     title: row.get(1)?,
+                    hidden: row.get(4)?,
                 },
                 row.get::<_, Option<u32>>(2)?,
                 row.get::<_, Option<String>>(3)?,

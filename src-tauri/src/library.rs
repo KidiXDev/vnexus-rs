@@ -306,6 +306,11 @@ impl Library {
 
     pub fn ensure_vndb_unlinked(&self, vndb_id: &str) -> AppResult<()> {
         match self.linked_game(vndb_id)? {
+            Some(game) if game.hidden => Err(AppError::new(
+                "duplicate_game",
+                "This game is already in your library. Use the Hidden Games filter to find it.",
+            )
+            .with_field("vndbId")),
             Some(game) => Err(AppError::new(
                 "duplicate_game",
                 format!("“{}” is already in your library", game.title),
@@ -318,6 +323,11 @@ impl Library {
     pub fn favorite(&self, id: &str, favorite: bool) -> AppResult<()> {
         validate_game_id(id)?;
         self.db.set_favorite(id, favorite)
+    }
+
+    pub fn set_hidden(&self, id: &str, hidden: bool) -> AppResult<()> {
+        validate_game_id(id)?;
+        self.db.set_hidden(id, hidden)
     }
 
     pub fn game_translator(

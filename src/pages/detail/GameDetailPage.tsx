@@ -5,6 +5,8 @@ import {
   Captions,
   CircleSlash,
   Edit,
+  Eye,
+  EyeOff,
   FolderOpen,
   Heart,
   Languages,
@@ -48,7 +50,8 @@ import {
   queryClient,
   queryKeys,
   reconcileRunningGames,
-  refreshGameQueries
+  refreshGameQueries,
+  setGameHidden
 } from '@/lib/query';
 import { withMinimumDuration } from '@/lib/utils';
 import { gameTranslatorKey } from '@/pages/translator/use-translator-settings';
@@ -113,6 +116,13 @@ export default function GameDetailPage() {
   const favorite = useMutation({
     mutationFn: (value: boolean) => api.setFavorite(id, value),
     onSuccess: (_, value) => applyFavorite(id, value),
+    onError: (error) => toast.error(errorMessage(error))
+  });
+  const visibility = useMutation({
+    mutationFn: (hidden: boolean) => setGameHidden(id, hidden),
+    onSuccess: (_, hidden) => {
+      if (hidden) navigate('/', { replace: true });
+    },
     onError: (error) => toast.error(errorMessage(error))
   });
   const gameTranslator = useQuery({
@@ -283,6 +293,13 @@ export default function GameDetailPage() {
                 }
               >
                 <FolderOpen /> Open Game Folder
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={visibility.isPending}
+                onClick={() => visibility.mutate(!data.hidden)}
+              >
+                {data.hidden ? <Eye /> : <EyeOff />}
+                {data.hidden ? 'Unhide Game' : 'Hide Game'}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={confirmDelete}>
                 <Trash2 /> Remove from Library

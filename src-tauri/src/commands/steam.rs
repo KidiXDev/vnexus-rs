@@ -23,15 +23,19 @@ pub async fn scan_steam_library(state: State<'_, AppState>) -> AppResult<Vec<Ste
             .into_iter()
             .filter_map(|app| {
                 let vns = matches.remove(&app.app_id)?;
+                let vndb_ids: Vec<&str> = vns.iter().map(|vn| vn.vndb_id.as_str()).collect();
+                let existing = index.existing(app.app_id, &vndb_ids);
+                if existing.as_ref().is_some_and(|game| game.hidden) {
+                    return None;
+                }
                 let folder_name = app
                     .install_dir
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 let guess = steam::detect_executable(&app.install_dir, &[&folder_name, &app.name]);
-                let vndb_ids: Vec<&str> = vns.iter().map(|vn| vn.vndb_id.as_str()).collect();
                 Some(SteamCandidate {
-                    existing: index.existing(app.app_id, &vndb_ids),
+                    existing,
                     app_id: app.app_id,
                     name: app.name,
                     install_dir: app.install_dir.to_string_lossy().into_owned(),

@@ -62,7 +62,7 @@ impl Database {
             top_games: collect(
                 &connection,
                 "SELECT id,title,cover_320,playtime_seconds FROM games
-                 WHERE playtime_seconds>0 ORDER BY playtime_seconds DESC,title LIMIT ?1",
+                 WHERE hidden=0 AND playtime_seconds>0 ORDER BY playtime_seconds DESC,title LIMIT ?1",
                 [TOP_GAMES],
                 |row| {
                     Ok(GamePlaytime {
@@ -94,6 +94,7 @@ impl Database {
                 &connection,
                 "SELECT s.game_id,g.title,g.cover_320,s.started_at,s.seconds
                  FROM play_sessions s JOIN games g ON g.id=s.game_id
+                 WHERE g.hidden=0
                  ORDER BY s.started_at DESC LIMIT ?1",
                 [RECENT_SESSIONS],
                 |row| {
