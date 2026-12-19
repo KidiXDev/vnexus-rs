@@ -96,6 +96,8 @@ pub struct GameListItem {
     pub hidden: bool,
     pub executable_configured: bool,
     #[serde(default)]
+    pub steam: bool,
+    #[serde(default)]
     pub running: bool,
 }
 

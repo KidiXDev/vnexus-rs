@@ -2,6 +2,7 @@ import { Clock, User } from 'lucide-react';
 import { memo, type PointerEvent } from 'react';
 
 import { CoverImage } from '@/components/CoverImage';
+import { SteamBadge } from '@/components/SteamBadge';
 import { formatPlaytime } from '@/lib/format';
 import { cn, staggerStyle } from '@/lib/utils';
 import type { GameListItem } from '@/types/models';
@@ -54,6 +55,7 @@ export const GameCard = memo(function GameCard({
           displayWidth={displayWidth}
           className="h-full w-full object-cover"
         />
+        {game.steam && <SteamBadge className="absolute top-2 left-2 z-10" />}
         {game.running && (
           <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-full bg-black/80 px-2 py-1">
             <i className="size-2 animate-pulse rounded-full bg-green-500" />

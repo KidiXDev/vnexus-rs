@@ -49,6 +49,7 @@ function listItem(id: string): GameListItem {
     favorite: false,
     hidden: false,
     executableConfigured: true,
+    steam: false,
     running: false
   };
 }

@@ -119,6 +119,7 @@ export interface GameListItem {
   favorite: boolean;
   hidden: boolean;
   executableConfigured: boolean;
+  steam: boolean;
   running: boolean;
 }
 

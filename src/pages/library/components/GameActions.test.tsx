@@ -37,6 +37,7 @@ it.each([
       favorite: false,
       hidden: false,
       executableConfigured: true,
+      steam: false,
       running: false
     };
     const handlers = {
