@@ -2,6 +2,7 @@ package com.kidixdev.vnexusplay.ui.stream
 
 import android.content.pm.ActivityInfo
 import android.view.SurfaceHolder
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import com.kidixdev.vnexusplay.xenon.FEATURE_PROBE
 import com.kidixdev.vnexusplay.xenon.FEATURE_STREAM_SETTINGS
 import com.kidixdev.vnexusplay.xenon.FEATURE_TEXT_INPUT
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val DrawerWidth = 360.dp
@@ -270,7 +273,20 @@ private fun VideoScreen(
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val showStats by viewModel.showStats.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val streaming = state as? StreamState.Streaming
+
+    fun toggleMagpie() {
+        scope.launch {
+            val message = try {
+                if (viewModel.call("magpie.toggle")?.optBoolean("scaling") == true) "Magpie On" else "Magpie Off"
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                failure.message ?: "Magpie couldn't be toggled"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     val ratio = streaming?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
     val gamepad = rememberGamepadInput(viewModel::send, ratio)
 
@@ -331,6 +347,7 @@ private fun VideoScreen(
                     onSettings = { settingsOpen = true }.takeIf { streaming.supports(FEATURE_STREAM_SETTINGS) },
                     onPanel = { panelOpen = !panelOpen }.takeIf { companion },
                     onStats = viewModel::toggleStats,
+                    onMagpie = ::toggleMagpie.takeIf { companion },
                 )
             }
         }

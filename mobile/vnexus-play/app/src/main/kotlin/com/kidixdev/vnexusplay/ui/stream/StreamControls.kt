@@ -64,6 +64,7 @@ fun StreamControls(
     onSettings: (() -> Unit)? = null,
     onPanel: (() -> Unit)? = null,
     onStats: (() -> Unit)? = null,
+    onMagpie: (() -> Unit)? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(true) }
     var holdingCtrl by rememberSaveable { mutableStateOf(false) }
@@ -108,6 +109,7 @@ fun StreamControls(
                 onSettings = onSettings?.let { open -> { touch(); open() } },
                 onPanel = onPanel?.let { open -> { touch(); open() } },
                 onStats = onStats?.let { toggle -> { touch(); toggle() } },
+                onMagpie = onMagpie?.let { toggle -> { touch(); toggle() } },
             )
         }
         AnimatedVisibility(
@@ -141,6 +143,7 @@ private fun ControlsBar(
     onSettings: (() -> Unit)?,
     onPanel: (() -> Unit)?,
     onStats: (() -> Unit)?,
+    onMagpie: (() -> Unit)?,
 ) {
     Surface(
         shape = CircleShape,
@@ -168,6 +171,15 @@ private fun ControlsBar(
                             onClick = {
                                 onKey(vk, true)
                                 onKey(vk, false)
+                                onMenuOpen(false)
+                            },
+                        )
+                    }
+                    if (onMagpie != null) {
+                        DropdownMenuItem(
+                            text = { Text("Magpie Upscale") },
+                            onClick = {
+                                onMagpie()
                                 onMenuOpen(false)
                             },
                         )
