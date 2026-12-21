@@ -39,6 +39,7 @@ import type {
 } from '@/types/models';
 
 import { PackageImportDialog } from './components/PackageImportDialog';
+import { RemotePlaySection } from './components/RemotePlaySection';
 import { SettingsInfoPanel } from './components/SettingsInfoPanel';
 import {
   SegmentedChoice,
@@ -385,6 +386,11 @@ export default function SettingsPage() {
               />
             </SettingRow>
           </SettingsSection>
+
+          <RemotePlaySection
+            config={config.remotePlay}
+            onChange={(remotePlay) => save({ remotePlay })}
+          />
 
           <SettingsSection
             icon={ShieldCheck}

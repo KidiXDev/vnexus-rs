@@ -5,18 +5,26 @@ fn born_during_parent_lifetime(child: u64, parent_start: u64, parent_exit: u64) 
     child >= parent_start && (parent_exit == 0 || child <= parent_exit)
 }
 
+fn is_game_image(image: &str, folder: &Path) -> bool {
+    let normalize = |path: &str| path.replace('/', "\\").to_lowercase();
+    let folder = normalize(&folder.to_string_lossy());
+    let image = normalize(image);
+    image.starts_with(&format!("{}\\", folder.trim_end_matches('\\')))
+        && !image.contains("\\_commonredist\\")
+}
+
 #[cfg(windows)]
 mod platform {
     use super::*;
     use std::{
-        collections::HashMap,
+        collections::{HashMap, HashSet},
         mem::size_of,
         os::windows::ffi::OsStrExt,
         sync::{
             Mutex,
             atomic::{AtomicBool, Ordering},
         },
-        time::Duration,
+        time::{Duration, Instant},
     };
     use windows::{
         Win32::{
@@ -33,14 +41,23 @@ mod platform {
                 },
                 Threading::{
                     CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetProcessTimes,
-                    OpenProcess, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
-                    PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ResumeThread,
-                    STARTUPINFOW, TerminateProcess, WaitForSingleObject,
+                    OpenProcess, PROCESS_INFORMATION, PROCESS_NAME_WIN32,
+                    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE,
+                    PROCESS_TERMINATE, QueryFullProcessImageNameW, ResumeThread, STARTUPINFOW,
+                    TerminateProcess, WaitForSingleObject,
                 },
             },
         },
         core::{BOOL, PCWSTR, PWSTR},
     };
+
+    const TRACKED_ACCESS: windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS =
+        windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS(
+            PROCESS_SET_QUOTA.0
+                | PROCESS_TERMINATE.0
+                | PROCESS_QUERY_LIMITED_INFORMATION.0
+                | PROCESS_SYNCHRONIZE.0,
+        );
 
     pub struct ProcessTree {
         pub pid: u32,
@@ -143,6 +160,62 @@ mod platform {
         })
     }
 
+    pub fn adopt_launched(
+        folder: &Path,
+        launch: impl FnOnce() -> AppResult<()>,
+        timeout: Duration,
+    ) -> AppResult<ProcessTree> {
+        let mut seen: HashSet<u32> = process_snapshot()?
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .collect();
+        launch()?;
+        let started = Instant::now();
+        while started.elapsed() < timeout {
+            std::thread::sleep(Duration::from_millis(250));
+            for (pid, _) in process_snapshot()? {
+                if !seen.insert(pid) {
+                    continue;
+                }
+                let Ok(handle) = (unsafe { OpenProcess(TRACKED_ACCESS, false, pid) }) else {
+                    continue;
+                };
+                let handle = OwnedHandle(handle);
+                if image_path(handle.0).is_some_and(|image| is_game_image(&image, folder)) {
+                    return adopt(pid, handle);
+                }
+            }
+        }
+        Err(AppError::new("io", "The game did not start"))
+    }
+
+    fn adopt(pid: u32, handle: OwnedHandle) -> AppResult<ProcessTree> {
+        let job =
+            OwnedHandle(unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(win_error)?);
+        let in_job = unsafe { AssignProcessToJobObject(job.0, handle.0) }.is_ok();
+        Ok(ProcessTree {
+            pid,
+            job,
+            tracked: Mutex::new(HashMap::from([(pid, TrackedProcess { handle, in_job })])),
+            stopped: AtomicBool::new(false),
+        })
+    }
+
+    fn image_path(handle: HANDLE) -> Option<String> {
+        let mut buffer = [0u16; 1024];
+        let mut length = buffer.len() as u32;
+        unsafe {
+            QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+        }
+        .ok()?;
+        Some(String::from_utf16_lossy(&buffer[..length as usize]))
+    }
+
     pub fn wait(tree: &ProcessTree) -> AppResult<()> {
         let mut failures = 0;
         loop {
@@ -216,11 +289,7 @@ mod platform {
                 if !tracked.contains_key(&parent) {
                     return true;
                 }
-                let access = PROCESS_SET_QUOTA
-                    | PROCESS_TERMINATE
-                    | PROCESS_QUERY_LIMITED_INFORMATION
-                    | PROCESS_SYNCHRONIZE;
-                if let Ok(handle) = unsafe { OpenProcess(access, false, pid) } {
+                if let Ok(handle) = unsafe { OpenProcess(TRACKED_ACCESS, false, pid) } {
                     candidates.push((pid, parent, OwnedHandle(handle)));
                 }
                 false
@@ -361,6 +430,15 @@ pub fn start_process_tree(
 }
 
 #[cfg(windows)]
+pub fn adopt_launched_process(
+    folder: &Path,
+    launch: impl FnOnce() -> AppResult<()>,
+    timeout: std::time::Duration,
+) -> AppResult<ProcessTree> {
+    platform::adopt_launched(folder, launch, timeout)
+}
+
+#[cfg(windows)]
 pub fn wait_for_process_tree(process: &ProcessTree) -> AppResult<()> {
     platform::wait(process)
 }
@@ -435,6 +513,23 @@ mod tests {
         assert!(born_during_parent_lifetime(25, 10, 0));
         assert!(!born_during_parent_lifetime(8, 10, 0));
         assert!(!born_during_parent_lifetime(25, 10, 20));
+    }
+
+    #[test]
+    fn matches_game_images_inside_the_install_folder_only() {
+        let folder = Path::new("D:/SteamLibrary/steamapps/common/Game/");
+        assert!(is_game_image(
+            r"d:\steamlibrary\steamapps\common\game\bin\Game.exe",
+            folder
+        ));
+        assert!(!is_game_image(
+            r"D:\SteamLibrary\steamapps\common\Game2\Game.exe",
+            folder
+        ));
+        assert!(!is_game_image(
+            r"D:\SteamLibrary\steamapps\common\Game\_CommonRedist\vc_redist.x64.exe",
+            folder
+        ));
     }
 
     #[cfg(windows)]

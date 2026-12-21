@@ -23,9 +23,13 @@ mod process;
 use process::quote_windows_argument;
 use process::system_idle_time;
 #[cfg(windows)]
-use process::{ProcessTree, start_process_tree, stop_process_tree, wait_for_process_tree};
+use process::{
+    ProcessTree, adopt_launched_process, start_process_tree, stop_process_tree,
+    wait_for_process_tree,
+};
 
 const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
+const STEAM_LAUNCH_TIMEOUT: Duration = Duration::from_secs(120);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_THRESHOLD: Duration = Duration::from_secs(5 * 60);
 const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
@@ -205,16 +209,30 @@ impl SessionManager {
             .parent()
             .ok_or_else(|| AppError::invalid("executablePath", "Executable has no parent folder"))?
             .to_path_buf();
-        let environment = match game.steam_app_id {
-            Some(app_id) => {
-                crate::steam::ensure_running().await?;
-                crate::steam::launch_environment(app_id)
+        if game.steam_app_id.is_some() {
+            crate::steam::ensure_running().await?;
+        }
+        let process = match game.steam_app_id {
+            Some(app_id) if !game.launch_in_japanese => {
+                let arguments = game.launch_arguments.clone();
+                tokio::task::spawn_blocking(move || {
+                    let folder = crate::steam::install_dir(app_id).unwrap_or(working_dir);
+                    adopt_launched_process(
+                        &folder,
+                        || crate::steam::launch(app_id, &arguments),
+                        STEAM_LAUNCH_TIMEOUT,
+                    )
+                })
             }
-            None => Vec::new(),
-        };
-        let process = tokio::task::spawn_blocking(move || {
-            start_process_tree(&program, &arguments, &working_dir, &environment)
-        })
+            steam_app_id => {
+                let environment = steam_app_id
+                    .map(crate::steam::launch_environment)
+                    .unwrap_or_default();
+                tokio::task::spawn_blocking(move || {
+                    start_process_tree(&program, &arguments, &working_dir, &environment)
+                })
+            }
+        }
         .await
         .map_err(join_error)??;
 

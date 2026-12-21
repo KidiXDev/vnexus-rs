@@ -333,6 +333,7 @@ fn finish_exit(app: AppHandle) {
     let sessions = state.sessions.clone();
     let discord = state.discord.clone();
     let translator = state.translator.clone();
+    let remote_app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(error) = sessions.detach_all().await {
             app.state::<LifecycleState>()
@@ -355,6 +356,7 @@ fn finish_exit(app: AppHandle) {
             discord.shutdown();
             translator.shutdown();
             crate::magpie::shutdown();
+            remote_app.state::<AppState>().remote_play.shutdown();
             Ok(())
         })
         .await

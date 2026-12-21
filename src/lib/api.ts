@@ -14,6 +14,10 @@ import type {
   GameSessionEvent,
   LinkedGame,
   PackagePreview,
+  PairedDevice,
+  PairingCode,
+  RemotePlayDiagnostics,
+  RemotePlayStatus,
   RunningGame,
   Statistics,
   SteamCandidate,
@@ -80,6 +84,17 @@ export const api = {
     changes: Partial<Omit<AppConfig, 'schemaVersion' | 'window' | 'translator'>>
   ) => call<AppConfig>('update_config', { changes }),
   resetConfig: () => call<AppConfig>('reset_config'),
+
+  remotePlayStatus: () => call<RemotePlayStatus>('remote_play_status'),
+  remotePlayDevices: () => call<PairedDevice[]>('remote_play_devices'),
+  remotePlayForgetDevice: (fingerprint: string) =>
+    call<void>('remote_play_forget_device', { fingerprint }),
+  remotePlayForgetAllDevices: () =>
+    call<void>('remote_play_forget_all_devices'),
+  remotePlayStartPairing: () => call<PairingCode>('remote_play_start_pairing'),
+  remotePlayStopPairing: () => call<void>('remote_play_stop_pairing'),
+  remotePlayDiagnostics: () =>
+    call<RemotePlayDiagnostics>('remote_play_diagnostics'),
 
   listGames: (query: GameListQuery) => call<GamePage>('list_games', { query }),
   getGame: (gameId: string) => call<GameDetail>('get_game', { gameId }),
@@ -314,6 +329,14 @@ export function onGameSession(
   handler: (event: GameSessionEvent) => void
 ): Promise<UnlistenFn> {
   return listen<GameSessionEvent>('game-session', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onRemotePlay(
+  handler: (status: RemotePlayStatus) => void
+): Promise<UnlistenFn> {
+  return listen<RemotePlayStatus>('remote-play', ({ payload }) =>
     handler(payload)
   );
 }

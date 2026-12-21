@@ -115,6 +115,85 @@ pub enum GameLaunchAction {
     Hide,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemotePlayQuality {
+    Low,
+    #[default]
+    Medium,
+    High,
+    Ultra,
+}
+
+impl RemotePlayQuality {
+    pub fn bitrate_kbps(self) -> u32 {
+        match self {
+            Self::Low => 6_000,
+            Self::Medium => 12_000,
+            Self::High => 20_000,
+            Self::Ultra => 35_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemotePlayInputMode {
+    #[default]
+    SendInput,
+    PostMessage,
+}
+
+fn default_remote_play_fps() -> u32 {
+    60
+}
+
+fn default_remote_play_port() -> u16 {
+    48010
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RemotePlayConfig {
+    pub enabled: bool,
+    pub audio: bool,
+    pub quality: RemotePlayQuality,
+    #[serde(default = "default_remote_play_fps")]
+    pub fps: u32,
+    #[serde(default = "enabled")]
+    pub hardware_encoder: bool,
+    #[serde(default)]
+    pub input_mode: RemotePlayInputMode,
+    #[serde(default = "enabled")]
+    pub discovery: bool,
+    #[serde(default = "enabled")]
+    pub allow_keyboard: bool,
+    #[serde(default)]
+    pub allow_system_keys: bool,
+    #[serde(default = "default_remote_play_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub server_name: Option<String>,
+}
+
+impl Default for RemotePlayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            audio: true,
+            quality: RemotePlayQuality::Medium,
+            fps: default_remote_play_fps(),
+            hardware_encoder: true,
+            input_mode: RemotePlayInputMode::SendInput,
+            discovery: true,
+            allow_keyboard: true,
+            allow_system_keys: false,
+            port: default_remote_play_port(),
+            server_name: None,
+        }
+    }
+}
+
 fn enabled() -> bool {
     true
 }
@@ -143,6 +222,8 @@ pub struct AppConfig {
     pub check_updates: bool,
     #[serde(default)]
     pub idle_detection: bool,
+    #[serde(default)]
+    pub remote_play: RemotePlayConfig,
 }
 
 impl Default for AppConfig {
@@ -167,6 +248,7 @@ impl Default for AppConfig {
             on_game_launch: GameLaunchAction::None,
             check_updates: true,
             idle_detection: false,
+            remote_play: RemotePlayConfig::default(),
         }
     }
 }

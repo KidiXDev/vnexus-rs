@@ -1,4 +1,5 @@
 pub(crate) mod library;
+pub(crate) mod remote_play;
 pub(crate) mod session;
 pub(crate) mod settings;
 pub(crate) mod shell;

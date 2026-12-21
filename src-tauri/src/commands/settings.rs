@@ -3,8 +3,8 @@ use crate::{
     app::{AppState, background, startup, sync_discord},
     error::AppResult,
     models::{
-        AppConfig, BootstrapData, GameLaunchAction, LibraryViewConfig, StartupMode,
-        VndbContentConfig,
+        AppConfig, BootstrapData, GameLaunchAction, LibraryViewConfig, RemotePlayConfig,
+        StartupMode, VndbContentConfig,
     },
     translator::hotkeys,
 };
@@ -42,6 +42,7 @@ pub struct ConfigChanges {
     on_game_launch: Option<GameLaunchAction>,
     check_updates: Option<bool>,
     idle_detection: Option<bool>,
+    remote_play: Option<RemotePlayConfig>,
 }
 
 #[tauri::command]
@@ -62,8 +63,14 @@ pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<
         config.on_game_launch = changes.on_game_launch.unwrap_or(config.on_game_launch);
         config.check_updates = changes.check_updates.unwrap_or(config.check_updates);
         config.idle_detection = changes.idle_detection.unwrap_or(config.idle_detection);
+        if let Some(remote_play) = changes.remote_play {
+            config.remote_play = remote_play;
+        }
     })
     .await?;
+    app.state::<AppState>()
+        .remote_play
+        .config_changed(&saved.remote_play);
     if update_discord {
         tauri::async_runtime::spawn(sync_discord(app));
     }
@@ -84,6 +91,7 @@ pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResu
     .inspect(|saved| {
         hotkeys::apply(&app, &saved.translator.hotkeys);
         state.translator.config_changed();
+        state.remote_play.config_changed(&saved.remote_play);
         emit_translator_config(&app, None, &saved.translator);
         tauri::async_runtime::spawn(sync_discord(app));
     })

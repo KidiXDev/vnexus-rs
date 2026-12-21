@@ -8,7 +8,7 @@ mod client;
 mod executable;
 mod vdf;
 
-pub use client::{ensure_running, launch_environment};
+pub use client::{ensure_running, launch, launch_environment};
 pub use executable::detect_executable;
 
 const FULLY_INSTALLED: u32 = 4;
@@ -28,6 +28,13 @@ pub fn installed_apps(steam: &Path) -> Vec<SteamApp> {
         .flat_map(|library| apps_in_library(library))
         .filter(|app| seen.insert(app.app_id))
         .collect()
+}
+
+pub fn install_dir(app_id: u32) -> Option<PathBuf> {
+    installed_apps(&steam_path()?)
+        .into_iter()
+        .find(|app| app.app_id == app_id)
+        .map(|app| app.install_dir)
 }
 
 pub fn library_folders(steam: &Path) -> Vec<PathBuf> {

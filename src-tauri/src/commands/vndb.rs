@@ -14,27 +14,83 @@ pub async fn vndb_search(
     state.vndb.search(&query).await
 }
 
+pub(crate) async fn load_overview(
+    state: &AppState,
+    vndb_id: &str,
+    refresh: bool,
+) -> AppResult<VndbOverview> {
+    validate_vndb_id(vndb_id)?;
+    if !refresh
+        && let Some(value) = state
+            .library
+            .cached_vndb(vndb_id.to_owned(), "overview", None)
+            .await?
+    {
+        return Ok(value);
+    }
+    let value = state.vndb.overview(vndb_id).await?;
+    state
+        .library
+        .cache_vndb(vndb_id.to_owned(), "overview", value.clone())
+        .await?;
+    Ok(value)
+}
+
+pub(crate) async fn load_screenshots(
+    state: &AppState,
+    vndb_id: &str,
+    refresh: bool,
+) -> AppResult<Vec<VndbScreenshot>> {
+    validate_vndb_id(vndb_id)?;
+    if !refresh
+        && let Some(value) = state
+            .library
+            .cached_vndb(vndb_id.to_owned(), "screenshots", None)
+            .await?
+    {
+        return Ok(value);
+    }
+    let value = state.vndb.screenshots(vndb_id).await?;
+    state
+        .library
+        .cache_vndb(vndb_id.to_owned(), "screenshots", value.clone())
+        .await?;
+    Ok(value)
+}
+
+pub(crate) async fn load_characters(
+    state: &AppState,
+    vndb_id: &str,
+    refresh: bool,
+) -> AppResult<Vec<VndbCharacter>> {
+    validate_vndb_id(vndb_id)?;
+    if !refresh
+        && let Some(value) = state
+            .library
+            .cached_vndb(
+                vndb_id.to_owned(),
+                "characters",
+                Some(time::OffsetDateTime::now_utc().unix_timestamp() - 24 * 60 * 60),
+            )
+            .await?
+    {
+        return Ok(value);
+    }
+    let value = state.vndb.characters(vndb_id).await?;
+    state
+        .library
+        .cache_vndb(vndb_id.to_owned(), "characters", value.clone())
+        .await?;
+    Ok(value)
+}
+
 #[tauri::command]
 pub async fn vndb_get_overview(
     state: State<'_, AppState>,
     vndb_id: String,
     refresh: bool,
 ) -> AppResult<VndbOverview> {
-    validate_vndb_id(&vndb_id)?;
-    if !refresh
-        && let Some(value) = state
-            .library
-            .cached_vndb(vndb_id.clone(), "overview", None)
-            .await?
-    {
-        return Ok(value);
-    }
-    let value = state.vndb.overview(&vndb_id).await?;
-    state
-        .library
-        .cache_vndb(vndb_id, "overview", value.clone())
-        .await?;
-    Ok(value)
+    load_overview(&state, &vndb_id, refresh).await
 }
 
 #[tauri::command]
@@ -43,21 +99,7 @@ pub async fn vndb_get_screenshots(
     vndb_id: String,
     refresh: bool,
 ) -> AppResult<Vec<VndbScreenshot>> {
-    validate_vndb_id(&vndb_id)?;
-    if !refresh
-        && let Some(value) = state
-            .library
-            .cached_vndb(vndb_id.clone(), "screenshots", None)
-            .await?
-    {
-        return Ok(value);
-    }
-    let value = state.vndb.screenshots(&vndb_id).await?;
-    state
-        .library
-        .cache_vndb(vndb_id, "screenshots", value.clone())
-        .await?;
-    Ok(value)
+    load_screenshots(&state, &vndb_id, refresh).await
 }
 
 #[tauri::command]
@@ -74,25 +116,7 @@ pub async fn vndb_get_characters(
     vndb_id: String,
     refresh: bool,
 ) -> AppResult<Vec<VndbCharacter>> {
-    validate_vndb_id(&vndb_id)?;
-    if !refresh
-        && let Some(value) = state
-            .library
-            .cached_vndb(
-                vndb_id.clone(),
-                "characters",
-                Some(time::OffsetDateTime::now_utc().unix_timestamp() - 24 * 60 * 60),
-            )
-            .await?
-    {
-        return Ok(value);
-    }
-    let value = state.vndb.characters(&vndb_id).await?;
-    state
-        .library
-        .cache_vndb(vndb_id, "characters", value.clone())
-        .await?;
-    Ok(value)
+    load_characters(&state, &vndb_id, refresh).await
 }
 
 #[tauri::command]

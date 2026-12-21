@@ -49,6 +49,7 @@ function listItem(id: string): GameListItem {
     favorite: false,
     hidden: false,
     executableConfigured: true,
+    steam: false,
     running: false
   };
 }
@@ -237,7 +238,20 @@ describe('frontend trust-boundary helpers', () => {
         closeToTray: true,
         onGameLaunch: 'none',
         checkUpdates: true,
-        idleDetection: false
+        idleDetection: false,
+        remotePlay: {
+          enabled: false,
+          audio: true,
+          quality: 'medium',
+          fps: 60,
+          hardwareEncoder: true,
+          inputMode: 'sendInput',
+          discovery: true,
+          allowKeyboard: true,
+          allowSystemKeys: false,
+          port: 48010,
+          serverName: null
+        }
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

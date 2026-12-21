@@ -43,7 +43,7 @@ pub fn auto_scale(app: &AppHandle, game_id: String) {
     });
 }
 
-fn wait_for_window(app: &AppHandle, game_id: &str) -> Option<isize> {
+pub(crate) fn wait_for_window(app: &AppHandle, game_id: &str) -> Option<isize> {
     let sessions = &app.state::<AppState>().sessions;
     let deadline = Instant::now() + WINDOW_TIMEOUT;
     let mut seen: Option<(isize, Instant)> = None;

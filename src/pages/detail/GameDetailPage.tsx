@@ -25,6 +25,7 @@ import { useConfirm } from '@/components/ConfirmProvider';
 import { CoverImage } from '@/components/CoverImage';
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
+import { SteamBadge } from '@/components/SteamBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -347,6 +348,9 @@ export default function GameDetailPage() {
                   eager
                   displayWidth={192}
                 />
+                {data.steamAppId !== null && (
+                  <SteamBadge className="absolute top-2 left-2" />
+                )}
                 {isRunning && (
                   <span className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
                     <i className="size-2 animate-pulse rounded-full bg-green-500" />{' '}

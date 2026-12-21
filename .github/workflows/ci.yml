@@ -72,3 +72,26 @@ jobs:
 
       - name: Run ${{ matrix.task }}
         run: ${{ matrix.run }}
+
+  android:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mobile/vnexus-play
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        run: |
+          if (!(Test-Path "$env:ANDROID_HOME/platforms/android-37.2/android.jar") -or
+              !(Test-Path "$env:ANDROID_HOME/build-tools/36.0.0/aapt2.exe")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" --install "platforms;android-37.2" "build-tools;36.0.0"
+          }
+
+      - name: Test and build VNexus Play
+        run: .\gradlew.bat --no-daemon testDebugUnitTest assembleRelease

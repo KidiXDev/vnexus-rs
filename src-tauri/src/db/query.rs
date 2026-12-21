@@ -115,7 +115,7 @@ impl Database {
     }
 }
 
-const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags,g.hidden";
+const LIST_COLUMNS: &str = "g.id,g.vndb_id,g.title,g.alternate_title,g.developer,g.custom_tags,g.cover_320,g.cover_640,g.playtime_seconds,g.last_played_at,g.favorite,(g.executable_path IS NOT NULL),g.remote_tags,g.hidden,(g.steam_app_id IS NOT NULL)";
 
 fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
     let mut tags: Vec<String> = row_json(row, 5)?;
@@ -141,6 +141,7 @@ fn map_list(row: &Row<'_>) -> rusqlite::Result<GameListItem> {
         favorite: row.get(10)?,
         hidden: row.get(13)?,
         executable_configured: row.get(11)?,
+        steam: row.get(14)?,
         running: false,
     })
 }
