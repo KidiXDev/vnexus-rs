@@ -1,38 +1,48 @@
 package com.kidixdev.vnexusplay.ui.companion
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -48,6 +58,15 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
+import com.kidixdev.vnexusplay.ui.components.EmptyStateView
+import com.kidixdev.vnexusplay.ui.components.ErrorStateView
+import com.kidixdev.vnexusplay.ui.components.ShimmerBox
+import com.kidixdev.vnexusplay.ui.components.TagPill
+import com.kidixdev.vnexusplay.ui.components.rememberShimmerState
+import com.kidixdev.vnexusplay.ui.theme.VNexusBlueInk
+import com.kidixdev.vnexusplay.ui.theme.VNexusBlueWash
+import com.kidixdev.vnexusplay.ui.theme.appBackground
+import com.kidixdev.vnexusplay.ui.theme.tabular
 import org.json.JSONObject
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -79,10 +98,12 @@ fun WalkthroughView(
 ) {
     val history = remember(gameId) { mutableStateListOf<String>() }
     var loaded by remember(gameId) { mutableStateOf<Loaded>(Loaded.Loading) }
+    var retryToken by remember(gameId) { mutableIntStateOf(0) }
     val url = history.lastOrNull()
     BackHandler(enabled = history.size > 1) { history.removeAt(history.lastIndex) }
 
-    LaunchedEffect(gameId) {
+    LaunchedEffect(gameId, retryToken) {
+        if (history.isNotEmpty()) return@LaunchedEffect
         loaded = Loaded.Loading
         try {
             val found = call("walkthrough.find", mapOf("gameId" to gameId))?.stringOrNull("url")
@@ -92,7 +113,7 @@ fun WalkthroughView(
             loaded = Loaded.Failed(error.message ?: "The walkthrough couldn't be loaded.")
         }
     }
-    LaunchedEffect(url) {
+    LaunchedEffect(url, retryToken) {
         url ?: return@LaunchedEffect
         loaded = Loaded.Loading
         loaded = try {
@@ -103,44 +124,122 @@ fun WalkthroughView(
         }
     }
 
-    Surface(modifier, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { Column {
-        if (history.size > 1) {
-            IconButton(onClick = { history.removeAt(history.lastIndex) }) {
-                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+    Surface(modifier, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.fillMaxSize()) {
+            if (history.size > 1) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 12.dp),
+                    ) {
+                        IconButton(onClick = { history.removeAt(history.lastIndex) }, modifier = Modifier.size(36.dp)) {
+                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Previous page", modifier = Modifier.size(18.dp))
+                        }
+                        Text("Back to previous page", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            AnimatedContent(
+                targetState = loaded,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                label = "walkthrough-state",
+                modifier = Modifier.weight(1f),
+            ) { current ->
+                when (current) {
+                    Loaded.Loading -> WalkthroughSkeleton()
+                    Loaded.None -> EmptyStateView(
+                        icon = R.drawable.ic_book,
+                        title = "No walkthrough found",
+                        subtitle = "No matching Seiya Saiga guide was found for this visual novel.",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    is Loaded.Failed -> ErrorStateView(
+                        title = "Couldn't load walkthrough",
+                        message = current.message,
+                        onRetry = { retryToken++ },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    is Loaded.Page -> PageContent(current.page, ticks, onLink = { history += it })
+                }
             }
         }
-        when (val current = loaded) {
-            Loaded.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            Loaded.None -> Message("No walkthrough found for this game.")
-            is Loaded.Failed -> Message(current.message, error = true)
-            is Loaded.Page -> PageContent(current.page, ticks, onLink = { history += it })
-        }
-    } }
+    }
 }
 
 @Composable
-private fun Message(text: String, error: Boolean = false) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, textAlign = TextAlign.Center, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+private fun WalkthroughSkeleton() {
+    val shimmer = rememberShimmerState()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ShimmerBox(Modifier.fillMaxWidth(0.65f).height(24.dp), RoundedCornerShape(8.dp), shimmer)
+        ShimmerBox(Modifier.fillMaxWidth().height(40.dp), MaterialTheme.shapes.medium, shimmer)
+        repeat(6) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ShimmerBox(Modifier.weight(1f).height(46.dp), MaterialTheme.shapes.small, shimmer)
+                ShimmerBox(Modifier.weight(2f).height(46.dp), MaterialTheme.shapes.small, shimmer)
+            }
+        }
     }
 }
 
 @Composable
 private fun PageContent(page: WalkPage, ticks: WalkthroughTicks, onLink: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     var checked by remember(page.url) { mutableStateOf(ticks.get(page.url)) }
+    val totalChoices = remember(page) {
+        page.rows.sumOf { row ->
+            row.sumOf { cell -> cell.lines.count { it is WalkLine.Text && it.choice != null } }
+        }
+    }
     val toggle = { choice: Int, on: Boolean ->
         checked = if (on) checked + choice else checked - choice
         ticks.set(page.url, checked)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
-        item { Text(page.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp)) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = page.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (totalChoices > 0) {
+                    TagPill(
+                        text = "${checked.size}/$totalChoices",
+                        icon = R.drawable.ic_check,
+                        containerColor = VNexusBlueWash,
+                        contentColor = VNexusBlueInk,
+                        borderColor = colors.primary.copy(alpha = 0.35f),
+                    )
+                }
+            }
+        }
         itemsIndexed(page.rows) { _, row ->
             if (row.isEmpty()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 return@itemsIndexed
             }
             // shortcut: rowSpan is ignored, so spanning cells sit in their first row only. Fine for Seiya Saiga's choice tables.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 row.forEach { cell -> CellContent(cell, checked, toggle, onLink, Modifier.weight(cell.colSpan.toFloat())) }
             }
         }
@@ -158,14 +257,14 @@ private fun CellContent(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .background(if (cell.header) colors.surfaceVariant else colors.surfaceContainer)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(if (cell.header) colors.surfaceContainerHigh else colors.surfaceContainer)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = if (cell.centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         cell.lines.forEach { line ->
             when (line) {
                 WalkLine.Gap -> Spacer(Modifier.height(8.dp))
-                WalkLine.Rule -> HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                WalkLine.Rule -> HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.outlineVariant)
                 is WalkLine.Text -> {
                     val text = spansText(line.spans, onLink, colors.primary, colors.onSurfaceVariant, cell.header)
                     val choice = line.choice
@@ -211,12 +310,25 @@ fun WalkthroughScreen(
     ticks: WalkthroughTicks,
     onBack: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Scaffold(
+        modifier = Modifier.appBackground(),
+        containerColor = Color.Transparent,
+        contentColor = colors.onBackground,
         topBar = {
             TopAppBar(
-                title = { Text("Walkthrough") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") } },
+                title = { Text("Walkthrough", style = MaterialTheme.typography.titleMedium) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colors.surfaceContainer.copy(alpha = 0.92f),
+                ),
             )
         },
-    ) { padding -> WalkthroughView(gameId, call, ticks, Modifier.fillMaxSize().padding(padding)) }
+    ) { padding ->
+        WalkthroughView(gameId, call, ticks, Modifier.fillMaxSize().padding(padding))
+    }
 }

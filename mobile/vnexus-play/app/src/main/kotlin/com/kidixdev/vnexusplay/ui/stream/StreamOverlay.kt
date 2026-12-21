@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -59,10 +60,20 @@ private sealed interface Overlay {
 }
 
 @Composable
-fun StreamOverlay(state: StreamState, engineName: String, onRetry: () -> Unit, onExit: () -> Unit) {
+fun StreamOverlay(
+    state: StreamState,
+    showVideo: Boolean,
+    engineName: String,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+) {
     val overlay = when (state) {
         StreamState.Connecting, is StreamState.Pairing -> Overlay.Status("Connecting to $engineName")
-        is StreamState.Streaming -> if (state.width == 0) Overlay.Status("Waiting for the picture") else Overlay.None
+        is StreamState.Streaming -> when {
+            !showVideo -> Overlay.Status("Connecting to $engineName")
+            state.width == 0 -> Overlay.Status("Waiting for the picture")
+            else -> Overlay.None
+        }
         is StreamState.Ended -> Overlay.Ended(state)
         is StreamState.WaitingForGame -> Overlay.Waiting(state)
     }
@@ -76,7 +87,10 @@ fun StreamOverlay(state: StreamState, engineName: String, onRetry: () -> Unit, o
         label = "stream-overlay",
     ) { current ->
         if (current == Overlay.None) return@AnimatedContent
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
             when (current) {
                 is Overlay.Status -> StatusPanel(current.text)
                 is Overlay.Ended -> EndedCard(current.state, onRetry = onRetry, onExit = onExit)

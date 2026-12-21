@@ -56,14 +56,17 @@ fun Radar(modifier: Modifier = Modifier) {
     )
     Box(modifier.size(168.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            val inner = 30.dp.toPx()
+            // Start well inside the 56.dp center tile so rings emerge seamlessly from behind it
+            val inner = 12.dp.toPx()
             val outer = size.minDimension / 2
             repeat(RADAR_RINGS) { ring ->
                 val phase = (progress + ring.toFloat() / RADAR_RINGS) % 1f
+                val fadeIn = (phase / 0.22f).coerceIn(0f, 1f)
+                val fadeOut = (1f - phase).coerceIn(0f, 1f)
                 drawCircle(
                     color = colors.primary,
                     radius = lerp(inner, outer, phase),
-                    alpha = (1f - phase) * 0.45f,
+                    alpha = fadeIn * fadeOut * 0.5f,
                     style = Stroke(1.5.dp.toPx()),
                 )
             }
@@ -72,6 +75,7 @@ fun Radar(modifier: Modifier = Modifier) {
             icon = R.drawable.ic_desktop,
             container = colors.primaryContainer,
             content = colors.onPrimaryContainer,
+            border = colors.primary.copy(alpha = 0.28f),
             size = 56.dp,
         )
     }

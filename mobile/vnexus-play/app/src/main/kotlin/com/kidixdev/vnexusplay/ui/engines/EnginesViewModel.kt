@@ -5,16 +5,19 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.kidixdev.vnexusplay.AppContainer
 import com.kidixdev.vnexusplay.VNexusPlayApp
 import com.kidixdev.vnexusplay.data.DiscoveredEngine
-import com.kidixdev.vnexusplay.data.EngineDiscovery
 import com.kidixdev.vnexusplay.data.PairedEngine
 import com.kidixdev.vnexusplay.data.StreamPrefs
-import com.kidixdev.vnexusplay.data.StreamPrefsStore
-import com.kidixdev.vnexusplay.data.TrustStore
+import com.kidixdev.vnexusplay.stream.ConnectionTestState
+import com.kidixdev.vnexusplay.stream.runStandaloneConnectionTest
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,13 +35,21 @@ data class EnginesUiState(
 )
 
 class EnginesViewModel(
-    private val discovery: EngineDiscovery,
-    private val trustStore: TrustStore,
-    private val streamPrefs: StreamPrefsStore,
+    private val container: AppContainer,
+    private val screenWidth: Int,
+    private val screenHeight: Int,
 ) : ViewModel() {
+    private val discovery = container.discovery
+    private val trustStore = container.trustStore
+    private val streamPrefs = container.streamPrefs
+
     private val discovered = MutableStateFlow<List<DiscoveredEngine>?>(null)
     private val scanning = MutableStateFlow(false)
     private val scanLock = Mutex()
+
+    private val testFlow = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
+    val connectionTest: StateFlow<ConnectionTestState> = testFlow.asStateFlow()
+    private var testJob: Job? = null
 
     val state = combine(discovered, scanning, trustStore.engines) { found, busy, paired ->
         EnginesUiState(
@@ -71,6 +82,30 @@ class EnginesViewModel(
 
     fun setPrefs(engine: PairedEngine, prefs: StreamPrefs) = streamPrefs.set(engine.fingerprint, prefs)
 
+    fun testConnection(engine: PairedEngine) {
+        if (testFlow.value is ConnectionTestState.Running) return
+        testJob?.cancel()
+        testJob = viewModelScope.launch {
+            val outcome = runStandaloneConnectionTest(
+                engine = engine,
+                deviceName = container.deviceName,
+                screenWidth = screenWidth,
+                screenHeight = screenHeight,
+                identity = { container.identity },
+                trustedFingerprints = trustStore.fingerprints,
+                wifi = container.wifi(),
+                onProgress = { progress -> testFlow.value = progress },
+            )
+            testFlow.value = outcome
+        }
+    }
+
+    fun resetConnectionTest() {
+        testJob?.cancel()
+        testJob = null
+        testFlow.value = ConnectionTestState.Idle
+    }
+
     private suspend fun scan() {
         if (!scanLock.tryLock()) return
         scanning.value = true
@@ -85,8 +120,13 @@ class EnginesViewModel(
     companion object {
         val Factory = viewModelFactory {
             initializer {
-                val container = (this[APPLICATION_KEY] as VNexusPlayApp).container
-                EnginesViewModel(container.discovery, container.trustStore, container.streamPrefs)
+                val app = this[APPLICATION_KEY] as VNexusPlayApp
+                val metrics = app.resources.displayMetrics
+                EnginesViewModel(
+                    app.container,
+                    maxOf(metrics.widthPixels, metrics.heightPixels),
+                    minOf(metrics.widthPixels, metrics.heightPixels),
+                )
             }
         }
     }

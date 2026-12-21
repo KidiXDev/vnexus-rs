@@ -6,6 +6,7 @@ import android.provider.Settings
 import com.kidixdev.vnexusplay.data.CoverCache
 import com.kidixdev.vnexusplay.data.DeviceIdentity
 import com.kidixdev.vnexusplay.data.EngineDiscovery
+import com.kidixdev.vnexusplay.data.RemoteImageCache
 import com.kidixdev.vnexusplay.data.StreamPrefsStore
 import com.kidixdev.vnexusplay.data.TrustStore
 import com.kidixdev.vnexusplay.data.currentWifi
@@ -18,6 +19,7 @@ class AppContainer(private val context: Context) {
     val streamPrefs = StreamPrefsStore(context)
     val discovery = EngineDiscovery(context)
     val covers = CoverCache(File(context.cacheDir, "covers"))
+    val remoteImages = RemoteImageCache(File(context.cacheDir, "remote_images"))
     val walkthroughTicks = WalkthroughTicks(context)
     val identity: ClientIdentity by lazy { DeviceIdentity.load() }
     val deviceName: String =

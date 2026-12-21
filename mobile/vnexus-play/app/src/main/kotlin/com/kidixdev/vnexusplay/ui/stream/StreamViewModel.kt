@@ -66,9 +66,19 @@ class StreamViewModel(
     suspend fun call(method: String, params: Map<String, Any?> = emptyMap(), timeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS): JSONObject? =
         session.value.app.call(method, params, timeoutMs)
 
-    suspend fun cover(key: String, gameId: String) = container.covers.load(key) {
-        call("game.cover", mapOf("id" to gameId))?.stringOrNull("webpBase64")?.let { Base64.decode(it, Base64.DEFAULT) }
+    fun cachedCover(key: String) = container.covers.cached(key)
+
+    suspend fun cover(key: String, gameId: String, large: Boolean = false) = container.covers.load(key) {
+        val params = if (large) mapOf("id" to gameId, "size" to "large") else mapOf("id" to gameId)
+        val response = runCatching { call("game.cover", params) }
+            .recoverCatching { if (large) call("game.cover", mapOf("id" to gameId)) else throw it }
+            .getOrNull()
+        response?.stringOrNull("webpBase64")?.let { Base64.decode(it, Base64.DEFAULT) }
     }
+
+    fun cachedRemoteImage(url: String, maxDimension: Int) = container.remoteImages.cached(url, maxDimension)
+
+    suspend fun remoteImage(url: String, maxDimension: Int = 720) = container.remoteImages.load(url, maxDimension)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val tests = session.flatMapLatest { it.tests }

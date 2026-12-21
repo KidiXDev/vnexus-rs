@@ -34,8 +34,12 @@ private const val READ_TIMEOUT_MS = 10_000
 private const val PING_INTERVAL_MS = 2_000L
 private const val STATS_INTERVAL_MS = 1_000L
 private const val KEYFRAME_THROTTLE_MS = 500L
-private const val TEST_PINGS = 10
-private const val TEST_PING_SPACING_MS = 100L
+private const val TEST_PINGS = 12
+private const val TEST_PING_SPACING_MS = 75L
+private const val TEST_BETWEEN_STEPS_DELAY_MS = 420L
+private const val TEST_STABILITY_DELAY_MS = 550L
+private const val TEST_LOADED_PING_INTERVAL_NS = 140_000_000L
+private const val TEST_PROGRESS_INTERVAL_NS = 60_000_000L
 private const val TEST_TIMEOUT_MS = 30_000L
 
 sealed interface StreamState {
@@ -57,7 +61,11 @@ sealed interface StreamState {
 
 sealed interface ConnectionTestState {
     data object Idle : ConnectionTestState
-    data object Running : ConnectionTestState
+    data class Running(
+        val phase: ConnectionTestPhase = ConnectionTestPhase.Latency,
+        val progress: Float = 0f,
+        val liveRttMs: Double? = null,
+    ) : ConnectionTestState
     data class Done(val result: ConnectionResult) : ConnectionTestState
     data class Failed(val message: String) : ConnectionTestState
 }
@@ -75,8 +83,15 @@ class StreamSession(
     private val test = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
     val tests: StateFlow<ConnectionTestState> = test.asStateFlow()
     private val latency = LatencyStats()
+    @Volatile private var testIdleLatency: LatencyStats? = null
+    @Volatile private var testLoadedLatency: LatencyStats? = null
+    @Volatile private var probeActive = false
     @Volatile private var probe: ProbeMeter? = null
     @Volatile private var testWifi: WifiLink? = null
+    @Volatile private var lastProbeStartedMs = 0L
+    @Volatile private var lastLoadedPingNs = 0L
+    @Volatile private var lastProgressEmitNs = 0L
+    @Volatile private var testRunToken = 0L
 
     val app = AppClient(::send)
     private val counters = StreamStats()
@@ -117,24 +132,63 @@ class StreamSession(
 
     fun startConnectionTest(wifi: WifiLink?) {
         val streaming = state.value as? StreamState.Streaming ?: return
-        if (!streaming.supports(FEATURE_PROBE) || test.value == ConnectionTestState.Running || closed) return
+        if (!streaming.supports(FEATURE_PROBE) || test.value is ConnectionTestState.Running || closed) return
+        val sinceLast = System.currentTimeMillis() - lastProbeStartedMs
+        if (lastProbeStartedMs > 0L && sinceLast < PROBE_COOLDOWN_MS) {
+            val waitSecs = ((PROBE_COOLDOWN_MS - sinceLast + 999) / 1000).coerceAtLeast(1)
+            test.value = ConnectionTestState.Failed("Wait ${waitSecs}s before running another probe.")
+            return
+        }
         testWifi = wifi
-        probe = ProbeMeter()
-        test.value = ConnectionTestState.Running
+        val idle = LatencyStats(capacity = TEST_PINGS)
+        val loaded = LatencyStats(capacity = 32)
+        testIdleLatency = idle
+        testLoadedLatency = loaded
+        probeActive = false
+        lastProgressEmitNs = 0L
+        val token = ++testRunToken
+        probe = ProbeMeter(expectedBytes = PROBE_BYTES)
+        test.value = ConnectionTestState.Running(ConnectionTestPhase.Latency, 0.08f)
         repeat(TEST_PINGS) { index ->
             sender.schedule(
-                { runCatching { client?.send(ClientMessages.ping(System.nanoTime() / 1_000)) } },
-                index * TEST_PING_SPACING_MS,
+                {
+                    if (testRunToken != token) return@schedule
+                    runCatching { client?.send(ClientMessages.ping(System.nanoTime() / 1_000)) }
+                    if (test.value is ConnectionTestState.Running && !probeActive) {
+                        val p = 0.08f + 0.30f * ((index + 1).toFloat() / TEST_PINGS)
+                        test.value = ConnectionTestState.Running(ConnectionTestPhase.Latency, p, idle.rttMs())
+                    }
+                },
+                180L + index * TEST_PING_SPACING_MS,
                 TimeUnit.MILLISECONDS,
             )
         }
-        sender.schedule({ runCatching { client?.send(ClientMessages.probe(PROBE_BYTES)) } }, TEST_PINGS * TEST_PING_SPACING_MS, TimeUnit.MILLISECONDS)
-        sender.schedule({
-            if (test.value == ConnectionTestState.Running) {
-                probe = null
-                test.value = ConnectionTestState.Failed("The connection test timed out.")
-            }
-        }, TEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        sender.schedule(
+            {
+                if (testRunToken != token || test.value !is ConnectionTestState.Running) return@schedule
+                probeActive = true
+                lastProbeStartedMs = System.currentTimeMillis()
+                lastLoadedPingNs = System.nanoTime()
+                lastProgressEmitNs = 0L
+                test.value = ConnectionTestState.Running(ConnectionTestPhase.Throughput, 0.40f, idle.rttMs())
+                runCatching { client?.send(ClientMessages.probe(PROBE_BYTES)) }
+            },
+            180L + TEST_PINGS * TEST_PING_SPACING_MS + TEST_BETWEEN_STEPS_DELAY_MS,
+            TimeUnit.MILLISECONDS,
+        )
+        sender.schedule(
+            {
+                if (testRunToken == token && test.value is ConnectionTestState.Running) {
+                    probe = null
+                    probeActive = false
+                    testIdleLatency = null
+                    testLoadedLatency = null
+                    test.value = ConnectionTestState.Failed("The connection test timed out.")
+                }
+            },
+            TEST_TIMEOUT_MS,
+            TimeUnit.MILLISECONDS,
+        )
     }
 
     fun attachSurface(surface: Surface?) {
@@ -221,8 +275,35 @@ class StreamSession(
                 if (message.encoding == AUDIO_PCM_S16LE) audio.configure(message.sampleRate, message.channels)
             is ServerMessage.AudioFrame -> audio.write(message.data)
             is ServerMessage.Bye -> throw StreamEnded(message.reason)
-            is ServerMessage.Pong -> latency.add((System.nanoTime() / 1_000 - message.clientTime) / 1_000.0)
-            is ServerMessage.ProbeData -> probe?.onData(message.size, System.nanoTime())
+            is ServerMessage.Pong -> {
+                val rttMs = ((System.nanoTime() / 1_000 - message.clientTime) / 1_000.0).coerceAtLeast(0.0)
+                latency.add(rttMs)
+                if (probeActive) {
+                    testLoadedLatency?.add(rttMs)
+                } else {
+                    testIdleLatency?.add(rttMs)
+                }
+            }
+            is ServerMessage.ProbeData -> {
+                val now = System.nanoTime()
+                val meter = probe
+                if (meter != null) {
+                    meter.onData(message.size, now)
+                    if (now - lastLoadedPingNs >= TEST_LOADED_PING_INTERVAL_NS) {
+                        lastLoadedPingNs = now
+                        send(ClientMessages.ping(now / 1_000))
+                    }
+                    if (now - lastProgressEmitNs >= TEST_PROGRESS_INTERVAL_NS) {
+                        lastProgressEmitNs = now
+                        val progress = 0.40f + 0.48f * meter.progress()
+                        test.value = ConnectionTestState.Running(
+                            phase = ConnectionTestPhase.Throughput,
+                            progress = progress,
+                            liveRttMs = testIdleLatency?.rttMs() ?: latency.rttMs(),
+                        )
+                    }
+                }
+            }
             is ServerMessage.ProbeDone -> finishConnectionTest()
             is ServerMessage.AppReply -> app.onReply(message.id, message.more, message.chunk)
             is ServerMessage.AppEvent -> app.onEvent(message.body)
@@ -241,13 +322,44 @@ class StreamSession(
     private fun finishConnectionTest() {
         val meter = probe ?: return
         probe = null
-        val goodput = meter.goodputMbps(System.nanoTime())
-        val rtt = latency.rttMs()
-        test.value = if (goodput == null || rtt == null) {
-            ConnectionTestState.Failed("The connection test didn't get enough data.")
-        } else {
-            ConnectionTestState.Done(ConnectionResult(goodput, rtt, latency.jitterMs() ?: 0.0, testWifi))
+        probeActive = false
+        val idle = testIdleLatency
+        val loaded = testLoadedLatency
+        testIdleLatency = null
+        testLoadedLatency = null
+        val token = testRunToken
+
+        val now = System.nanoTime()
+        val goodput = meter.goodputMbps(now)
+        val rtt = idle?.rttMs() ?: latency.rttMs()
+        val jitter = idle?.jitterMs() ?: latency.jitterMs() ?: 0.0
+        val p95 = idle?.p95Ms() ?: latency.p95Ms() ?: rtt
+        val loadedRtt = loaded?.rttMs() ?: rtt
+        val windows = meter.windowMbps(now)
+        if (goodput == null || rtt == null) {
+            test.value = ConnectionTestState.Failed("The connection test didn't get enough data.")
+            return
         }
+        val loadSpike = ((loadedRtt ?: rtt) - rtt).coerceAtLeast(0.0)
+        val result = ConnectionResult(
+            goodputMbps = goodput,
+            rttMs = rtt,
+            jitterMs = jitter,
+            wifi = testWifi,
+            p95RttMs = p95 ?: rtt,
+            loadSpikeMs = loadSpike,
+            windowMbps = windows,
+        )
+        test.value = ConnectionTestState.Running(ConnectionTestPhase.Stability, 0.96f, rtt)
+        sender.schedule(
+            {
+                if (testRunToken == token && test.value is ConnectionTestState.Running) {
+                    test.value = ConnectionTestState.Done(result)
+                }
+            },
+            TEST_STABILITY_DELAY_MS,
+            TimeUnit.MILLISECONDS,
+        )
     }
 
     private fun requestKeyframe(force: Boolean = false) {

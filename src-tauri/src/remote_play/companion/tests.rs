@@ -36,8 +36,28 @@ fn unknown_methods_and_fields_are_refused() {
         Request::WalkthroughFind { game_id } if game_id == "g"
     ));
     assert!(matches!(
-        parse(json!({ "method": "library.list", "search": "ever", "sort": "title" })).unwrap(),
-        Request::LibraryList { search, sort: GameSort::Title, cursor: None, .. } if search == "ever"
+        parse(json!({ "method": "library.list", "search": "ever", "filter": "favorite", "sort": "title" })).unwrap(),
+        Request::LibraryList { search, filter: LibraryFilter::Favorite, sort: GameSort::Title, cursor: None, .. } if search == "ever"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "game.cover", "id": "g", "size": "large" })).unwrap(),
+        Request::GameCover { id, size: CoverSize::Large } if id == "g"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "game.favorite", "id": "g", "favorite": true })).unwrap(),
+        Request::GameFavorite { id, favorite: true } if id == "g"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "vndb.overview", "vndbId": "v17" })).unwrap(),
+        Request::VndbOverview { vndb_id } if vndb_id == "v17"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "vndb.screenshots", "vndbId": "v17" })).unwrap(),
+        Request::VndbScreenshots { vndb_id, refresh: false } if vndb_id == "v17"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "vndb.characters", "vndbId": "v17", "refresh": true })).unwrap(),
+        Request::VndbCharacters { vndb_id, refresh: true } if vndb_id == "v17"
     ));
 }
 
@@ -94,18 +114,23 @@ fn library_items_and_details_are_slim() {
         json!({
             "id": created.id,
             "title": "Ever17",
+            "developer": "Dev",
             "coverKey": "0123abcd-320.webp",
             "running": true,
+            "favorite": false,
+            "steam": false,
             "playtimeSecs": 0,
             "lastPlayedAt": null,
         })
     );
 
     let detail = db.get_game(&created.id).unwrap();
-    let slim = slim_detail(&detail, false);
+    let slim = slim_detail(&detail, false, &VndbContentConfig::default());
     assert_eq!(slim["developer"], "Dev");
     assert_eq!(slim["missing"], false);
     assert_eq!(slim["steam"], false);
+    assert_eq!(slim["favorite"], false);
+    assert_eq!(slim["vndbContent"]["spoiler"], "none");
     assert!(slim.get("executablePath").is_none(), "paths stay on the PC");
 }
 

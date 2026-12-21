@@ -1,10 +1,13 @@
 use crate::{
     app::{AppState, background},
-    commands::translator::run_action,
+    commands::{
+        translator::run_action,
+        vndb::{load_characters, load_overview, load_screenshots},
+    },
     error::{AppError, AppResult},
     models::{
         GameDetail, GameListItem, GameListQuery, GameSort, LibraryFilter, SortDirection,
-        Walkthrough,
+        VndbContentConfig, Walkthrough,
     },
     translator::models::TranslatorAction,
 };
@@ -16,6 +19,14 @@ use tauri::{AppHandle, Manager};
 
 const PAGE_SIZE: u16 = 48;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum CoverSize {
+    #[default]
+    Small,
+    Large,
+}
+
 /// Everything a paired phone may ask. Anything else fails to parse and changes nothing.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "method", rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -24,6 +35,8 @@ enum Request {
     LibraryList {
         #[serde(default)]
         search: String,
+        #[serde(default)]
+        filter: LibraryFilter,
         #[serde(default)]
         sort: GameSort,
         #[serde(default)]
@@ -34,7 +47,27 @@ enum Request {
     #[serde(rename = "game.get")]
     GameGet { id: String },
     #[serde(rename = "game.cover")]
-    GameCover { id: String },
+    GameCover {
+        id: String,
+        #[serde(default)]
+        size: CoverSize,
+    },
+    #[serde(rename = "game.favorite")]
+    GameFavorite { id: String, favorite: bool },
+    #[serde(rename = "vndb.overview")]
+    VndbOverview { vndb_id: String },
+    #[serde(rename = "vndb.screenshots")]
+    VndbScreenshots {
+        vndb_id: String,
+        #[serde(default)]
+        refresh: bool,
+    },
+    #[serde(rename = "vndb.characters")]
+    VndbCharacters {
+        vndb_id: String,
+        #[serde(default)]
+        refresh: bool,
+    },
     #[serde(rename = "session.current")]
     SessionCurrent,
     #[serde(rename = "session.launch")]
@@ -94,6 +127,7 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
     match request {
         Request::LibraryList {
             search,
+            filter,
             sort,
             direction,
             cursor,
@@ -103,7 +137,7 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
                 cursor,
                 limit: PAGE_SIZE,
                 search,
-                filter: LibraryFilter::All,
+                filter,
                 sort,
                 direction,
             };
@@ -113,16 +147,51 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
                 .iter()
                 .map(|game| slim_item(game, state.sessions.is_running(&game.id)))
                 .collect();
-            Ok(json!({ "items": items, "nextCursor": page.next_cursor }))
+            Ok(json!({
+                "items": items,
+                "nextCursor": page.next_cursor,
+                "filteredCount": page.filtered_count,
+            }))
         }
         Request::GameGet { id } => {
             let game = game(app, id).await?;
-            Ok(slim_detail(&game, state.sessions.is_running(&game.id)))
+            let content = state
+                .config
+                .read()
+                .expect("config lock")
+                .vndb_content
+                .clone();
+            Ok(slim_detail(
+                &game,
+                state.sessions.is_running(&game.id),
+                &content,
+            ))
         }
-        Request::GameCover { id } => {
+        Request::GameCover { id, size } => {
             let game = game(app, id).await?;
             let root = covers_root(app)?;
-            background(move || Ok(read_cover(&root, game.cover_320.as_deref()))).await
+            let path = match size {
+                CoverSize::Small => game.cover_320,
+                CoverSize::Large => game.cover_640.or(game.cover_320),
+            };
+            background(move || Ok(read_cover(&root, path.as_deref()))).await
+        }
+        Request::GameFavorite { id, favorite } => {
+            let library = state.library.clone();
+            background(move || library.favorite(&id, favorite)).await?;
+            Ok(json!({ "favorite": favorite }))
+        }
+        Request::VndbOverview { vndb_id } => {
+            let overview = load_overview(&state, &vndb_id, false).await?;
+            Ok(json!(overview))
+        }
+        Request::VndbScreenshots { vndb_id, refresh } => {
+            let items = load_screenshots(&state, &vndb_id, refresh).await?;
+            Ok(json!({ "items": items }))
+        }
+        Request::VndbCharacters { vndb_id, refresh } => {
+            let items = load_characters(&state, &vndb_id, refresh).await?;
+            Ok(json!({ "items": items }))
         }
         Request::SessionCurrent => {
             let running: Vec<String> = state
@@ -211,20 +280,34 @@ fn slim_item(game: &GameListItem, running: bool) -> Value {
     json!({
         "id": game.id,
         "title": game.title,
+        "developer": game.developer,
         "coverKey": game.cover_320.as_deref().and_then(cover_key),
         "running": running,
+        "favorite": game.favorite,
+        "steam": game.steam,
         "playtimeSecs": game.playtime_seconds,
         "lastPlayedAt": game.last_played_at,
     })
 }
 
-fn slim_detail(game: &GameDetail, running: bool) -> Value {
+fn slim_detail(game: &GameDetail, running: bool, content: &VndbContentConfig) -> Value {
     json!({
         "id": game.id,
+        "vndbId": game.vndb_id,
         "title": game.title,
+        "alternateTitle": game.alternate_title,
         "developer": game.developer,
         "description": game.description,
+        "releaseDate": game.release_date,
+        "rating": game.rating,
+        "favorite": game.favorite,
+        "customTags": game.custom_tags,
+        "remoteTags": game.remote_tags,
+        "platforms": game.platforms,
+        "installSizeBytes": game.install_size_bytes,
+        "launchInJapanese": game.launch_in_japanese,
         "coverKey": game.cover_320.as_deref().and_then(cover_key),
+        "coverLargeKey": game.cover_640.as_deref().or(game.cover_320.as_deref()).and_then(cover_key),
         "playtimeSecs": game.playtime_seconds,
         "lastPlayedAt": game.last_played_at,
         "running": running,
@@ -234,6 +317,7 @@ fn slim_detail(game: &GameDetail, running: bool) -> Value {
             .is_some_and(|path| !Path::new(path).is_file()),
         "steam": game.steam_app_id.is_some(),
         "walkthroughUrl": game.walkthrough_url,
+        "vndbContent": content,
     })
 }
 

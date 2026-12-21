@@ -4,6 +4,18 @@ import android.content.pm.ActivityInfo
 import android.view.SurfaceHolder
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -38,15 +52,38 @@ import com.kidixdev.vnexusplay.ui.companion.LibraryScreen
 import com.kidixdev.vnexusplay.ui.companion.StopGameDialog
 import com.kidixdev.vnexusplay.ui.companion.StreamDrawer
 import com.kidixdev.vnexusplay.ui.companion.WalkthroughScreen
+import com.kidixdev.vnexusplay.ui.components.VNexusMotion
 import com.kidixdev.vnexusplay.ui.theme.VNexusPlayTheme
 import com.kidixdev.vnexusplay.xenon.ClientMessages
 import com.kidixdev.vnexusplay.xenon.FEATURE_APP_CHANNEL
 import com.kidixdev.vnexusplay.xenon.FEATURE_PROBE
 import com.kidixdev.vnexusplay.xenon.FEATURE_STREAM_SETTINGS
 import com.kidixdev.vnexusplay.xenon.FEATURE_TEXT_INPUT
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DrawerWidth = 360.dp
+private const val MIN_CONNECT_LOADING_MS = 650L
+
+private sealed interface CompanionDestination {
+    val depth: Int
+
+    data object Library : CompanionDestination {
+        override val depth = 0
+    }
+
+    data class Game(val gameId: String) : CompanionDestination {
+        override val depth = 1
+    }
+
+    data class Walkthrough(val gameId: String) : CompanionDestination {
+        override val depth = 2
+    }
+
+    data object Video : CompanionDestination {
+        override val depth = 3
+    }
+}
 
 @Composable
 fun StreamScreen(
@@ -60,9 +97,22 @@ fun StreamScreen(
     var wantVideo by rememberSaveable { mutableStateOf(false) }
     var openGame by rememberSaveable { mutableStateOf<String?>(null) }
     var readingWalkthrough by rememberSaveable { mutableStateOf(false) }
+    var librarySettingsOpen by rememberSaveable { mutableStateOf(false) }
+    val libraryTest by viewModel.tests.collectAsStateWithLifecycle()
     val videoActive = streaming?.videoActive == true
     val showVideo = streaming != null && videoActive && (!companion || wantVideo)
     val runningGame = library.running.firstOrNull()
+    var minConnectElapsed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state is StreamState.Connecting) {
+        if (state is StreamState.Connecting) minConnectElapsed = false
+    }
+    LaunchedEffect(minConnectElapsed) {
+        if (!minConnectElapsed) {
+            delay(MIN_CONNECT_LOADING_MS)
+            minConnectElapsed = true
+        }
+    }
 
     LaunchedEffect(companion) {
         if (!companion) return@LaunchedEffect
@@ -86,51 +136,119 @@ fun StreamScreen(
         if (!videoActive) wantVideo = false
     }
 
+    val showCompanion = companion && minConnectElapsed && !showVideo
+    val destination: CompanionDestination = when {
+        showCompanion && readingWalkthrough && openGame != null -> CompanionDestination.Walkthrough(openGame!!)
+        showCompanion && openGame != null -> CompanionDestination.Game(openGame!!)
+        showCompanion -> CompanionDestination.Library
+        else -> CompanionDestination.Video
+    }
+
     VNexusPlayTheme(darkTheme = true) {
-        when {
-            companion && !showVideo && readingWalkthrough && openGame != null -> {
-                BackHandler { readingWalkthrough = false }
-                WalkthroughScreen(
-                    gameId = openGame!!,
-                    call = { method, params -> viewModel.call(method, params) },
-                    ticks = viewModel.ticks,
-                    onBack = { readingWalkthrough = false },
+        AnimatedContent(
+            targetState = destination,
+            transitionSpec = {
+                val enterFloat = tween<Float>(VNexusMotion.PAGE_ENTER_MS, easing = VNexusMotion.EaseOutExpo)
+                val exitFloat = tween<Float>(VNexusMotion.PAGE_EXIT_MS, easing = VNexusMotion.EaseOutExpo)
+                val enterSlide = tween<IntOffset>(VNexusMotion.PAGE_ENTER_MS, easing = VNexusMotion.EaseOutExpo)
+                val exitSlide = tween<IntOffset>(VNexusMotion.PAGE_EXIT_MS, easing = VNexusMotion.EaseOutExpo)
+
+                when {
+                    targetState == CompanionDestination.Video || initialState == CompanionDestination.Video -> {
+                        (fadeIn(enterFloat) + scaleIn(enterFloat, initialScale = 0.96f))
+                            .togetherWith(fadeOut(exitFloat) + scaleOut(exitFloat, targetScale = 0.96f))
+                    }
+                    targetState.depth > initialState.depth -> {
+                        (fadeIn(enterFloat) + slideInHorizontally(enterSlide) { it / 5 })
+                            .togetherWith(fadeOut(exitFloat) + slideOutHorizontally(exitSlide) { -it / 12 } + scaleOut(exitFloat, targetScale = 0.97f))
+                    }
+                    else -> {
+                        (fadeIn(enterFloat) + slideInHorizontally(enterSlide) { -it / 12 } + scaleIn(enterFloat, initialScale = 0.97f))
+                            .togetherWith(fadeOut(exitFloat) + slideOutHorizontally(exitSlide) { it / 5 })
+                    }
+                }
+            },
+            label = "companion-route",
+        ) { target ->
+            when (target) {
+                is CompanionDestination.Walkthrough -> {
+                    BackHandler { readingWalkthrough = false }
+                    WalkthroughScreen(
+                        gameId = target.gameId,
+                        call = { method, params -> viewModel.call(method, params) },
+                        ticks = viewModel.ticks,
+                        onBack = { readingWalkthrough = false },
+                    )
+                }
+                is CompanionDestination.Game -> {
+                    BackHandler { openGame = null }
+                    GameScreen(
+                        gameId = target.gameId,
+                        running = target.gameId in library.running,
+                        videoActive = videoActive,
+                        call = { method, params, timeout -> viewModel.call(method, params, timeout) },
+                        cachedCover = viewModel::cachedCover,
+                        cover = viewModel::cover,
+                        cachedRemoteImage = viewModel::cachedRemoteImage,
+                        remoteImage = viewModel::remoteImage,
+                        onFavoriteChanged = viewModel.library::setFavoriteLocal,
+                        onPlay = { wantVideo = true },
+                        onResume = { wantVideo = true },
+                        onWalkthrough = { readingWalkthrough = true },
+                        onBack = { openGame = null },
+                    )
+                }
+                CompanionDestination.Library -> {
+                    BackHandler(onBack = onExit)
+                    val activeGame = runningGame?.takeIf { videoActive }?.let { id -> library.items.firstOrNull { it.id == id } }
+                    LibraryScreen(
+                        serverName = viewModel.engineName,
+                        library = library,
+                        resumeGame = activeGame,
+                        resumeTitle = runningGame?.takeIf { videoActive }?.let { activeGame?.title ?: "Game in Progress" },
+                        onSearch = viewModel.library::search,
+                        onFilter = viewModel.library::filter,
+                        onSort = viewModel.library::sort,
+                        onClearFilters = viewModel.library::clearFilters,
+                        onLoadMore = viewModel.library::loadMore,
+                        onRetry = { viewModel.library.refresh() },
+                        onOpen = { openGame = it.id },
+                        onResume = { wantVideo = true },
+                        onSettings = { librarySettingsOpen = true }.takeIf {
+                            streaming?.supports(FEATURE_STREAM_SETTINGS) == true || streaming?.supports(FEATURE_PROBE) == true
+                        },
+                        onDisconnect = onExit,
+                        cachedCover = viewModel::cachedCover,
+                        cover = { game -> game.coverKey?.let { viewModel.cover(it, game.id) } },
+                    )
+                }
+                CompanionDestination.Video -> VideoScreen(
+                    viewModel = viewModel,
+                    state = state,
+                    showVideo = showVideo,
+                    companion = companion,
+                    runningGame = runningGame,
+                    onExit = if (companion) ({
+                        wantVideo = false
+                        openGame = null
+                        readingWalkthrough = false
+                    }) else onExit,
                 )
             }
-            companion && !showVideo && openGame != null -> {
-                BackHandler { openGame = null }
-                GameScreen(
-                    gameId = openGame!!,
-                    running = openGame in library.running,
-                    call = { method, params, timeout -> viewModel.call(method, params, timeout) },
-                    cover = viewModel::cover,
-                    onPlay = { wantVideo = true },
-                    onResume = { wantVideo = true },
-                    onWalkthrough = { readingWalkthrough = true },
-                    onBack = { openGame = null },
-                )
-            }
-            companion && !showVideo -> {
-                BackHandler(onBack = onExit)
-                LibraryScreen(
-                    serverName = viewModel.engineName,
-                    library = library,
-                    resumeTitle = runningGame?.takeIf { videoActive }?.let { id -> library.items.firstOrNull { it.id == id }?.title ?: "Game in Progress" },
-                    onSearch = viewModel.library::search,
-                    onSort = viewModel.library::sort,
-                    onLoadMore = viewModel.library::loadMore,
-                    onRetry = { viewModel.library.refresh() },
-                    onOpen = { openGame = it.id },
-                    onResume = { wantVideo = true },
-                    onDisconnect = onExit,
-                    cover = { game -> game.coverKey?.let { viewModel.cover(it, game.id) } },
-                )
-            }
-            else -> VideoScreen(viewModel, state, showVideo, companion, runningGame, onExit = if (companion) ({
-                wantVideo = false
-                openGame = null
-                readingWalkthrough = false
-            }) else onExit)
+        }
+
+        if (librarySettingsOpen && streaming != null && !showVideo) {
+            var prefs by remember(streaming.fingerprint) { mutableStateOf(viewModel.prefs(streaming.fingerprint)) }
+            StreamSettingsSheet(
+                prefs = prefs,
+                onChange = {
+                    prefs = it
+                    viewModel.updatePrefs(streaming.fingerprint, it)
+                },
+                onDismiss = { librarySettingsOpen = false },
+                test = libraryTest.takeIf { streaming.supports(FEATURE_PROBE) },
+                onTest = viewModel::testConnection,
+            )
         }
     }
 }
@@ -156,52 +274,55 @@ private fun VideoScreen(
     val ratio = streaming?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
     val gamepad = rememberGamepadInput(viewModel::send, ratio)
 
-    if (showVideo || state !is StreamState.Streaming) ImmersiveLandscape()
+    if (showVideo) ImmersiveLandscape()
     LaunchedEffect(streaming == null, surfaceView) { if (streaming == null) surfaceView?.hideKeyboard() }
     BackHandler(onBack = onExit)
 
-    Row(Modifier.fillMaxSize().background(Color.Black)) {
+    Row(Modifier.fillMaxSize().background(if (showVideo) Color.Black else MaterialTheme.colorScheme.background)) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Box(Modifier.aspectRatio(ratio)) {
-                AndroidView(
-                    modifier = Modifier.matchParentSize(),
-                    factory = { context ->
-                        StreamSurfaceView(context).apply {
-                            onKey = { vk, down -> viewModel.send(ClientMessages.key(vk, down)) }
-                            onPadButton = gamepad::button
-                            onPadStick = gamepad::stick
-                            post { requestFocus() }
-                            holder.addCallback(object : SurfaceHolder.Callback {
-                                override fun surfaceCreated(holder: SurfaceHolder) = viewModel.attachSurface(holder.surface)
-                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                                override fun surfaceDestroyed(holder: SurfaceHolder) = viewModel.attachSurface(null)
-                            })
-                            surfaceView = this
-                        }
-                    },
-                    update = { view ->
-                        view.onText = { text: String -> viewModel.send(ClientMessages.text(text)) }
-                            .takeIf { streaming?.supports(FEATURE_TEXT_INPUT) == true }
-                    },
-                )
-                if (streaming != null) {
-                    Box(Modifier.matchParentSize().remoteTouch(viewModel::send))
-                    GamepadCursor(gamepad, Modifier.matchParentSize())
+            if (showVideo) {
+                Box(Modifier.aspectRatio(ratio)) {
+                    AndroidView(
+                        modifier = Modifier.matchParentSize(),
+                        factory = { context ->
+                            StreamSurfaceView(context).apply {
+                                onKey = { vk, down -> viewModel.send(ClientMessages.key(vk, down)) }
+                                onPadButton = gamepad::button
+                                onPadStick = gamepad::stick
+                                post { requestFocus() }
+                                holder.addCallback(object : SurfaceHolder.Callback {
+                                    override fun surfaceCreated(holder: SurfaceHolder) = viewModel.attachSurface(holder.surface)
+                                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                    override fun surfaceDestroyed(holder: SurfaceHolder) = viewModel.attachSurface(null)
+                                })
+                                surfaceView = this
+                            }
+                        },
+                        update = { view ->
+                            view.onText = { text: String -> viewModel.send(ClientMessages.text(text)) }
+                                .takeIf { streaming?.supports(FEATURE_TEXT_INPUT) == true }
+                        },
+                    )
+                    if (streaming != null) {
+                        Box(Modifier.matchParentSize().remoteTouch(viewModel::send))
+                        GamepadCursor(gamepad, Modifier.matchParentSize())
+                    }
                 }
             }
 
             StreamOverlay(
                 state = state,
+                showVideo = showVideo,
                 engineName = viewModel.engineName,
                 onRetry = viewModel::retry,
                 onExit = onExit,
             )
 
-            stats?.takeIf { showStats && streaming != null }?.let {
+            stats?.takeIf { showStats && showVideo }?.let {
                 StatsOverlay(it, Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp))
             }
 
-            if (streaming != null) {
+            if (showVideo && streaming != null) {
                 StreamControls(
                     modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp),
                     onKeyboard = { surfaceView?.toggleKeyboard() },
@@ -213,7 +334,11 @@ private fun VideoScreen(
                 )
             }
         }
-        if (companion && panelOpen) {
+        AnimatedVisibility(
+            visible = companion && panelOpen,
+            enter = expandHorizontally(tween(260, easing = VNexusMotion.EaseOutExpo), expandFrom = Alignment.End) + fadeIn(tween(220)),
+            exit = shrinkHorizontally(tween(200, easing = VNexusMotion.EaseOutExpo), shrinkTowards = Alignment.End) + fadeOut(tween(150)),
+        ) {
             StreamDrawer(
                 gameId = runningGame,
                 call = { method, params -> viewModel.call(method, params) },
