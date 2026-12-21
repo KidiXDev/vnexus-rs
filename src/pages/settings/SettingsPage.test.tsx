@@ -5,12 +5,17 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(() => Promise.resolve(() => {}))
+}));
+
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { queryClient, queryKeys } from '@/lib/query';
 import type { AppConfig, BootstrapData } from '@/types/models';
 
+import { RemotePlayStatusCard } from './components/RemotePlayStatusCard';
 import SettingsPage from './SettingsPage';
 
 const defaultVndbContent: AppConfig['vndbContent'] = {
@@ -161,5 +166,39 @@ describe('SettingsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
 
     expect(resetSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RemotePlayStatusCard', () => {
+  const status = {
+    state: 'listening' as const,
+    hosting: null,
+    pairing: { active: false },
+    address: '192.168.1.20',
+    port: 48010,
+    width: null,
+    height: null,
+    fps: null,
+    client: null,
+    failure: null
+  };
+
+  it('shows the local address while the host is listening', () => {
+    render(<RemotePlayStatusCard status={status} />);
+    expect(screen.getByText('Ready')).toBeInTheDocument();
+    expect(screen.getByText('192.168.1.20')).toBeInTheDocument();
+  });
+
+  it('shows a phone connected with no game running', () => {
+    render(
+      <RemotePlayStatusCard
+        status={{
+          ...status,
+          client: { deviceName: 'Pixel 8', fingerprint: 'ab' }
+        }}
+      />
+    );
+    expect(screen.getByText('Connected to Pixel 8')).toBeInTheDocument();
+    expect(screen.getByText('192.168.1.20')).toBeInTheDocument();
   });
 });

@@ -23,14 +23,17 @@ function describe(status: RemotePlayStatus | undefined): {
   detail: string | null;
 } {
   if (!status?.hosting) {
-    return {
-      tone: 'idle',
-      title: 'Ready',
-      detail: 'Launch a game from VNexus to stream it.'
-    };
-  }
-  if (status.hosting === 'pairing') {
-    return { tone: 'busy', title: 'Pairing', detail: null };
+    return status?.client
+      ? {
+          tone: 'live',
+          title: `Connected to ${status.client.deviceName}`,
+          detail: null
+        }
+      : {
+          tone: 'idle',
+          title: 'Ready',
+          detail: 'Launch a game from VNexus to stream it.'
+        };
   }
   if (status.state === 'failed') {
     return { tone: 'error', title: 'Stream Failed', detail: status.failure };

@@ -1,121 +1,38 @@
+mod companion;
+mod host;
+
 use crate::{
     app::AppState,
     error::{AppError, AppResult},
     models::{HostingKind, PairedDevice, PairingCode, RemotePlayConfig, RemotePlayStatus},
 };
+use host::{Host, Writer};
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Listener, Manager};
 
-const HOST_EXE: &str = "xenon-host.exe";
-const REPLY_TIMEOUT: Duration = Duration::from_secs(15);
-const EXIT_TIMEOUT: Duration = Duration::from_secs(3);
 const PAIRING_TTL_SECS: u64 = 120;
-const PAIRING_MONITOR: i64 = 0;
+const HOST_RETRY_INTERVAL: Duration = Duration::from_secs(15);
+const FORWARDED_EVENTS: [&str; 3] = ["game-session", "translator-line", "translator-result"];
 
-type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Value>>>>;
-type SharedKind = Arc<Mutex<Option<HostingKind>>>;
-
-#[derive(Debug, Clone, PartialEq)]
-enum Hosting {
-    Game(String),
-    Pairing,
+/// State the sidecar reader thread needs without taking the lifecycle lock.
+#[derive(Default)]
+struct Shared {
+    writer: Writer,
+    phone_connected: AtomicBool,
+    hosting: Mutex<Option<HostingKind>>,
 }
 
-impl Hosting {
-    fn kind(&self) -> HostingKind {
-        match self {
-            Self::Game(_) => HostingKind::Game,
-            Self::Pairing => HostingKind::Pairing,
-        }
-    }
-}
-
-struct Host {
-    child: Child,
-    stdin: ChildStdin,
-    pending: Pending,
-    next_id: u64,
-}
-
-impl Host {
-    fn spawn(app: &AppHandle, state_dir: &Path, kind: SharedKind) -> AppResult<Self> {
-        let exe = std::env::current_exe()?.with_file_name(HOST_EXE);
-        let mut command = Command::new(&exe);
-        command
-            .arg("--state-dir")
-            .arg(state_dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        let mut child = command.spawn().map_err(|error| {
-            log::error!("starting {} failed: {error}", exe.display());
-            AppError::new("remote_play", "Remote Play could not start")
-        })?;
-        let stdin = child.stdin.take().expect("piped stdin");
-        let stdout = child.stdout.take().expect("piped stdout");
-        let pending = Pending::default();
-        let reader = (app.clone(), pending.clone());
-        std::thread::spawn(move || read_messages(reader.0, stdout, reader.1, kind));
-        Ok(Self {
-            child,
-            stdin,
-            pending,
-            next_id: 1,
-        })
+impl Shared {
+    fn hosting(&self) -> Option<HostingKind> {
+        *self.hosting.lock().expect("remote play lock")
     }
 
-    fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
-    }
-
-    fn request(&mut self, mut body: Value, failure: &str) -> AppResult<Value> {
-        let id = self.next_id;
-        self.next_id += 1;
-        body["id"] = id.into();
-        let (sender, receiver) = mpsc::channel();
-        self.pending
-            .lock()
-            .expect("remote play lock")
-            .insert(id, sender);
-        let reply = writeln!(self.stdin, "{body}")
-            .and_then(|()| self.stdin.flush())
-            .ok()
-            .and_then(|()| receiver.recv_timeout(REPLY_TIMEOUT).ok());
-        self.pending.lock().expect("remote play lock").remove(&id);
-        let Some(reply) = reply else {
-            log::error!("xenon-host did not answer {}", body["cmd"]);
-            return Err(AppError::new("remote_play", failure));
-        };
-        if reply["ok"] != true {
-            log::warn!("xenon-host {} failed: {}", body["cmd"], reply["error"]);
-            return Err(AppError::new("remote_play", failure));
-        }
-        Ok(reply)
-    }
-
-    fn exit(mut self) {
-        let _ = writeln!(self.stdin, r#"{{"cmd":"exit"}}"#).and_then(|()| self.stdin.flush());
-        let deadline = Instant::now() + EXIT_TIMEOUT;
-        while Instant::now() < deadline {
-            if !self.alive() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    fn set_hosting(&self, hosting: Option<HostingKind>) {
+        *self.hosting.lock().expect("remote play lock") = hosting;
     }
 }
 
@@ -134,81 +51,43 @@ fn status_from(info: &Value, hosting: Option<HostingKind>) -> RemotePlayStatus {
     status
 }
 
-fn read_messages(app: AppHandle, stdout: ChildStdout, pending: Pending, kind: SharedKind) {
-    for line in BufReader::new(stdout).lines() {
-        let Ok(line) = line else { break };
-        let Ok(message) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        match message["event"].as_str() {
-            Some("state") => {
-                let hosting = *kind.lock().expect("remote play lock");
-                let _ = app.emit("remote-play", status_from(&message["info"], hosting));
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    app.state::<AppState>().remote_play.end_finished_pairing();
-                });
-            }
-            Some("fatal") => log::error!("xenon-host stopped: {}", message["error"]),
-            _ => {
-                let sender = message["id"]
-                    .as_u64()
-                    .and_then(|id| pending.lock().expect("remote play lock").remove(&id));
-                if let Some(sender) = sender {
-                    let _ = sender.send(message);
-                }
-            }
-        }
-    }
-    pending.lock().expect("remote play lock").clear();
+fn pairing_code(reply: &Value, info: &Value) -> Option<PairingCode> {
+    serde_json::from_value(json!({
+        "pin": reply["pin"],
+        "secondsLeft": reply["secondsLeft"],
+        "fingerprint": info["fingerprint"],
+        "serverName": info["serverName"],
+        "port": info["port"],
+    }))
+    .ok()
 }
 
-fn start_request(target: &str, value: i64, config: &RemotePlayConfig) -> Value {
-    let mut request = json!({
-        "cmd": "start",
+fn attach_request(hwnd: i64, config: &RemotePlayConfig) -> Value {
+    json!({
+        "cmd": "attach",
+        "hwnd": hwnd,
         "config": {
             "audio": config.audio,
             "bitrateKbps": config.quality.bitrate_kbps(),
         },
-    });
-    request[target] = value.into();
-    request
+    })
+}
+
+fn forwarded(event: &str, phone_connected: bool) -> bool {
+    phone_connected && FORWARDED_EVENTS.contains(&event)
 }
 
 #[derive(Default)]
 struct Inner {
     host: Option<Host>,
-    hosting: Option<Hosting>,
-    kind: SharedKind,
-}
-
-impl Inner {
-    fn host(&mut self, app: &AppHandle, state_dir: &Path) -> AppResult<&mut Host> {
-        if !self.host.as_mut().is_some_and(Host::alive) {
-            self.set_hosting(None);
-            self.host = Some(Host::spawn(app, state_dir, self.kind.clone())?);
-        }
-        Ok(self.host.as_mut().expect("host started"))
-    }
-
-    fn set_hosting(&mut self, hosting: Option<Hosting>) {
-        *self.kind.lock().expect("remote play lock") = hosting.as_ref().map(Hosting::kind);
-        self.hosting = hosting;
-    }
-
-    fn stop_stream(&mut self) {
-        self.set_hosting(None);
-        if let Some(host) = self.host.as_mut() {
-            for cmd in ["stopPairing", "stop"] {
-                let _ = host.request(json!({ "cmd": cmd }), "Remote Play could not stop");
-            }
-        }
-    }
+    listening: bool,
+    game: Option<String>,
 }
 
 pub struct RemotePlay {
     app: AppHandle,
     state_dir: PathBuf,
+    shared: Arc<Shared>,
     inner: Mutex<Inner>,
 }
 
@@ -217,6 +96,7 @@ impl RemotePlay {
         Self {
             app,
             state_dir,
+            shared: Arc::default(),
             inner: Mutex::default(),
         }
     }
@@ -235,6 +115,84 @@ impl RemotePlay {
             .clone()
     }
 
+    fn host<'a>(&self, inner: &'a mut Inner) -> AppResult<&'a mut Host> {
+        if !inner.host.as_mut().is_some_and(Host::alive) {
+            inner.listening = false;
+            inner.game = None;
+            self.shared.set_hosting(None);
+            inner.host = Some(Host::spawn(
+                &self.app,
+                &self.state_dir,
+                self.shared.clone(),
+            )?);
+        }
+        Ok(inner.host.as_mut().expect("host started"))
+    }
+
+    fn listen(&self, inner: &mut Inner) -> AppResult<()> {
+        if inner.listening && inner.host.as_mut().is_some_and(Host::alive) {
+            return Ok(());
+        }
+        self.host(inner)?
+            .request(json!({ "cmd": "listen" }), "Remote Play could not start")?;
+        inner.listening = true;
+        Ok(())
+    }
+
+    fn stop_listening(&self, inner: &mut Inner) {
+        inner.listening = false;
+        inner.game = None;
+        self.shared.set_hosting(None);
+        if let Some(host) = inner.host.as_mut() {
+            for cmd in ["stopPairing", "stop"] {
+                let _ = host.request(json!({ "cmd": cmd }), "Remote Play could not stop");
+            }
+        }
+    }
+
+    /// Keeps the host listening while Remote Play is enabled and forwards app events.
+    pub fn watch(app: AppHandle) {
+        for event in FORWARDED_EVENTS {
+            let handle = app.clone();
+            app.listen(event, move |message| {
+                let remote_play = &handle.state::<AppState>().remote_play;
+                if !forwarded(
+                    event,
+                    remote_play.shared.phone_connected.load(Ordering::Acquire),
+                ) {
+                    return;
+                }
+                let payload =
+                    serde_json::from_str::<Value>(message.payload()).unwrap_or(Value::Null);
+                remote_play.send(&json!({
+                    "cmd": "appEvent",
+                    "body": { "event": event, "payload": payload },
+                }));
+            });
+        }
+        std::thread::spawn(move || {
+            loop {
+                app.state::<AppState>().remote_play.refresh();
+                std::thread::sleep(HOST_RETRY_INTERVAL);
+            }
+        });
+    }
+
+    fn refresh(&self) {
+        let mut inner = self.lock();
+        if !self.config().enabled {
+            return;
+        }
+        if let Err(error) = self.listen(&mut inner) {
+            log::warn!("Remote Play could not listen: {}", error.message);
+        }
+    }
+
+    /// Writes to the sidecar without waiting, so replies never wait on lifecycle commands.
+    fn send(&self, body: &Value) {
+        host::write_line(&self.shared.writer, body);
+    }
+
     pub fn on_session_started(&self, game_id: String) {
         if !self.config().enabled {
             return;
@@ -251,64 +209,67 @@ impl RemotePlay {
     }
 
     fn host_game(&self, game_id: String, hwnd: isize) -> AppResult<()> {
+        let mut inner = self.lock();
         let config = self.config();
         if !config.enabled {
             return Ok(());
         }
-        let mut inner = self.lock();
-        inner.host(&self.app, &self.state_dir)?.request(
-            start_request("hwnd", hwnd as i64, &config),
+        self.listen(&mut inner)?;
+        self.host(&mut inner)?.request(
+            attach_request(hwnd as i64, &config),
             "Remote Play could not stream the game",
         )?;
-        inner.set_hosting(Some(Hosting::Game(game_id)));
+        inner.game = Some(game_id);
+        self.shared.set_hosting(Some(HostingKind::Game));
         Ok(())
     }
 
     pub fn on_session_stopped(&self, game_id: String) {
         let app = self.app.clone();
         std::thread::spawn(move || {
-            let state = app.state::<AppState>();
-            let mut inner = state.remote_play.lock();
-            if inner.hosting == Some(Hosting::Game(game_id)) {
-                inner.stop_stream();
+            let remote_play = &app.state::<AppState>().remote_play;
+            let mut inner = remote_play.lock();
+            if inner.game.as_deref() != Some(game_id.as_str()) {
+                return;
+            }
+            inner.game = None;
+            remote_play.shared.set_hosting(None);
+            if let Some(host) = inner.host.as_mut() {
+                let _ = host.request(json!({ "cmd": "detach" }), "Remote Play could not stop");
             }
         });
     }
 
     pub fn config_changed(&self, config: &RemotePlayConfig) {
-        let mut inner = self.lock();
-        if !config.enabled && matches!(inner.hosting, Some(Hosting::Game(_))) {
-            inner.stop_stream();
+        if config.enabled {
+            let app = self.app.clone();
+            std::thread::spawn(move || app.state::<AppState>().remote_play.refresh());
+        } else {
+            let mut inner = self.lock();
+            if !self.config().enabled {
+                self.stop_listening(&mut inner);
+            }
         }
     }
 
     pub fn start_pairing(&self) -> AppResult<PairingCode> {
-        let config = self.config();
         let mut inner = self.lock();
-        let unhosted = inner.hosting.is_none();
-        let host = inner.host(&self.app, &self.state_dir)?;
-        if unhosted {
-            host.request(
-                start_request("monitor", PAIRING_MONITOR, &config),
-                "Remote Play could not start pairing",
-            )?;
+        if !self.config().enabled {
+            return Err(AppError::new("remote_play", "Remote Play is disabled"));
         }
+        let failure = "Remote Play could not start pairing";
+        self.listen(&mut inner)?;
+        let host = self.host(&mut inner)?;
         let reply = host.request(
             json!({ "cmd": "startPairing", "ttlSecs": PAIRING_TTL_SECS }),
-            "Remote Play could not start pairing",
+            failure,
         )?;
-        if unhosted {
-            inner.set_hosting(Some(Hosting::Pairing));
-        }
-        serde_json::from_value(reply)
-            .map_err(|_| AppError::new("remote_play", "Remote Play could not start pairing"))
+        let info = host.request(json!({ "cmd": "info" }), failure)?;
+        pairing_code(&reply, &info["info"]).ok_or_else(|| AppError::new("remote_play", failure))
     }
 
     pub fn stop_pairing(&self) {
-        let mut inner = self.lock();
-        if inner.hosting == Some(Hosting::Pairing) {
-            inner.stop_stream();
-        } else if let Some(host) = inner.host.as_mut() {
+        if let Some(host) = self.lock().host.as_mut() {
             let _ = host.request(
                 json!({ "cmd": "stopPairing" }),
                 "Remote Play could not stop pairing",
@@ -316,33 +277,20 @@ impl RemotePlay {
         }
     }
 
-    fn end_finished_pairing(&self) {
-        let mut inner = self.lock();
-        if inner.hosting != Some(Hosting::Pairing) {
-            return;
-        }
-        let active = inner.host.as_mut().and_then(|host| {
-            host.request(json!({ "cmd": "info" }), "Remote Play is unavailable")
-                .ok()
-        });
-        if active.is_none_or(|reply| reply["info"]["pairing"]["active"] != true) {
-            inner.stop_stream();
-        }
+    fn status_locked(&self, inner: &mut Inner) -> AppResult<RemotePlayStatus> {
+        let reply = self
+            .host(inner)?
+            .request(json!({ "cmd": "info" }), "Remote Play is unavailable")?;
+        Ok(status_from(&reply["info"], self.shared.hosting()))
     }
 
     pub fn status(&self) -> AppResult<RemotePlayStatus> {
-        let mut inner = self.lock();
-        let reply = inner
-            .host(&self.app, &self.state_dir)?
-            .request(json!({ "cmd": "info" }), "Remote Play is unavailable")?;
-        Ok(status_from(
-            &reply["info"],
-            inner.hosting.as_ref().map(Hosting::kind),
-        ))
+        self.status_locked(&mut self.lock())
     }
 
     pub fn devices(&self) -> AppResult<Vec<PairedDevice>> {
-        let reply = self.lock().host(&self.app, &self.state_dir)?.request(
+        let mut inner = self.lock();
+        let reply = self.host(&mut inner)?.request(
             json!({ "cmd": "listDevices" }),
             "Paired devices could not be loaded",
         )?;
@@ -351,7 +299,8 @@ impl RemotePlay {
     }
 
     pub fn forget_device(&self, fingerprint: String) -> AppResult<()> {
-        self.lock().host(&self.app, &self.state_dir)?.request(
+        let mut inner = self.lock();
+        self.host(&mut inner)?.request(
             json!({ "cmd": "forgetDevice", "fingerprint": fingerprint }),
             "The device could not be removed",
         )?;
@@ -360,7 +309,8 @@ impl RemotePlay {
 
     pub fn shutdown(&self) {
         let mut inner = self.lock();
-        inner.set_hosting(None);
+        inner.listening = false;
+        inner.game = None;
         if let Some(host) = inner.host.take() {
             host.exit();
         }
@@ -373,20 +323,68 @@ mod tests {
     use crate::models::RemotePlayConfig;
 
     #[test]
-    fn builds_start_requests() {
+    fn builds_attach_requests() {
         let config = RemotePlayConfig {
             audio: false,
             ..RemotePlayConfig::default()
         };
         assert_eq!(
-            start_request("hwnd", 42, &config),
+            attach_request(42, &config),
             json!({
-                "cmd": "start",
+                "cmd": "attach",
                 "hwnd": 42,
                 "config": { "audio": false, "bitrateKbps": 12_000 },
             })
         );
-        assert_eq!(start_request("monitor", 0, &config)["monitor"], 0);
+    }
+
+    #[test]
+    fn app_replies_go_out_while_a_lifecycle_command_holds_the_lock() {
+        let mut child = std::process::Command::new(if cfg!(windows) { "findstr" } else { "cat" })
+            .args(if cfg!(windows) { &["x"][..] } else { &[][..] })
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let shared = Shared::default();
+        *shared.writer.lock().unwrap() = child.stdin.take();
+        let inner = Mutex::new(Inner::default());
+        let held = inner.lock().unwrap();
+        let sent = std::thread::scope(|scope| {
+            scope
+                .spawn(|| host::write_line(&shared.writer, &json!({ "cmd": "appReply" })))
+                .join()
+                .unwrap()
+        });
+        drop(held);
+        assert!(sent);
+        drop(shared);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn forwards_only_session_and_translator_events_to_a_connected_phone() {
+        assert!(forwarded("game-session", true));
+        assert!(forwarded("translator-line", true));
+        assert!(forwarded("translator-result", true));
+        assert!(!forwarded("game-session", false));
+        assert!(!forwarded("remote-play", true));
+        assert!(!forwarded("config-changed", true));
+    }
+
+    #[test]
+    fn builds_pairing_codes_from_host_info() {
+        let reply = json!({ "ok": true, "pin": "482913", "secondsLeft": 120 });
+        let info =
+            json!({ "fingerprint": "ab".repeat(32), "serverName": "DESKTOP-1", "port": 48010 });
+        let code = pairing_code(&reply, &info).expect("pairing code");
+        assert_eq!(code.pin, "482913");
+        assert_eq!(code.seconds_left, 120);
+        assert_eq!(code.fingerprint, "ab".repeat(32));
+        assert_eq!(code.server_name, "DESKTOP-1");
+        assert_eq!(code.port, 48010);
+        assert!(pairing_code(&reply, &json!({ "serverName": "DESKTOP-1" })).is_none());
     }
 
     #[test]
@@ -413,10 +411,10 @@ mod tests {
         assert_eq!(status.address.as_deref(), Some("192.168.0.20"));
 
         let idle = status_from(
-            &json!({ "state": "idle", "pairing": { "active": true, "pin": "1" } }),
+            &json!({ "state": "listening", "pairing": { "active": true, "pin": "1" } }),
             None,
         );
-        assert_eq!(json!(idle.state), "idle");
+        assert_eq!(json!(idle.state), "listening");
         assert!(idle.pairing.active);
         assert!(idle.width.is_none());
     }

@@ -14,6 +14,9 @@ pub struct PairedDevice {
 pub struct PairingCode {
     pub pin: String,
     pub seconds_left: u64,
+    pub fingerprint: String,
+    pub server_name: String,
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -21,6 +24,7 @@ pub struct PairingCode {
 pub enum StreamState {
     #[default]
     Idle,
+    Listening,
     Waiting,
     Streaming,
     Failed,
@@ -30,7 +34,6 @@ pub enum StreamState {
 #[serde(rename_all = "lowercase")]
 pub enum HostingKind {
     Game,
-    Pairing,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

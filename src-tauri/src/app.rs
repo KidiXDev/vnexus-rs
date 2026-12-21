@@ -217,6 +217,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .hotkeys
         .clone();
     app.manage(state);
+    RemotePlay::watch(app.handle().clone());
     window::manage_lifecycle(app, start_hidden);
     app.manage(hotkeys::Hotkeys::default());
     hotkeys::apply(app.handle(), &translator_hotkeys);

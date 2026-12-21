@@ -81,6 +81,9 @@ export interface PairedDevice {
 export interface PairingCode {
   pin: string;
   secondsLeft: number;
+  fingerprint: string;
+  serverName: string;
+  port: number;
 }
 
 export interface RemotePlayClient {
@@ -89,8 +92,8 @@ export interface RemotePlayClient {
 }
 
 export interface RemotePlayStatus {
-  state: 'idle' | 'waiting' | 'streaming' | 'failed';
-  hosting: 'game' | 'pairing' | null;
+  state: 'idle' | 'listening' | 'waiting' | 'streaming' | 'failed';
+  hosting: 'game' | null;
   pairing: { active: boolean };
   address: string | null;
   port: number | null;

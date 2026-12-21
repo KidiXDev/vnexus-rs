@@ -81,8 +81,7 @@ export function RemotePlaySection({
     pairing.mutate();
   };
 
-  const connectedDevice =
-    status.data?.state === 'streaming' ? status.data.client?.fingerprint : null;
+  const connectedDevice = status.data?.client?.fingerprint ?? null;
 
   const cancelPairing = () => {
     finishPairing();
