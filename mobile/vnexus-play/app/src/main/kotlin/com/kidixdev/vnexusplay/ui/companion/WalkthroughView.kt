@@ -9,6 +9,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,12 +17,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +47,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +75,8 @@ import com.kidixdev.vnexusplay.ui.theme.VNexusBlueInk
 import com.kidixdev.vnexusplay.ui.theme.VNexusBlueWash
 import com.kidixdev.vnexusplay.ui.theme.appBackground
 import com.kidixdev.vnexusplay.ui.theme.tabular
-import org.json.JSONObject
 import kotlin.coroutines.cancellation.CancellationException
+import org.json.JSONObject
 
 private val tones = mapOf(
     "red" to Color(0xFFF87171),
@@ -93,39 +101,87 @@ private sealed interface Loaded {
 fun WalkthroughView(
     gameId: String,
     call: suspend (String, Map<String, Any?>) -> JSONObject?,
-    ticks: WalkthroughTicks,
+    walkthroughs: WalkthroughStore,
     modifier: Modifier = Modifier,
 ) {
-    val history = remember(gameId) { mutableStateListOf<String>() }
+    val history = remember(gameId) { mutableStateListOf(*walkthroughs.history(gameId).toTypedArray()) }
     var loaded by remember(gameId) { mutableStateOf<Loaded>(Loaded.Loading) }
     var retryToken by remember(gameId) { mutableIntStateOf(0) }
+    var language by remember { mutableStateOf(walkthroughs.language) }
+    var translating by remember { mutableStateOf(false) }
+    var translateError by remember { mutableStateOf<String?>(null) }
     val url = history.lastOrNull()
     BackHandler(enabled = history.size > 1) { history.removeAt(history.lastIndex) }
 
+    LaunchedEffect(gameId) {
+        snapshotFlow { history.toList() }.collect { walkthroughs.setHistory(gameId, it) }
+    }
     LaunchedEffect(gameId, retryToken) {
         if (history.isNotEmpty()) return@LaunchedEffect
+        walkthroughs.found(gameId)?.let { found ->
+            if (found.isEmpty()) loaded = Loaded.None else history += found
+            return@LaunchedEffect
+        }
         loaded = Loaded.Loading
         try {
             val found = call("walkthrough.find", mapOf("gameId" to gameId))?.stringOrNull("url")
+            walkthroughs.setFound(gameId, found)
             if (found == null) loaded = Loaded.None else history += found
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             loaded = Loaded.Failed(error.message ?: "The walkthrough couldn't be loaded.")
         }
     }
-    LaunchedEffect(url, retryToken) {
+    LaunchedEffect(url, language, retryToken) {
         url ?: return@LaunchedEffect
-        loaded = Loaded.Loading
-        loaded = try {
-            call("walkthrough.page", mapOf("url" to url))?.let { Loaded.Page(parseWalkthroughPage(it)) } ?: Loaded.None
+        translating = false
+        translateError = null
+        val original = walkthroughs.page(url, "") ?: run {
+            loaded = Loaded.Loading
+            try {
+                call("walkthrough.page", mapOf("url" to url))?.let(::parseWalkthroughPage)
+                    ?.also { walkthroughs.setPage(url, "", it) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                loaded = Loaded.Failed(error.message ?: "The walkthrough couldn't be loaded.")
+                return@LaunchedEffect
+            }
+        }
+        if (original == null) {
+            loaded = Loaded.None
+            return@LaunchedEffect
+        }
+        val cached = if (language.isEmpty()) original else walkthroughs.page(url, language)
+        loaded = Loaded.Page(cached ?: original)
+        if (cached != null) return@LaunchedEffect
+        translating = true
+        try {
+            call("walkthrough.translate", mapOf("url" to url, "target" to language))?.let(::parseWalkthroughPage)?.let {
+                walkthroughs.setPage(url, language, it)
+                loaded = Loaded.Page(it)
+            }
+            translating = false
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            Loaded.Failed(error.message ?: "The walkthrough couldn't be loaded.")
+            translating = false
+            translateError = error.message ?: "The walkthrough couldn't be translated."
         }
     }
 
     Surface(modifier, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxSize()) {
+            if (url != null) {
+                LanguageBar(
+                    language = language,
+                    translating = translating,
+                    error = translateError,
+                    onLanguage = {
+                        language = it
+                        walkthroughs.language = it
+                    },
+                    onRetry = { retryToken++ },
+                )
+            }
             if (history.size > 1) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -148,6 +204,7 @@ fun WalkthroughView(
                 targetState = loaded,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
                 label = "walkthrough-state",
+                contentKey = { it::class },
                 modifier = Modifier.weight(1f),
             ) { current ->
                 when (current) {
@@ -164,9 +221,67 @@ fun WalkthroughView(
                         onRetry = { retryToken++ },
                         modifier = Modifier.fillMaxSize(),
                     )
-                    is Loaded.Page -> PageContent(current.page, ticks, onLink = { history += it })
+                    is Loaded.Page -> PageContent(current.page, walkthroughs, onLink = { history += it })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageBar(
+    language: String,
+    translating: Boolean,
+    error: String?,
+    onLanguage: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box {
+            TextButton(onClick = { open = true }) {
+                Icon(painterResource(R.drawable.ic_translate), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(walkthroughLanguages.firstOrNull { it.first == language }?.second ?: walkthroughLanguages.first().second)
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.heightIn(max = 360.dp),
+                shape = MaterialTheme.shapes.medium,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                walkthroughLanguages.forEach { (code, name) ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        trailingIcon = if (code == language) {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            open = false
+                            onLanguage(code)
+                        },
+                    )
+                }
+            }
+        }
+        if (translating) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        if (error != null) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) { Text("Retry") }
         }
     }
 }
@@ -190,9 +305,9 @@ private fun WalkthroughSkeleton() {
 }
 
 @Composable
-private fun PageContent(page: WalkPage, ticks: WalkthroughTicks, onLink: (String) -> Unit) {
+private fun PageContent(page: WalkPage, walkthroughs: WalkthroughStore, onLink: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var checked by remember(page.url) { mutableStateOf(ticks.get(page.url)) }
+    var checked by remember(page.url) { mutableStateOf(walkthroughs.ticks(page.url)) }
     val totalChoices = remember(page) {
         page.rows.sumOf { row ->
             row.sumOf { cell -> cell.lines.count { it is WalkLine.Text && it.choice != null } }
@@ -200,7 +315,7 @@ private fun PageContent(page: WalkPage, ticks: WalkthroughTicks, onLink: (String
     }
     val toggle = { choice: Int, on: Boolean ->
         checked = if (on) checked + choice else checked - choice
-        ticks.set(page.url, checked)
+        walkthroughs.setTicks(page.url, checked)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -307,7 +422,7 @@ private fun spansText(spans: List<WalkSpan>, onLink: (String) -> Unit, linkColor
 fun WalkthroughScreen(
     gameId: String,
     call: suspend (String, Map<String, Any?>) -> JSONObject?,
-    ticks: WalkthroughTicks,
+    walkthroughs: WalkthroughStore,
     onBack: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -329,6 +444,6 @@ fun WalkthroughScreen(
             )
         },
     ) { padding ->
-        WalkthroughView(gameId, call, ticks, Modifier.fillMaxSize().padding(padding))
+        WalkthroughView(gameId, call, walkthroughs, Modifier.fillMaxSize().padding(padding))
     }
 }

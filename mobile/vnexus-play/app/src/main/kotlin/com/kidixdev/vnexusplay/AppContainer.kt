@@ -10,7 +10,7 @@ import com.kidixdev.vnexusplay.data.RemoteImageCache
 import com.kidixdev.vnexusplay.data.StreamPrefsStore
 import com.kidixdev.vnexusplay.data.TrustStore
 import com.kidixdev.vnexusplay.data.currentWifi
-import com.kidixdev.vnexusplay.ui.companion.WalkthroughTicks
+import com.kidixdev.vnexusplay.ui.companion.WalkthroughStore
 import com.kidixdev.vnexusplay.xenon.ClientIdentity
 import java.io.File
 
@@ -20,7 +20,7 @@ class AppContainer(private val context: Context) {
     val discovery = EngineDiscovery(context)
     val covers = CoverCache(File(context.cacheDir, "covers"))
     val remoteImages = RemoteImageCache(File(context.cacheDir, "remote_images"))
-    val walkthroughTicks = WalkthroughTicks(context)
+    val walkthroughs = WalkthroughStore(context)
     val identity: ClientIdentity by lazy { DeviceIdentity.load() }
     val deviceName: String =
         Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL

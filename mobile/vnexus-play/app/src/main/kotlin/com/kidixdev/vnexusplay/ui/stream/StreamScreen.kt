@@ -179,7 +179,7 @@ fun StreamScreen(
                     WalkthroughScreen(
                         gameId = target.gameId,
                         call = { method, params -> viewModel.call(method, params) },
-                        ticks = viewModel.ticks,
+                        walkthroughs = viewModel.walkthroughs,
                         onBack = { readingWalkthrough = false },
                     )
                 }
@@ -360,7 +360,7 @@ private fun VideoScreen(
                 gameId = runningGame,
                 call = { method, params -> viewModel.call(method, params) },
                 events = viewModel.events,
-                ticks = viewModel.ticks,
+                walkthroughs = viewModel.walkthroughs,
                 onStopGame = { confirmStop = true },
                 modifier = Modifier.width(DrawerWidth).fillMaxHeight().safeDrawingPadding(),
             )
