@@ -9,6 +9,8 @@ import com.kidixdev.vnexusplay.VNexusPlayApp
 import com.kidixdev.vnexusplay.data.DiscoveredEngine
 import com.kidixdev.vnexusplay.data.EngineDiscovery
 import com.kidixdev.vnexusplay.data.PairedEngine
+import com.kidixdev.vnexusplay.data.StreamPrefs
+import com.kidixdev.vnexusplay.data.StreamPrefsStore
 import com.kidixdev.vnexusplay.data.TrustStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ data class EnginesUiState(
 class EnginesViewModel(
     private val discovery: EngineDiscovery,
     private val trustStore: TrustStore,
+    private val streamPrefs: StreamPrefsStore,
 ) : ViewModel() {
     private val discovered = MutableStateFlow<List<DiscoveredEngine>?>(null)
     private val scanning = MutableStateFlow(false)
@@ -59,7 +62,14 @@ class EnginesViewModel(
         viewModelScope.launch { scan() }
     }
 
-    fun forget(engine: PairedEngine) = trustStore.remove(engine.fingerprint)
+    fun forget(engine: PairedEngine) {
+        trustStore.remove(engine.fingerprint)
+        streamPrefs.forget(engine.fingerprint)
+    }
+
+    fun prefs(engine: PairedEngine) = streamPrefs.get(engine.fingerprint)
+
+    fun setPrefs(engine: PairedEngine, prefs: StreamPrefs) = streamPrefs.set(engine.fingerprint, prefs)
 
     private suspend fun scan() {
         if (!scanLock.tryLock()) return
@@ -76,7 +86,7 @@ class EnginesViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as VNexusPlayApp).container
-                EnginesViewModel(container.discovery, container.trustStore)
+                EnginesViewModel(container.discovery, container.trustStore, container.streamPrefs)
             }
         }
     }

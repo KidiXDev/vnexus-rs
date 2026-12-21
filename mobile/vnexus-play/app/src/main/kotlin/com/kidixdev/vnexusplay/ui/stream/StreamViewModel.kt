@@ -10,6 +10,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.kidixdev.vnexusplay.AppContainer
 import com.kidixdev.vnexusplay.VNexusPlayApp
+import com.kidixdev.vnexusplay.data.StreamPrefs
+import android.util.Base64
+import com.kidixdev.vnexusplay.stream.ConnectionTestState
+import com.kidixdev.vnexusplay.stream.DEFAULT_CALL_TIMEOUT_MS
+import com.kidixdev.vnexusplay.ui.companion.LibraryModel
+import com.kidixdev.vnexusplay.ui.companion.stringOrNull
+import org.json.JSONObject
 import com.kidixdev.vnexusplay.stream.StreamSession
 import com.kidixdev.vnexusplay.stream.StreamState
 import com.kidixdev.vnexusplay.xenon.ConnectRequest
@@ -20,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -38,13 +46,33 @@ class StreamViewModel(
         deviceName = container.deviceName,
         screenWidth = screenWidth,
         screenHeight = screenHeight,
+        expectedFingerprint = savedState["fp"],
     )
+    private val invitePin: String? = savedState["pin"]
     private val session = MutableStateFlow(newSession())
     private val waiting = MutableStateFlow<StreamState.WaitingForGame?>(null)
     private var surface: Surface? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val sessionStates = session.flatMapLatest { it.states }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val events = session.flatMapLatest { it.app.events }
+        .shareIn(viewModelScope, SharingStarted.Eagerly)
+
+    val library = LibraryModel(viewModelScope) { session.value.app }
+    val ticks = container.walkthroughTicks
+
+    suspend fun call(method: String, params: Map<String, Any?> = emptyMap(), timeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS): JSONObject? =
+        session.value.app.call(method, params, timeoutMs)
+
+    suspend fun cover(key: String, gameId: String) = container.covers.load(key) {
+        call("game.cover", mapOf("id" to gameId))?.stringOrNull("webpBase64")?.let { Base64.decode(it, Base64.DEFAULT) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tests = session.flatMapLatest { it.tests }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ConnectionTestState.Idle)
 
     val state = combine(sessionStates, waiting) { current, idle ->
         if (idle != null && (current == StreamState.Connecting || current is StreamState.WaitingForGame)) idle else current
@@ -70,6 +98,26 @@ class StreamViewModel(
 
     fun submitPin(pin: String?) = session.value.submitPin(pin)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val stats = session.flatMapLatest { it.stats }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    val showStats = MutableStateFlow(container.streamPrefs.showStats)
+
+    fun toggleStats() {
+        showStats.value = !showStats.value
+        container.streamPrefs.showStats = showStats.value
+    }
+
+    fun prefs(fingerprint: String) = container.streamPrefs.get(fingerprint)
+
+    fun updatePrefs(fingerprint: String, prefs: StreamPrefs) {
+        container.streamPrefs.set(fingerprint, prefs)
+        session.value.applySettings(prefs)
+    }
+
+    fun testConnection() = session.value.startConnectionTest(container.wifi())
+
     fun attachSurface(surface: Surface?) {
         this.surface = surface
         session.value.attachSurface(surface)
@@ -83,7 +131,8 @@ class StreamViewModel(
     override fun onCleared() = session.value.close()
 
     private fun newSession() =
-        StreamSession(request, engineName, { container.identity }, container.trustStore).also { it.start() }
+        StreamSession(request, engineName, { container.identity }, container.trustStore, container.streamPrefs, invitePin)
+            .also { it.start() }
 
     companion object {
         val Factory = viewModelFactory {

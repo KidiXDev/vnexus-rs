@@ -1,5 +1,6 @@
 package com.kidixdev.vnexusplay.ui.engines
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,7 @@ import com.kidixdev.vnexusplay.data.PairedEngine
 import com.kidixdev.vnexusplay.ui.components.IconTile
 import com.kidixdev.vnexusplay.ui.components.StatusPill
 import com.kidixdev.vnexusplay.ui.components.VNexusLogo
+import com.kidixdev.vnexusplay.ui.stream.StreamSettingsSheet
 import com.kidixdev.vnexusplay.ui.theme.AmberWarning
 import com.kidixdev.vnexusplay.ui.theme.appBackground
 import com.kidixdev.vnexusplay.xenon.DEFAULT_PORT
@@ -73,14 +76,22 @@ private val MaxContentWidth = 1040.dp
 @Composable
 fun EnginesScreen(
     onConnect: (host: String, port: Int, name: String) -> Unit,
+    onScanned: (link: String) -> Unit,
     viewModel: EnginesViewModel = viewModel(factory = EnginesViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var addingAddress by rememberSaveable { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<PairedEngine?>(null) }
+    var tuning by remember { mutableStateOf<PairedEngine?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val gridState = rememberLazyGridState()
     val fabExpanded by remember { derivedStateOf { gridState.firstVisibleItemIndex == 0 } }
+    val context = LocalContext.current
+    val scan = {
+        scanQrCode(context, onScanned) {
+            Toast.makeText(context, "The QR scanner isn't available on this phone.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.scanContinuously() }
 
@@ -88,7 +99,9 @@ fun EnginesScreen(
         modifier = Modifier.appBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = { EnginesTopBar(scanning = state.scanning, onRefresh = viewModel::refresh, scrollBehavior = scrollBehavior) },
+        topBar = {
+            EnginesTopBar(scanning = state.scanning, onRefresh = viewModel::refresh, onScan = scan, scrollBehavior = scrollBehavior)
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { addingAddress = true },
@@ -147,12 +160,21 @@ fun EnginesScreen(
                         modifier = Modifier.animateItem(),
                         tinted = false,
                         action = {
-                            IconButton(onClick = { forgetting = engine }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_delete),
-                                    contentDescription = "Forget ${engine.name}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Row {
+                                IconButton(onClick = { tuning = engine }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_tune),
+                                        contentDescription = "Stream Settings for ${engine.name}",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { forgetting = engine }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_delete),
+                                        contentDescription = "Forget ${engine.name}",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         },
                     )
@@ -168,6 +190,18 @@ fun EnginesScreen(
                 addingAddress = false
                 onConnect(address.host, address.port, address.host)
             },
+        )
+    }
+
+    tuning?.let { engine ->
+        var prefs by remember(engine) { mutableStateOf(viewModel.prefs(engine)) }
+        StreamSettingsSheet(
+            prefs = prefs,
+            onChange = {
+                prefs = it
+                viewModel.setPrefs(engine, it)
+            },
+            onDismiss = { tuning = null },
         )
     }
 
@@ -193,11 +227,19 @@ private fun LazyGridScope.header(key: String, content: @Composable LazyGridItemS
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EnginesTopBar(scanning: Boolean, onRefresh: () -> Unit, scrollBehavior: TopAppBarScrollBehavior) {
+private fun EnginesTopBar(
+    scanning: Boolean,
+    onRefresh: () -> Unit,
+    onScan: () -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior,
+) {
     LargeTopAppBar(
         title = { Text("VNexus Play", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = { VNexusLogo(Modifier.padding(start = 12.dp, end = 4.dp).size(36.dp)) },
         actions = {
+            IconButton(onClick = onScan) {
+                Icon(painterResource(R.drawable.ic_qr_scan), contentDescription = "Scan QR Code")
+            }
             IconButton(onClick = onRefresh, enabled = !scanning) {
                 Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
             }

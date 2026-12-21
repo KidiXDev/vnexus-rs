@@ -61,6 +61,9 @@ fun StreamControls(
     onKeyboard: () -> Unit,
     onKey: (vk: Int, down: Boolean) -> Unit,
     onDisconnect: () -> Unit,
+    onSettings: (() -> Unit)? = null,
+    onPanel: (() -> Unit)? = null,
+    onStats: (() -> Unit)? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(true) }
     var holdingCtrl by rememberSaveable { mutableStateOf(false) }
@@ -102,6 +105,9 @@ fun StreamControls(
                     onKey(vk, down)
                 },
                 onDisconnect = onDisconnect,
+                onSettings = onSettings?.let { open -> { touch(); open() } },
+                onPanel = onPanel?.let { open -> { touch(); open() } },
+                onStats = onStats?.let { toggle -> { touch(); toggle() } },
             )
         }
         AnimatedVisibility(
@@ -132,6 +138,9 @@ private fun ControlsBar(
     onKeyboard: () -> Unit,
     onKey: (vk: Int, down: Boolean) -> Unit,
     onDisconnect: () -> Unit,
+    onSettings: (() -> Unit)?,
+    onPanel: (() -> Unit)?,
+    onStats: (() -> Unit)?,
 ) {
     Surface(
         shape = CircleShape,
@@ -179,6 +188,21 @@ private fun ControlsBar(
                             onMenuOpen(false)
                         },
                     )
+                }
+            }
+            if (onStats != null) {
+                IconButton(onClick = onStats) {
+                    Icon(painterResource(R.drawable.ic_stats), contentDescription = "Stats")
+                }
+            }
+            if (onPanel != null) {
+                IconButton(onClick = onPanel) {
+                    Icon(painterResource(R.drawable.ic_panel), contentDescription = "Panel")
+                }
+            }
+            if (onSettings != null) {
+                IconButton(onClick = onSettings) {
+                    Icon(painterResource(R.drawable.ic_tune), contentDescription = "Stream Settings")
                 }
             }
             Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.15f)))

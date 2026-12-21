@@ -5,7 +5,14 @@ import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteBuffer
 
-const val PROTOCOL_VERSION = 2
+const val PROTOCOL_VERSION = 3
+const val LEGACY_PROTOCOL_VERSION = 2
+const val FEATURE_STREAM_SETTINGS = 1
+const val FEATURE_PROBE = 2
+const val FEATURE_APP_CHANNEL = 4
+const val FEATURE_TEXT_INPUT = 8
+const val CLIENT_FEATURES = FEATURE_STREAM_SETTINGS or FEATURE_PROBE or FEATURE_APP_CHANNEL or FEATURE_TEXT_INPUT
+const val MAX_TEXT_CHARS = 256
 const val DEFAULT_PORT = 48010
 const val MAX_MESSAGE = 8 * 1024 * 1024
 const val MAX_COMBO_KEYS = 8
@@ -43,6 +50,11 @@ object ClientMessages {
     private const val PAIR_REQUEST = 0x08
     private const val PAIR_CONFIRM = 0x09
     private const val KEY_COMBO = 0x0A
+    private const val STREAM_SETTINGS = 0x0B
+    private const val PROBE = 0x0C
+    private const val APP_REQUEST = 0x0D
+    private const val TEXT = 0x0E
+    private const val SETTINGS_FLAG_ADAPTIVE = 0x01
 
     private fun frame(type: Int, size: Int, write: ByteBuffer.() -> Unit = {}) =
         Frame(type, ByteBuffer.allocate(size).apply(write).array())
@@ -58,14 +70,44 @@ object ClientMessages {
         put(value)
     }
 
-    fun hello(deviceName: String, screenWidth: Int, screenHeight: Int): Frame {
+    fun hello(
+        deviceName: String,
+        screenWidth: Int,
+        screenHeight: Int,
+        version: Int = PROTOCOL_VERSION,
+        features: Int = CLIENT_FEATURES,
+    ): Frame {
         val name = deviceName.toByteArray(Charsets.UTF_8).size.coerceAtMost(0xFFFF)
-        return frame(HELLO, 2 + 2 + name + 2 + 2) {
-            putShort(PROTOCOL_VERSION.toShort())
+        val withFeatures = version >= 3
+        return frame(HELLO, 2 + 2 + name + 2 + 2 + if (withFeatures) 4 else 0) {
+            putShort(version.toShort())
             putString(deviceName)
             putShort(screenWidth.coerceIn(0, 0xFFFF).toShort())
             putShort(screenHeight.coerceIn(0, 0xFFFF).toShort())
+            if (withFeatures) putInt(features)
         }
+    }
+
+    fun streamSettings(maxWidth: Int, maxHeight: Int, fps: Int, bitrateKbps: Int, adaptive: Boolean) =
+        frame(STREAM_SETTINGS, 2 + 2 + 1 + 4 + 1) {
+            putShort(maxWidth.coerceIn(0, 0xFFFF).toShort())
+            putShort(maxHeight.coerceIn(0, 0xFFFF).toShort())
+            put(fps.coerceIn(0, 0xFF).toByte())
+            putInt(bitrateKbps.coerceAtLeast(0))
+            put(if (adaptive) SETTINGS_FLAG_ADAPTIVE.toByte() else 0)
+        }
+
+    fun probe(bytes: Int) = frame(PROBE, 4) { putInt(bytes.coerceAtLeast(0)) }
+
+    fun appRequest(id: Int, body: ByteArray) = frame(APP_REQUEST, 4 + body.size) {
+        putInt(id)
+        put(body)
+    }
+
+    fun text(value: String): Frame {
+        val limited = value.codePoints().limit(MAX_TEXT_CHARS.toLong()).toArray().let { String(it, 0, it.size) }
+        val bytes = limited.toByteArray(Charsets.UTF_8)
+        return frame(TEXT, 2 + bytes.size) { putString(limited) }
     }
 
     fun pointer(action: PointerAction, button: MouseButton, x: Float, y: Float) =
@@ -108,7 +150,7 @@ object ClientMessages {
 }
 
 sealed interface ServerMessage {
-    data class Welcome(val version: Int, val codec: Int, val serverName: String) : ServerMessage
+    data class Welcome(val version: Int, val codec: Int, val serverName: String, val features: Int = 0) : ServerMessage
     data class Reject(val reason: RejectReason, val message: String) : ServerMessage
     class VideoFrame(val ptsUs: Long, val keyframe: Boolean, val data: ByteArray) : ServerMessage
     data class VideoFormat(val width: Int, val height: Int, val fps: Int) : ServerMessage
@@ -119,6 +161,11 @@ sealed interface ServerMessage {
     data class PairRequired(val digits: Int, val secondsLeft: Long) : ServerMessage
     class PairChallenge(val message: ByteArray) : ServerMessage
     class PairConfirm(val mac: ByteArray) : ServerMessage
+    data class ProbeData(val size: Int) : ServerMessage
+    data class ProbeDone(val bytesSent: Long, val engineMicros: Long) : ServerMessage
+    class AppReply(val id: Int, val more: Boolean, val chunk: ByteArray) : ServerMessage
+    class AppEvent(val body: ByteArray) : ServerMessage
+    data class StreamActive(val active: Boolean) : ServerMessage
     data class Unknown(val type: Int) : ServerMessage
 
     companion object {
@@ -142,7 +189,10 @@ sealed interface ServerMessage {
             val input = ByteBuffer.wrap(payload)
             return try {
                 when (type) {
-                    0x81 -> Welcome(input.u16(), input.u8(), input.string())
+                    0x81 -> {
+                        val version = input.u16()
+                        Welcome(version, input.u8(), input.string(), if (version >= 3) input.int else 0)
+                    }
                     0x82 -> Reject(RejectReason.of(input.u8()), input.string())
                     0x83 -> VideoFrame(input.long, input.u8() and VIDEO_FLAG_KEYFRAME != 0, input.rest())
                     0x84 -> VideoFormat(input.u16(), input.u16(), input.u8())
@@ -153,6 +203,11 @@ sealed interface ServerMessage {
                     0x89 -> PairRequired(input.u8(), input.int.toLong() and 0xFFFFFFFFL)
                     0x8A -> PairChallenge(input.bytes16())
                     0x8B -> PairConfirm(input.bytes16())
+                    0x8C -> ProbeData(payload.size)
+                    0x8D -> ProbeDone(input.int.toLong() and 0xFFFFFFFFL, input.long)
+                    0x8E -> AppReply(input.int, input.u8() and 0x01 != 0, input.rest())
+                    0x8F -> AppEvent(input.rest())
+                    0x90 -> StreamActive(input.u8() != 0)
                     else -> Unknown(type)
                 }
             } catch (error: RuntimeException) {

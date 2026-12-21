@@ -46,6 +46,8 @@ data class ConnectRequest(
     val deviceName: String,
     val screenWidth: Int,
     val screenHeight: Int,
+    val expectedFingerprint: String? = null,
+    val version: Int = PROTOCOL_VERSION,
 )
 
 fun interface PairingHandler {
@@ -73,6 +75,11 @@ class XenonClient private constructor(
     var serverName: String = ""
         private set
 
+    var features: Int = 0
+        private set
+
+    fun supports(feature: Int) = features and feature != 0
+
     fun send(frame: Frame) = synchronized(output) { output.writeFrame(frame) }
 
     fun receive(): ServerMessage = input.readServerMessage()
@@ -87,7 +94,10 @@ class XenonClient private constructor(
     }
 
     private fun expectWelcome(message: ServerMessage) = when (message) {
-        is ServerMessage.Welcome -> serverName = message.serverName
+        is ServerMessage.Welcome -> {
+            serverName = message.serverName
+            features = message.features
+        }
         is ServerMessage.Reject -> throw XenonException.Rejected(message.reason, message.message)
         else -> throw XenonException.Protocol("Unexpected reply from the PC")
     }
@@ -112,6 +122,19 @@ class XenonClient private constructor(
     }
 
     companion object {
+        /** The version to retry with after [error], or null when retrying won't help. */
+        fun fallbackVersion(version: Int, error: Throwable): Int? =
+            LEGACY_PROTOCOL_VERSION.takeIf {
+                version > LEGACY_PROTOCOL_VERSION &&
+                    error is XenonException.Rejected && error.reason == RejectReason.UnsupportedVersion
+            }
+
+        internal fun verifyExpectedEngine(expected: String?, actual: String) {
+            if (expected != null && !expected.equals(actual, ignoreCase = true)) {
+                throw XenonException.EngineNotAuthenticated()
+            }
+        }
+
         fun connect(
             request: ConnectRequest,
             identity: ClientIdentity,
@@ -134,15 +157,18 @@ class XenonClient private constructor(
                 socket.startHandshake()
                 val certificate = socket.session.peerCertificates.firstOrNull()
                     ?: throw XenonException.EngineNotAuthenticated()
-                val client = XenonClient(socket, fingerprint(certificate.encoded))
-                client.send(ClientMessages.hello(request.deviceName, request.screenWidth, request.screenHeight))
+                val engineFingerprint = fingerprint(certificate.encoded)
+                verifyExpectedEngine(request.expectedFingerprint, engineFingerprint)
+                val client = XenonClient(socket, engineFingerprint)
+                client.send(ClientMessages.hello(request.deviceName, request.screenWidth, request.screenHeight, request.version))
                 when (val reply = client.receive()) {
                     is ServerMessage.PairRequired -> {
                         client.pair(reply, identity, handler)
                         client.expectWelcome(client.receive())
                     }
                     is ServerMessage.Welcome -> {
-                        if (client.engineFingerprint !in trustedEngines) throw XenonException.EngineNotAuthenticated()
+                        val trusted = trustedEngines + listOfNotNull(request.expectedFingerprint)
+                        if (client.engineFingerprint !in trusted) throw XenonException.EngineNotAuthenticated()
                         client.expectWelcome(reply)
                     }
                     else -> client.expectWelcome(reply)

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "VideoDecoder"
 private const val INPUT_WAIT_MS = 50L
 
-class VideoDecoder {
+class VideoDecoder(private val onDecoded: () -> Unit = {}) {
     private val thread = HandlerThread("video-decoder").apply { start() }
     private val inputs = LinkedBlockingQueue<Int>()
     private var codec: MediaCodec? = null
@@ -93,7 +93,7 @@ class VideoDecoder {
         }
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-            runCatching { codec.releaseOutputBuffer(index, true) }
+            runCatching { codec.releaseOutputBuffer(index, true) }.onSuccess { onDecoded() }
         }
 
         override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
