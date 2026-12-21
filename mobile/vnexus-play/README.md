@@ -8,6 +8,8 @@ Kotlin, Jetpack Compose with Material 3, minSdk 29.
 
 Download `VNexus-Play-<version>.apk` from the [VNexus releases](https://github.com/KidiXDev/vnexus-rs/releases) and open it on your Android device. The APK is published alongside the Windows installer.
 
+VNexus Play checks GitHub for a newer release on launch (switch it off in the ⋮ menu), downloads the APK with progress and hands it to Android's installer through `PackageInstaller` (`data/AppUpdater.kt`). Updates only install over an APK signed with the same key.
+
 ## Build
 
 ```powershell

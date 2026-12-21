@@ -109,14 +109,24 @@ fun EnginesScreen(
         }
     }
 
+    val update by viewModel.updater.state.collectAsStateWithLifecycle()
+
     LaunchedEffect(Unit) { viewModel.scanContinuously() }
+    LaunchedEffect(Unit) { viewModel.updater.checkOnLaunch() }
+    UpdateDialog(update, viewModel.updater)
 
     Scaffold(
         modifier = Modifier.appBackground().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            EnginesTopBar(scanning = state.scanning, onRefresh = viewModel::refresh, onScan = scan, scrollBehavior = scrollBehavior)
+            EnginesTopBar(
+                scanning = state.scanning,
+                onRefresh = viewModel::refresh,
+                onScan = scan,
+                scrollBehavior = scrollBehavior,
+                menu = { AppMenu(viewModel.updater) },
+            )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -272,6 +282,7 @@ private fun EnginesTopBar(
     onRefresh: () -> Unit,
     onScan: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
+    menu: @Composable () -> Unit,
 ) {
     val refreshRotation = if (scanning) {
         val angle by rememberInfiniteTransition(label = "refresh-spin").animateFloat(
@@ -299,6 +310,7 @@ private fun EnginesTopBar(
                     modifier = Modifier.rotate(refreshRotation),
                 )
             }
+            menu()
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
