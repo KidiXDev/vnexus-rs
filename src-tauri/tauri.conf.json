@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VNexus",
-  "version": "0.1.0",
+  "version": "1.3.0",
   "identifier": "com.kidixdev.vnexus.tauri",
   "build": {
     "beforeDevCommand": "bun run dev",
@@ -48,5 +48,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwMDFDQTgwMjVCMzg3MUMKUldRY2g3TWxnTW9Cc0pLdXh6b2dIOHZiNDFVbVhPQ09Ga2FFMEk4dDFXbkMwWGd5T1JHbG54NVIK",
+      "requireSignedVersion": true,
+      "endpoints": ["https://github.com/KidiXDev/vnexus-rs/releases/latest/download/latest.json"]
+    }
   }
 }

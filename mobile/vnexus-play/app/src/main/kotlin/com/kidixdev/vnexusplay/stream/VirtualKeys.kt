@@ -4,18 +4,20 @@ import android.view.KeyEvent
 
 object VirtualKeys {
     const val BACK = 0x08
+    const val TAB = 0x09
     const val RETURN = 0x0D
+    const val SHIFT = 0x10
     const val CONTROL = 0x11
     const val ESCAPE = 0x1B
     const val SPACE = 0x20
 
     private val fixed = mapOf(
         KeyEvent.KEYCODE_DEL to BACK,
-        KeyEvent.KEYCODE_TAB to 0x09,
+        KeyEvent.KEYCODE_TAB to TAB,
         KeyEvent.KEYCODE_ENTER to RETURN,
         KeyEvent.KEYCODE_NUMPAD_ENTER to RETURN,
-        KeyEvent.KEYCODE_SHIFT_LEFT to 0x10,
-        KeyEvent.KEYCODE_SHIFT_RIGHT to 0x10,
+        KeyEvent.KEYCODE_SHIFT_LEFT to SHIFT,
+        KeyEvent.KEYCODE_SHIFT_RIGHT to SHIFT,
         KeyEvent.KEYCODE_CTRL_LEFT to CONTROL,
         KeyEvent.KEYCODE_CTRL_RIGHT to CONTROL,
         KeyEvent.KEYCODE_ESCAPE to ESCAPE,

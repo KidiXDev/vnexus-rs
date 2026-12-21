@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val WAITING_RETRY_MS = 3_000L
+private const val TRANSLATE_TIMEOUT_MS = 180_000L
 
 class StreamViewModel(
     savedState: SavedStateHandle,
@@ -61,9 +62,13 @@ class StreamViewModel(
         .shareIn(viewModelScope, SharingStarted.Eagerly)
 
     val library = LibraryModel(viewModelScope) { session.value.app }
-    val ticks = container.walkthroughTicks
+    val walkthroughs = container.walkthroughs
 
-    suspend fun call(method: String, params: Map<String, Any?> = emptyMap(), timeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS): JSONObject? =
+    suspend fun call(
+        method: String,
+        params: Map<String, Any?> = emptyMap(),
+        timeoutMs: Long = if (method == "walkthrough.translate") TRANSLATE_TIMEOUT_MS else DEFAULT_CALL_TIMEOUT_MS,
+    ): JSONObject? =
         session.value.app.call(method, params, timeoutMs)
 
     fun cachedCover(key: String) = container.covers.cached(key)

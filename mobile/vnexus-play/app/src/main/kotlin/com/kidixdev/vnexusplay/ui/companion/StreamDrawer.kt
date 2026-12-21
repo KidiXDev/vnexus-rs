@@ -66,7 +66,7 @@ fun StreamDrawer(
     gameId: String?,
     call: suspend (String, Map<String, Any?>) -> JSONObject?,
     events: Flow<JSONObject>,
-    ticks: WalkthroughTicks,
+    walkthroughs: WalkthroughStore,
     onStopGame: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -104,7 +104,7 @@ fun StreamDrawer(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        WalkthroughView(gameId, call, ticks, Modifier.fillMaxSize())
+                        WalkthroughView(gameId, call, walkthroughs, Modifier.fillMaxSize())
                     }
                     1 -> TranslationPanel(call, events)
                     else -> ControlsPanel(call, onStopGame)

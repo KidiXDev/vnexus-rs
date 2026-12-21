@@ -42,6 +42,7 @@ class EnginesViewModel(
     private val discovery = container.discovery
     private val trustStore = container.trustStore
     private val streamPrefs = container.streamPrefs
+    val updater = container.updater
 
     private val discovered = MutableStateFlow<List<DiscoveredEngine>?>(null)
     private val scanning = MutableStateFlow(false)

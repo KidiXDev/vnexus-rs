@@ -3,8 +3,10 @@ use crate::{
     commands::{
         translator::run_action,
         vndb::{load_characters, load_overview, load_screenshots},
+        walkthrough::translate_page,
     },
     error::{AppError, AppResult},
+    game_window, magpie,
     models::{
         GameDetail, GameListItem, GameListQuery, GameSort, LibraryFilter, SortDirection,
         VndbContentConfig, Walkthrough,
@@ -78,10 +80,14 @@ enum Request {
     WalkthroughFind { game_id: String },
     #[serde(rename = "walkthrough.page")]
     WalkthroughPage { url: String },
+    #[serde(rename = "walkthrough.translate")]
+    WalkthroughTranslate { url: String, target: String },
     #[serde(rename = "translator.history")]
     TranslatorHistory,
     #[serde(rename = "translator.action")]
     TranslatorAction { action: PhoneAction },
+    #[serde(rename = "magpie.toggle")]
+    MagpieToggle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -225,6 +231,10 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
             Ok(json!(found))
         }
         Request::WalkthroughPage { url } => Ok(json!(state.walkthroughs.page(&url).await?)),
+        Request::WalkthroughTranslate { url, target } => {
+            let page = state.walkthroughs.page(&url).await?;
+            Ok(json!(translate_page(page, target).await?))
+        }
         Request::TranslatorHistory => Ok(json!({
             "attached": state.translator.status().game_id.is_some(),
             "lines": state.translator.history(),
@@ -234,7 +244,30 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
             background(move || run_action(&app, &app.state::<AppState>(), action.into())).await?;
             Ok(Value::Null)
         }
+        Request::MagpieToggle => {
+            let app = app.clone();
+            let scaling = background(move || toggle_magpie(&app.state::<AppState>())).await?;
+            Ok(json!({ "scaling": scaling }))
+        }
     }
+}
+
+fn toggle_magpie(state: &AppState) -> AppResult<bool> {
+    let hwnd = state
+        .sessions
+        .list()
+        .into_iter()
+        .find_map(|game| game_window::main_window_for(&state.sessions.process_ids(&game.game_id)))
+        .or_else(|| state.translator.game_hwnd())
+        .ok_or_else(|| AppError::new("not_running", "No game window to scale"))?;
+    let config = state
+        .config
+        .read()
+        .expect("config lock poisoned")
+        .translator
+        .magpie
+        .clone();
+    magpie::toggle(hwnd, &config, config.windowed)
 }
 
 async fn game(app: &AppHandle, id: String) -> AppResult<GameDetail> {

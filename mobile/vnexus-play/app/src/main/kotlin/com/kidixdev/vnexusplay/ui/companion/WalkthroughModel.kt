@@ -1,6 +1,7 @@
 package com.kidixdev.vnexusplay.ui.companion
 
 import android.content.Context
+import android.util.LruCache
 import androidx.core.content.edit
 import org.json.JSONObject
 
@@ -57,12 +58,65 @@ fun parseWalkthroughPage(json: JSONObject): WalkPage {
     return WalkPage(json.optString("url"), json.optString("title"), rows)
 }
 
-/** Ticked choices per walkthrough page, kept on the phone. */
-class WalkthroughTicks(context: Context) {
-    private val prefs = context.getSharedPreferences("walkthrough_ticks", Context.MODE_PRIVATE)
+val walkthroughLanguages = listOf(
+    "" to "Original (Japanese)",
+    "en" to "English",
+    "zh" to "Simplified Chinese",
+    "cht" to "Traditional Chinese",
+    "ko" to "Korean",
+    "ru" to "Russian",
+    "es" to "Spanish",
+    "fr" to "French",
+    "de" to "German",
+    "it" to "Italian",
+    "pt" to "Portuguese",
+    "pt-br" to "Brazilian Portuguese",
+    "vi" to "Vietnamese",
+    "th" to "Thai",
+    "id" to "Indonesian",
+    "ms" to "Malay",
+    "tr" to "Turkish",
+    "pl" to "Polish",
+    "uk" to "Ukrainian",
+    "ar" to "Arabic",
+    "nl" to "Dutch",
+    "sv" to "Swedish",
+    "cs" to "Czech",
+    "hu" to "Hungarian",
+    "la" to "Latin",
+)
 
-    fun get(url: String): Set<Int> =
-        prefs.getStringSet(url, emptySet()).orEmpty().mapNotNullTo(HashSet()) { it.toIntOrNull() }
+class WalkthroughStore(context: Context) {
+    private val ticks = context.getSharedPreferences("walkthrough_ticks", Context.MODE_PRIVATE)
+    private val settings = context.getSharedPreferences("walkthrough", Context.MODE_PRIVATE)
+    private val found = LruCache<String, String>(64)
+    private val pages = LruCache<String, WalkPage>(32)
+    private val histories = LruCache<String, List<String>>(64)
 
-    fun set(url: String, ticks: Set<Int>) = prefs.edit { putStringSet(url, ticks.mapTo(HashSet()) { it.toString() }) }
+    var language: String
+        get() = settings.getString("language", "").orEmpty().takeIf { code -> walkthroughLanguages.any { it.first == code } }.orEmpty()
+        set(value) = settings.edit { putString("language", value) }
+
+    fun ticks(url: String): Set<Int> =
+        ticks.getStringSet(url, emptySet()).orEmpty().mapNotNullTo(HashSet()) { it.toIntOrNull() }
+
+    fun setTicks(url: String, checked: Set<Int>) = ticks.edit { putStringSet(url, checked.mapTo(HashSet()) { it.toString() }) }
+
+    fun found(gameId: String): String? = found.get(gameId)
+
+    fun setFound(gameId: String, url: String?) {
+        found.put(gameId, url.orEmpty())
+    }
+
+    fun page(url: String, language: String): WalkPage? = pages.get("$language $url")
+
+    fun setPage(url: String, language: String, page: WalkPage) {
+        pages.put("$language $url", page)
+    }
+
+    fun history(gameId: String): List<String> = histories.get(gameId).orEmpty()
+
+    fun setHistory(gameId: String, history: List<String>) {
+        histories.put(gameId, history)
+    }
 }

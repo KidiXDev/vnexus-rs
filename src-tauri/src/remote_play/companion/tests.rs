@@ -59,6 +59,14 @@ fn unknown_methods_and_fields_are_refused() {
         parse(json!({ "method": "vndb.characters", "vndbId": "v17", "refresh": true })).unwrap(),
         Request::VndbCharacters { vndb_id, refresh: true } if vndb_id == "v17"
     ));
+    assert!(matches!(
+        parse(json!({ "method": "walkthrough.translate", "url": "u", "target": "en" })).unwrap(),
+        Request::WalkthroughTranslate { url, target } if url == "u" && target == "en"
+    ));
+    assert!(matches!(
+        parse(json!({ "method": "magpie.toggle" })).unwrap(),
+        Request::MagpieToggle
+    ));
 }
 
 #[test]

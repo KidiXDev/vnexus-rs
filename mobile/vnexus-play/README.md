@@ -8,6 +8,8 @@ Kotlin, Jetpack Compose with Material 3, minSdk 29.
 
 Download `VNexus-Play-<version>.apk` from the [VNexus releases](https://github.com/KidiXDev/vnexus-rs/releases) and open it on your Android device. The APK is published alongside the Windows installer.
 
+VNexus Play checks GitHub for a newer release on launch (switch it off in the ⋮ menu), downloads the APK with progress and hands it to Android's installer through `PackageInstaller` (`data/AppUpdater.kt`). Updates only install over an APK signed with the same key.
+
 ## Build
 
 ```powershell
@@ -56,7 +58,7 @@ The connection test in that sheet sends ten pings, then asks the PC for 6 MiB of
 
 ## Couch mode
 
-With a PC whose VNexus negotiates Xenon's app channel (feature bit 4), the phone stays connected with no game running and shows the PC's library instead of Waiting for a Game. `stream/AppClient.kt` sends JSON requests (`library.list`, `game.get`, `game.cover`, `session.current`, `session.launch`, `session.stop`, `walkthrough.find`, `walkthrough.page`, `translator.history`, `translator.action`), reassembles chunked replies and turns `{"error":…}` into `AppCallException`. Events (`game-session`, `translator-line`, `translator-result`) arrive as a flow.
+With a PC whose VNexus negotiates Xenon's app channel (feature bit 4), the phone stays connected with no game running and shows the PC's library instead of Waiting for a Game. `stream/AppClient.kt` sends JSON requests (`library.list`, `game.get`, `game.cover`, `session.current`, `session.launch`, `session.stop`, `walkthrough.find`, `walkthrough.page`, `walkthrough.translate`, `translator.history`, `translator.action`, `magpie.toggle`), reassembles chunked replies and turns `{"error":…}` into `AppCallException`. Events (`game-session`, `translator-line`, `translator-result`) arrive as a flow.
 
 - The connection lives in `StreamViewModel`, so the library, game page and stream share it. `StreamScreen` shows the library (`ui/companion/`) until video is wanted: after Play, Resume, or a `game-session` start, and only while the PC reports `StreamActive(1)`. `StreamActive(0)` returns to the library on the same connection. Back from the stream goes to the library and leaves the game running.
 - Covers are fetched once per content key into `cacheDir/covers/` (`data/CoverCache.kt`).

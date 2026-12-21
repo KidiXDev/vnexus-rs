@@ -49,10 +49,11 @@ private val ControlsBackground = Color(0xD907121B)
 private val DisconnectTint = Color(0xFFFF7A80)
 
 private val quickKeys = listOf(
-    "Enter" to VirtualKeys.RETURN,
-    "Space" to VirtualKeys.SPACE,
-    "Escape" to VirtualKeys.ESCAPE,
-    "Backspace" to VirtualKeys.BACK,
+    "Enter" to listOf(VirtualKeys.RETURN),
+    "Space" to listOf(VirtualKeys.SPACE),
+    "Escape" to listOf(VirtualKeys.ESCAPE),
+    "Backspace" to listOf(VirtualKeys.BACK),
+    "Shift+Tab" to listOf(VirtualKeys.SHIFT, VirtualKeys.TAB),
 )
 
 @Composable
@@ -64,6 +65,7 @@ fun StreamControls(
     onSettings: (() -> Unit)? = null,
     onPanel: (() -> Unit)? = null,
     onStats: (() -> Unit)? = null,
+    onMagpie: (() -> Unit)? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(true) }
     var holdingCtrl by rememberSaveable { mutableStateOf(false) }
@@ -108,6 +110,7 @@ fun StreamControls(
                 onSettings = onSettings?.let { open -> { touch(); open() } },
                 onPanel = onPanel?.let { open -> { touch(); open() } },
                 onStats = onStats?.let { toggle -> { touch(); toggle() } },
+                onMagpie = onMagpie?.let { toggle -> { touch(); toggle() } },
             )
         }
         AnimatedVisibility(
@@ -141,6 +144,7 @@ private fun ControlsBar(
     onSettings: (() -> Unit)?,
     onPanel: (() -> Unit)?,
     onStats: (() -> Unit)?,
+    onMagpie: (() -> Unit)?,
 ) {
     Surface(
         shape = CircleShape,
@@ -162,12 +166,21 @@ private fun ControlsBar(
                     shape = MaterialTheme.shapes.medium,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    quickKeys.forEach { (label, vk) ->
+                    quickKeys.forEach { (label, keys) ->
                         DropdownMenuItem(
                             text = { Text(label) },
                             onClick = {
-                                onKey(vk, true)
-                                onKey(vk, false)
+                                keys.forEach { onKey(it, true) }
+                                keys.asReversed().forEach { onKey(it, false) }
+                                onMenuOpen(false)
+                            },
+                        )
+                    }
+                    if (onMagpie != null) {
+                        DropdownMenuItem(
+                            text = { Text("Magpie Upscale") },
+                            onClick = {
+                                onMagpie()
                                 onMenuOpen(false)
                             },
                         )

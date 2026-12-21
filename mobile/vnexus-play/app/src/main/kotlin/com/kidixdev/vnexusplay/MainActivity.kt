@@ -1,6 +1,7 @@
 package com.kidixdev.vnexusplay
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +19,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) pendingLink.value = intent?.dataString
         enableEdgeToEdge()
+        preferHighestRefreshRate()
         setContent {
             VNexusPlayTheme {
                 AppNavHost(
@@ -26,6 +28,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun preferHighestRefreshRate() {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val current = display?.mode ?: return
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     override fun onNewIntent(intent: Intent) {

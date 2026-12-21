@@ -1,5 +1,6 @@
 package com.kidixdev.vnexusplay.data
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -31,7 +32,7 @@ class CoverCache(private val dir: File) {
             }
             ?: return null
         val image = withContext(Dispatchers.Default) {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE })?.asImageBitmap()
         } ?: return null
         memory.put(key, image)
         return image
