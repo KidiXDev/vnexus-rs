@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { queryClient, queryKeys } from '@/lib/query';
 import type { AppConfig, BootstrapData } from '@/types/models';
 
+import { RemotePlayPairingDialog } from './components/RemotePlayPairingDialog';
 import { RemotePlayStatusCard } from './components/RemotePlayStatusCard';
 import SettingsPage from './SettingsPage';
 
@@ -166,6 +167,40 @@ describe('SettingsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
 
     expect(resetSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RemotePlayPairingDialog', () => {
+  const code = {
+    pin: '482913',
+    secondsLeft: 120,
+    fingerprint: 'ab'.repeat(32),
+    serverName: 'DESKTOP-1',
+    port: 48010
+  };
+  const handlers = { onCancel: vi.fn(), onClose: vi.fn(), onRestart: vi.fn() };
+
+  it('shows a pairing QR code when the address is known', async () => {
+    render(
+      <RemotePlayPairingDialog
+        code={code}
+        address="192.168.1.20"
+        {...handlers}
+      />
+    );
+    const image = await screen.findByRole('img', { name: 'Pairing QR code' });
+    expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml/u);
+    expect(screen.getByLabelText('PIN')).toHaveTextContent('482913');
+  });
+
+  it('shows only the PIN when the address is unknown', () => {
+    render(
+      <RemotePlayPairingDialog code={code} address={null} {...handlers} />
+    );
+    expect(screen.getByLabelText('PIN')).toHaveTextContent('482913');
+    expect(
+      screen.queryByRole('img', { name: 'Pairing QR code' })
+    ).not.toBeInTheDocument();
   });
 });
 

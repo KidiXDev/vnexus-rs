@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { useTauriEvent } from '@/hooks/use-tauri-event';
 import { api, onRemotePlay } from '@/lib/api';
 import { queryClient, queryKeys } from '@/lib/query';
+import { pairingLink, qrImage } from '@/lib/remote-play';
 import type { PairingCode } from '@/types/models';
 
 const PAIRED_CLOCK_SLACK_MS = 5_000;
@@ -44,6 +45,22 @@ async function newestPairing(since: number): Promise<Outcome> {
   return device ? { kind: 'paired', device: device.name } : { kind: 'expired' };
 }
 
+function usePairingQr(code: PairingCode, address: string | null) {
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    let current = true;
+    void qrImage(pairingLink(code, address)).then(
+      (url) => current && setImage(url),
+      () => current && setImage(null)
+    );
+    return () => {
+      current = false;
+    };
+  }, [code, address]);
+  return address ? image : null;
+}
+
 function PinView({
   code,
   address,
@@ -54,14 +71,24 @@ function PinView({
   onCancel: () => void;
 }) {
   const left = useCountdown(code.secondsLeft);
+  const qr = usePairingQr(code, address);
   return (
     <>
       <DialogHeader>
         <DialogTitle>Pair Device</DialogTitle>
         <DialogDescription>
-          Enter this PIN in VNexus Play on your phone.
+          {qr
+            ? 'Scan this code or enter the PIN in VNexus Play on your phone.'
+            : 'Enter this PIN in VNexus Play on your phone.'}
         </DialogDescription>
       </DialogHeader>
+      {qr && (
+        <img
+          src={qr}
+          alt="Pairing QR code"
+          className="mx-auto size-44 rounded-lg bg-white p-1"
+        />
+      )}
       <output
         aria-label="PIN"
         className="flex justify-center gap-2 py-2 font-mono text-3xl font-semibold tabular-nums"
