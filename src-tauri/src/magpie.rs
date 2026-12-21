@@ -64,12 +64,12 @@ pub(crate) fn wait_for_window(app: &AppHandle, game_id: &str) -> Option<isize> {
     None
 }
 
-pub fn toggle(hwnd: isize, config: &MagpieConfig, windowed: bool) -> AppResult<()> {
+pub fn toggle(hwnd: isize, config: &MagpieConfig, windowed: bool) -> AppResult<bool> {
     if platform::is_scaling() {
         platform::stop();
-        Ok(())
+        Ok(false)
     } else {
-        start(hwnd, config, windowed)
+        start(hwnd, config, windowed).map(|()| true)
     }
 }
 
