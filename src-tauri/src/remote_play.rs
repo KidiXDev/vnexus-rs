@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 
 const PAIRING_TTL_SECS: u64 = 120;
 const HOST_RETRY_INTERVAL: Duration = Duration::from_secs(15);
+const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
 const MIN_LISTEN_PORT: u16 = 1024;
 const MAX_LISTEN_PORT: u16 = 65_534;
 const MAX_SERVER_NAME_BYTES: usize = 64;
@@ -123,8 +124,18 @@ fn attach_request(hwnd: i64, config: &RemotePlayConfig) -> Value {
             "fps": config.fps.clamp(1, 120),
             "hardwareEncoder": config.hardware_encoder,
             "inputMode": config.input_mode,
+            "followMagpie": true,
         },
     })
+}
+
+fn reattach_target(
+    attached: Option<isize>,
+    streaming: bool,
+    window: Option<isize>,
+) -> Option<isize> {
+    let window = window?;
+    (!streaming || attached != Some(window)).then_some(window)
 }
 
 fn forwarded(event: &str, phone_connected: bool) -> bool {
@@ -137,6 +148,7 @@ struct Inner {
     listening: bool,
     listen_config: Option<Value>,
     game: Option<String>,
+    attached: Option<isize>,
 }
 
 pub struct RemotePlay {
@@ -268,10 +280,40 @@ impl RemotePlay {
             let Some(hwnd) = crate::magpie::wait_for_window(&app, &game_id) else {
                 return;
             };
-            if let Err(error) = app.state::<AppState>().remote_play.host_game(game_id, hwnd) {
+            let remote_play = &app.state::<AppState>().remote_play;
+            if let Err(error) = remote_play.host_game(game_id.clone(), hwnd) {
                 log::warn!("Remote Play could not host the game: {}", error.message);
             }
+            remote_play.follow_game(&game_id);
         });
+    }
+
+    fn follow_game(&self, game_id: &str) {
+        let sessions = &self.app.state::<AppState>().sessions;
+        let mut previous = None;
+        while sessions.is_running(game_id) {
+            std::thread::sleep(FOLLOW_INTERVAL);
+            let window = crate::game_window::main_window_for(&sessions.process_ids(game_id));
+            let stable = window.filter(|window| previous == Some(*window));
+            previous = window;
+            let mut inner = self.lock();
+            if inner.game.as_deref() != Some(game_id) {
+                return;
+            }
+            let streaming = inner.host.as_mut().is_some_and(Host::alive)
+                && inner.host.as_mut().is_some_and(|host| {
+                    host.request(json!({ "cmd": "info" }), "Remote Play is unavailable")
+                        .is_ok_and(|reply| !reply["info"]["target"].is_null())
+                });
+            let Some(window) = reattach_target(inner.attached, streaming, stable) else {
+                continue;
+            };
+            drop(inner);
+            log::info!("Remote Play follows the game to a new window");
+            if let Err(error) = self.host_game(game_id.to_string(), window) {
+                log::warn!("Remote Play could not follow the game: {}", error.message);
+            }
+        }
     }
 
     fn host_game(&self, game_id: String, hwnd: isize) -> AppResult<()> {
@@ -286,6 +328,7 @@ impl RemotePlay {
             "Remote Play could not stream the game",
         )?;
         inner.game = Some(game_id);
+        inner.attached = Some(hwnd);
         self.shared.set_hosting(Some(HostingKind::Game));
         Ok(())
     }
@@ -299,6 +342,7 @@ impl RemotePlay {
                 return;
             }
             inner.game = None;
+            inner.attached = None;
             remote_play.shared.set_hosting(None);
             if let Some(host) = inner.host.as_mut() {
                 let _ = host.request(json!({ "cmd": "detach" }), "Remote Play could not stop");
@@ -471,9 +515,36 @@ mod tests {
                     "fps": 30,
                     "hardwareEncoder": false,
                     "inputMode": "postMessage",
+                    "followMagpie": true,
                 },
             })
         );
+    }
+
+    #[test]
+    fn reattaches_only_to_a_new_window_or_after_lost_capture() {
+        assert_eq!(reattach_target(Some(7), true, Some(7)), None, "same window");
+        assert_eq!(
+            reattach_target(Some(7), true, None),
+            None,
+            "window not settled"
+        );
+        assert_eq!(
+            reattach_target(Some(7), true, Some(9)),
+            Some(9),
+            "new window"
+        );
+        assert_eq!(
+            reattach_target(Some(7), false, Some(7)),
+            Some(7),
+            "capture lost"
+        );
+        assert_eq!(
+            reattach_target(Some(7), false, None),
+            None,
+            "lost, no window yet"
+        );
+        assert_eq!(reattach_target(None, false, Some(3)), Some(3));
     }
 
     #[test]
