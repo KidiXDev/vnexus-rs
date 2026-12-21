@@ -95,7 +95,10 @@ class RemoteImageCache(private val dir: File) {
         while (maxOf(width / sample, height / sample) > maxDimension) {
             sample *= 2
         }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.HARDWARE
+        }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
