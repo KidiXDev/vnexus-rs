@@ -36,7 +36,10 @@
     "resources": {
       "pixelift/pixelift.dll": "pixelift.dll",
       "pixelift/effects/": "effects/",
-      "pixelift/licenses/": "licenses/pixelift/"
+      "pixelift/licenses/": "licenses/pixelift/",
+      "xenon/xenon-host.exe": "xenon-host.exe",
+      "xenon/libxe54.dll": "libxe54.dll",
+      "xenon/licenses/": "licenses/xenon/"
     },
     "icon": [
       "icons/32x32.png",
