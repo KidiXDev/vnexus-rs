@@ -15,6 +15,7 @@ use crate::{
     error::{AppError, AppResult},
     library::Library,
     models::{self, AppConfig, StartupMode},
+    remote_play::RemotePlay,
     session::SessionManager,
     transfers::Transfers,
     translator::{TranslatorService, components, hotkeys, secrets},
@@ -38,6 +39,7 @@ pub(crate) struct AppState {
     pub(crate) discord: DiscordService,
     pub(crate) walkthroughs: WalkthroughFinder,
     pub(crate) translator: TranslatorService,
+    pub(crate) remote_play: RemotePlay,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -118,6 +120,11 @@ pub fn run() {
             commands::shell::open_logs_folder,
             commands::updates::check_for_update,
             commands::updates::install_update,
+            commands::remote_play::remote_play_status,
+            commands::remote_play::remote_play_devices,
+            commands::remote_play::remote_play_forget_device,
+            commands::remote_play::remote_play_start_pairing,
+            commands::remote_play::remote_play_stop_pairing,
         ])
         .register_asynchronous_uri_scheme_protocol(
             cover_protocol::SCHEME,
@@ -200,6 +207,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         discord: DiscordService::new(),
         walkthroughs: WalkthroughFinder::new(local_data.join("walkthroughs.json"))?,
         translator,
+        remote_play: RemotePlay::new(app.handle().clone(), local_data.join("remote-play")),
     };
     let translator_hotkeys = state
         .config
@@ -226,10 +234,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     .translator
                     .on_session_started(running.game_id.clone(), running.title.clone());
                 crate::magpie::auto_scale(&handle, running.game_id.clone());
+                handle
+                    .state::<AppState>()
+                    .remote_play
+                    .on_session_started(running.game_id.clone());
                 window::conceal_for_game(&handle);
             }
-            models::GameSessionEvent::Stopped { .. } => {
-                handle.state::<AppState>().translator.on_session_stopped();
+            models::GameSessionEvent::Stopped { game_id, .. } => {
+                let state = handle.state::<AppState>();
+                state.translator.on_session_stopped();
+                state.remote_play.on_session_stopped(game_id.clone());
                 window::reveal_after_games(&handle);
             }
             _ => {}

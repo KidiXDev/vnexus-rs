@@ -60,6 +60,45 @@ export interface AppConfig {
   onGameLaunch: GameLaunchAction;
   checkUpdates: boolean;
   idleDetection: boolean;
+  remotePlay: RemotePlayConfig;
+}
+
+export type RemotePlayQuality = 'low' | 'medium' | 'high';
+
+export interface RemotePlayConfig {
+  enabled: boolean;
+  audio: boolean;
+  quality: RemotePlayQuality;
+}
+
+export interface PairedDevice {
+  fingerprint: string;
+  name: string;
+  pairedAtUnix: number;
+  lastSeenUnix: number;
+}
+
+export interface PairingCode {
+  pin: string;
+  secondsLeft: number;
+}
+
+export interface RemotePlayClient {
+  deviceName: string;
+  fingerprint: string;
+}
+
+export interface RemotePlayStatus {
+  state: 'idle' | 'waiting' | 'streaming' | 'failed';
+  hosting: 'game' | 'pairing' | null;
+  pairing: { active: boolean };
+  address: string | null;
+  port: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  client: RemotePlayClient | null;
+  failure: string | null;
 }
 
 export interface GameInput {

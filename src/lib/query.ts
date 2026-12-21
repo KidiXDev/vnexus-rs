@@ -49,7 +49,9 @@ export const queryKeys = {
   vndbScreenshots: (id: string) => ['vndb', 'screenshots', id] as const,
   screenshotThumbnail: (url: string) => ['screenshot-thumbnail', url] as const,
   vndbCharacters: (id: string) => ['vndb', 'characters', id] as const,
-  statistics: ['statistics'] as const
+  statistics: ['statistics'] as const,
+  remotePlayDevices: ['remote-play-devices'] as const,
+  remotePlayStatus: ['remote-play-status'] as const
 };
 
 export const bootstrapQueryOptions = queryOptions({

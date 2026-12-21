@@ -1,4 +1,5 @@
 mod library;
+mod remote_play;
 mod session;
 mod settings;
 mod statistics;
@@ -11,9 +12,11 @@ pub(crate) use library::{
     GameDetail, GameInput, GameListItem, GameListQuery, GamePage, GameSort, LibraryFilter,
     LinkedGame, SortDirection,
 };
+pub(crate) use remote_play::{HostingKind, PairedDevice, PairingCode, RemotePlayStatus};
 pub(crate) use session::{GameSessionEvent, RunningGame};
 pub(crate) use settings::{
-    AppConfig, BootstrapData, GameLaunchAction, LibraryViewConfig, StartupMode, VndbContentConfig,
+    AppConfig, BootstrapData, GameLaunchAction, LibraryViewConfig, RemotePlayConfig, StartupMode,
+    VndbContentConfig,
 };
 pub(crate) use statistics::{
     DailyPlaytime, GamePlaytime, LibraryStats, PlaySession, Statistics, TagPlaytime,

@@ -238,7 +238,8 @@ describe('frontend trust-boundary helpers', () => {
         closeToTray: true,
         onGameLaunch: 'none',
         checkUpdates: true,
-        idleDetection: false
+        idleDetection: false,
+        remotePlay: { enabled: false, audio: true, quality: 'medium' }
       },
       stats: { gameCount: 2, totalPlaytimeSeconds: 0 },
       runningGames: [],

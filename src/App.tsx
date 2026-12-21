@@ -9,6 +9,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { ErrorState } from '@/components/Page';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useRemotePlayNotifications } from '@/hooks/use-remote-play-notifications';
 import { api, errorMessage, onGameSession } from '@/lib/api';
 import { appIcon } from '@/lib/app-icon';
 import {
@@ -78,6 +79,7 @@ function WindowLoading() {
 
 function RoutedApp() {
   const bootstrap = useQuery(bootstrapQueryOptions);
+  useRemotePlayNotifications();
   const setView = useUiStore((state) => state.setView);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
   const runningCount = useUiStore((state) => Object.keys(state.running).length);

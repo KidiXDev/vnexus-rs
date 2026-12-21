@@ -41,6 +41,7 @@ function sampleBootstrap(): BootstrapData {
       onGameLaunch: 'none',
       checkUpdates: true,
       idleDetection: false,
+      remotePlay: { enabled: false, audio: true, quality: 'medium' },
       discordRpc: true,
       discordButtons: true,
       showFpsCounter: false,

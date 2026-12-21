@@ -115,6 +115,43 @@ pub enum GameLaunchAction {
     Hide,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemotePlayQuality {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+impl RemotePlayQuality {
+    pub fn bitrate_kbps(self) -> u32 {
+        match self {
+            Self::Low => 6_000,
+            Self::Medium => 12_000,
+            Self::High => 20_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RemotePlayConfig {
+    pub enabled: bool,
+    pub audio: bool,
+    pub quality: RemotePlayQuality,
+}
+
+impl Default for RemotePlayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            audio: true,
+            quality: RemotePlayQuality::Medium,
+        }
+    }
+}
+
 fn enabled() -> bool {
     true
 }
@@ -143,6 +180,8 @@ pub struct AppConfig {
     pub check_updates: bool,
     #[serde(default)]
     pub idle_detection: bool,
+    #[serde(default)]
+    pub remote_play: RemotePlayConfig,
 }
 
 impl Default for AppConfig {
@@ -167,6 +206,7 @@ impl Default for AppConfig {
             on_game_launch: GameLaunchAction::None,
             check_updates: true,
             idle_detection: false,
+            remote_play: RemotePlayConfig::default(),
         }
     }
 }
