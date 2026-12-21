@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,7 +53,19 @@ function sampleBootstrap(): BootstrapData {
       onGameLaunch: 'none',
       checkUpdates: true,
       idleDetection: false,
-      remotePlay: { enabled: false, audio: true, quality: 'medium' },
+      remotePlay: {
+        enabled: false,
+        audio: true,
+        quality: 'medium',
+        fps: 60,
+        hardwareEncoder: true,
+        inputMode: 'sendInput',
+        discovery: true,
+        allowKeyboard: true,
+        allowSystemKeys: false,
+        port: 48010,
+        serverName: null
+      },
       discordRpc: true,
       discordButtons: true,
       showFpsCounter: false,
@@ -167,6 +185,105 @@ describe('SettingsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
 
     expect(resetSpy).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByText(
+            /Reset all settings, including translator settings/u
+          )
+        ).not.toBeInTheDocument(),
+      { timeout: 2000 }
+    );
+  });
+  it('renders enhanced remote play settings, quality presets, diagnostics, and paired devices', async () => {
+    const user = userEvent.setup();
+    const data = sampleBootstrap();
+    data.config.remotePlay.enabled = true;
+    const updateSpy = vi
+      .spyOn(api, 'updateConfig')
+      .mockResolvedValue(data.config);
+    vi.spyOn(api, 'remotePlayStatus').mockResolvedValue({
+      state: 'listening',
+      hosting: null,
+      pairing: { active: false },
+      address: '192.168.1.20',
+      port: 48010,
+      discoveryPort: 48011,
+      serverName: 'DESKTOP-VN',
+      fingerprint: 'a1b2c3d4e5f6a1b2c3d4',
+      encoder: null,
+      width: null,
+      height: null,
+      fps: null,
+      bitrateKbps: null,
+      framesSent: null,
+      client: null,
+      failure: null,
+      lastError: null
+    });
+    vi.spyOn(api, 'remotePlayDevices').mockResolvedValue([]);
+    vi.spyOn(api, 'remotePlayDiagnostics').mockResolvedValue({
+      verdict: 'attention',
+      summary:
+        'Host is reachable, with optional items to finish before streaming.',
+      checkedAtUnix: 1_700_000_000,
+      localRttMs: 0.7,
+      checks: [
+        {
+          id: 'host',
+          label: 'Host Engine',
+          status: 'pass',
+          detail: 'Xenon host is online and listening for connections.'
+        },
+        {
+          id: 'devices',
+          label: 'Paired Devices',
+          status: 'warn',
+          detail: 'No Android devices paired yet.'
+        }
+      ]
+    });
+
+    renderSettings(data);
+
+    expect(await screen.findByText('DESKTOP-VN')).toBeInTheDocument();
+    expect(screen.getByText('No paired devices yet')).toBeInTheDocument();
+
+    const qualityGroup = screen.getByRole('radiogroup', {
+      name: 'Default Stream Quality'
+    });
+    await user.click(
+      within(qualityGroup).getByRole('radio', { name: /Ultra/iu })
+    );
+    expect(updateSpy).toHaveBeenCalledWith(
+      {
+        remotePlay: {
+          ...data.config.remotePlay,
+          quality: 'ultra'
+        }
+      },
+      expect.anything()
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Test Host' }));
+    expect(
+      await screen.findByText(
+        'Host is reachable, with optional items to finish before streaming.',
+        undefined,
+        { timeout: 3000 }
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText('< 1 ms')).toBeInTheDocument();
+
+    const openExternalSpy = vi
+      .spyOn(api, 'openExternalUrl')
+      .mockResolvedValue();
+    await user.click(
+      screen.getByRole('button', { name: /Powered by Xenon/iu })
+    );
+    expect(openExternalSpy).toHaveBeenCalledWith(
+      'https://github.com/KidiXDev/xenon'
+    );
   });
 });
 
@@ -235,5 +352,32 @@ describe('RemotePlayStatusCard', () => {
     );
     expect(screen.getByText('Connected to Pixel 8')).toBeInTheDocument();
     expect(screen.getByText('192.168.1.20')).toBeInTheDocument();
+  });
+
+  it('shows live streaming telemetry when streaming to a device', () => {
+    render(
+      <RemotePlayStatusCard
+        status={{
+          ...status,
+          state: 'streaming',
+          hosting: 'game',
+          width: 1920,
+          height: 1080,
+          fps: 60,
+          bitrateKbps: 20_000,
+          encoder: 'NVIDIA NVENC',
+          client: {
+            deviceName: 'Pixel 8',
+            fingerprint: 'ab',
+            screenWidth: 2400,
+            screenHeight: 1080
+          }
+        }}
+      />
+    );
+    expect(screen.getByText('Streaming to Pixel 8')).toBeInTheDocument();
+    expect(screen.getByText('20 Mbps')).toBeInTheDocument();
+    expect(screen.getByText('NVIDIA NVENC')).toBeInTheDocument();
+    expect(screen.getByText('2400×1080')).toBeInTheDocument();
   });
 });

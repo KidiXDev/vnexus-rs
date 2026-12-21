@@ -1,21 +1,28 @@
 mod companion;
+mod diagnostics;
 mod host;
 
 use crate::{
     app::AppState,
     error::{AppError, AppResult},
-    models::{HostingKind, PairedDevice, PairingCode, RemotePlayConfig, RemotePlayStatus},
+    models::{
+        HostingKind, PairedDevice, PairingCode, RemotePlayConfig, RemotePlayDiagnostics,
+        RemotePlayStatus,
+    },
 };
 use host::{Host, Writer};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Listener, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
 
 const PAIRING_TTL_SECS: u64 = 120;
 const HOST_RETRY_INTERVAL: Duration = Duration::from_secs(15);
+const MIN_LISTEN_PORT: u16 = 1024;
+const MAX_LISTEN_PORT: u16 = 65_534;
+const MAX_SERVER_NAME_BYTES: usize = 64;
 const FORWARDED_EVENTS: [&str; 3] = ["game-session", "translator-line", "translator-result"];
 
 /// State the sidecar reader thread needs without taking the lifecycle lock.
@@ -48,6 +55,13 @@ fn status_from(info: &Value, hosting: Option<HostingKind>) -> RemotePlayStatus {
     if status.address.is_none() {
         status.address = lan_address();
     }
+    if status
+        .last_error
+        .as_deref()
+        .is_some_and(|message| message.trim().is_empty())
+    {
+        status.last_error = None;
+    }
     status
 }
 
@@ -62,6 +76,43 @@ fn pairing_code(reply: &Value, info: &Value) -> Option<PairingCode> {
     .ok()
 }
 
+fn sanitize_server_name(name: Option<&str>) -> Option<String> {
+    let trimmed = name?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut end = trimmed.len().min(MAX_SERVER_NAME_BYTES);
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    (end > 0).then(|| trimmed[..end].to_string())
+}
+
+fn listen_config_value(config: &RemotePlayConfig) -> Value {
+    let mut object = Map::new();
+    object.insert(
+        "port".into(),
+        json!(config.port.clamp(MIN_LISTEN_PORT, MAX_LISTEN_PORT)),
+    );
+    object.insert("discovery".into(), json!(config.discovery));
+    object.insert("allowKeyboard".into(), json!(config.allow_keyboard));
+    object.insert(
+        "allowSystemKeys".into(),
+        json!(config.allow_keyboard && config.allow_system_keys),
+    );
+    if let Some(name) = sanitize_server_name(config.server_name.as_deref()) {
+        object.insert("serverName".into(), json!(name));
+    }
+    Value::Object(object)
+}
+
+fn listen_request(config: &RemotePlayConfig) -> Value {
+    json!({
+        "cmd": "listen",
+        "config": listen_config_value(config),
+    })
+}
+
 fn attach_request(hwnd: i64, config: &RemotePlayConfig) -> Value {
     json!({
         "cmd": "attach",
@@ -69,6 +120,9 @@ fn attach_request(hwnd: i64, config: &RemotePlayConfig) -> Value {
         "config": {
             "audio": config.audio,
             "bitrateKbps": config.quality.bitrate_kbps(),
+            "fps": config.fps.clamp(1, 120),
+            "hardwareEncoder": config.hardware_encoder,
+            "inputMode": config.input_mode,
         },
     })
 }
@@ -81,6 +135,7 @@ fn forwarded(event: &str, phone_connected: bool) -> bool {
 struct Inner {
     host: Option<Host>,
     listening: bool,
+    listen_config: Option<Value>,
     game: Option<String>,
 }
 
@@ -118,6 +173,7 @@ impl RemotePlay {
     fn host<'a>(&self, inner: &'a mut Inner) -> AppResult<&'a mut Host> {
         if !inner.host.as_mut().is_some_and(Host::alive) {
             inner.listening = false;
+            inner.listen_config = None;
             inner.game = None;
             self.shared.set_hosting(None);
             inner.host = Some(Host::spawn(
@@ -130,17 +186,27 @@ impl RemotePlay {
     }
 
     fn listen(&self, inner: &mut Inner) -> AppResult<()> {
-        if inner.listening && inner.host.as_mut().is_some_and(Host::alive) {
+        let config = self.config();
+        let desired = listen_config_value(&config);
+        if inner.listening
+            && inner.listen_config.as_ref() == Some(&desired)
+            && inner.host.as_mut().is_some_and(Host::alive)
+        {
             return Ok(());
         }
-        self.host(inner)?
-            .request(json!({ "cmd": "listen" }), "Remote Play could not start")?;
+        let reply = self
+            .host(inner)?
+            .request(listen_request(&config), "Remote Play could not start")?;
         inner.listening = true;
+        inner.listen_config = Some(desired);
+        let status = status_from(&reply["info"], self.shared.hosting());
+        let _ = self.app.emit("remote-play", status);
         Ok(())
     }
 
     fn stop_listening(&self, inner: &mut Inner) {
         inner.listening = false;
+        inner.listen_config = None;
         inner.game = None;
         self.shared.set_hosting(None);
         if let Some(host) = inner.host.as_mut() {
@@ -307,9 +373,71 @@ impl RemotePlay {
         Ok(())
     }
 
+    pub fn forget_all_devices(&self) -> AppResult<()> {
+        let mut inner = self.lock();
+        self.host(&mut inner)?.request(
+            json!({ "cmd": "forgetAllDevices" }),
+            "Paired devices could not be cleared",
+        )?;
+        Ok(())
+    }
+
+    pub fn diagnostics(&self) -> AppResult<RemotePlayDiagnostics> {
+        let config = self.config();
+        let now = diagnostics::unix_now();
+        if !config.enabled {
+            return Ok(diagnostics::build(&config, None, None, None, None, now));
+        }
+
+        let (status, host_error, paired_count) = {
+            let mut inner = self.lock();
+            if let Err(error) = self.listen(&mut inner) {
+                (None, Some(error.message), None)
+            } else {
+                match self.status_locked(&mut inner) {
+                    Ok(status) => {
+                        let count = self
+                            .host(&mut inner)
+                            .and_then(|host| {
+                                host.request(
+                                    json!({ "cmd": "listDevices" }),
+                                    "Paired devices could not be loaded",
+                                )
+                            })
+                            .ok()
+                            .and_then(|reply| {
+                                serde_json::from_value::<Vec<PairedDevice>>(
+                                    reply["devices"].clone(),
+                                )
+                                .ok()
+                            })
+                            .map(|list| list.len());
+                        (Some(status), None, count)
+                    }
+                    Err(error) => (None, Some(error.message), None),
+                }
+            }
+        };
+
+        let tcp_rtt_ms = status
+            .as_ref()
+            .map(|value| value.port.unwrap_or(config.port))
+            .and_then(diagnostics::probe_local_tcp);
+
+        Ok(diagnostics::build(
+            &config,
+            status.as_ref(),
+            host_error.as_deref(),
+            paired_count,
+            tcp_rtt_ms,
+            now,
+        ))
+    }
+
     pub fn shutdown(&self) {
         let mut inner = self.lock();
         inner.listening = false;
+        inner.listen_config = None;
         inner.game = None;
         if let Some(host) = inner.host.take() {
             host.exit();
@@ -320,12 +448,16 @@ impl RemotePlay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::RemotePlayConfig;
+    use crate::models::{RemotePlayConfig, RemotePlayInputMode, RemotePlayQuality};
 
     #[test]
     fn builds_attach_requests() {
         let config = RemotePlayConfig {
             audio: false,
+            quality: RemotePlayQuality::Ultra,
+            fps: 30,
+            hardware_encoder: false,
+            input_mode: RemotePlayInputMode::PostMessage,
             ..RemotePlayConfig::default()
         };
         assert_eq!(
@@ -333,9 +465,43 @@ mod tests {
             json!({
                 "cmd": "attach",
                 "hwnd": 42,
-                "config": { "audio": false, "bitrateKbps": 12_000 },
+                "config": {
+                    "audio": false,
+                    "bitrateKbps": 35_000,
+                    "fps": 30,
+                    "hardwareEncoder": false,
+                    "inputMode": "postMessage",
+                },
             })
         );
+    }
+
+    #[test]
+    fn builds_listen_requests_with_sanitized_fields() {
+        let config = RemotePlayConfig {
+            port: 49000,
+            discovery: false,
+            allow_keyboard: false,
+            allow_system_keys: true,
+            server_name: Some("  Living Room PC  ".into()),
+            ..RemotePlayConfig::default()
+        };
+        assert_eq!(
+            listen_request(&config),
+            json!({
+                "cmd": "listen",
+                "config": {
+                    "port": 49000,
+                    "discovery": false,
+                    "allowKeyboard": false,
+                    "allowSystemKeys": false,
+                    "serverName": "Living Room PC",
+                },
+            })
+        );
+
+        let default_req = listen_request(&RemotePlayConfig::default());
+        assert!(default_req["config"].get("serverName").is_none());
     }
 
     #[test]

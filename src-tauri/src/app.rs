@@ -123,8 +123,10 @@ pub fn run() {
             commands::remote_play::remote_play_status,
             commands::remote_play::remote_play_devices,
             commands::remote_play::remote_play_forget_device,
+            commands::remote_play::remote_play_forget_all_devices,
             commands::remote_play::remote_play_start_pairing,
             commands::remote_play::remote_play_stop_pairing,
+            commands::remote_play::remote_play_diagnostics,
         ])
         .register_asynchronous_uri_scheme_protocol(
             cover_protocol::SCHEME,

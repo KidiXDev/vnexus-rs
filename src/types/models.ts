@@ -63,12 +63,21 @@ export interface AppConfig {
   remotePlay: RemotePlayConfig;
 }
 
-export type RemotePlayQuality = 'low' | 'medium' | 'high';
+export type RemotePlayQuality = 'low' | 'medium' | 'high' | 'ultra';
+export type RemotePlayInputMode = 'sendInput' | 'postMessage';
 
 export interface RemotePlayConfig {
   enabled: boolean;
   audio: boolean;
   quality: RemotePlayQuality;
+  fps: number;
+  hardwareEncoder: boolean;
+  inputMode: RemotePlayInputMode;
+  discovery: boolean;
+  allowKeyboard: boolean;
+  allowSystemKeys: boolean;
+  port: number;
+  serverName: string | null;
 }
 
 export interface PairedDevice {
@@ -89,6 +98,10 @@ export interface PairingCode {
 export interface RemotePlayClient {
   deviceName: string;
   fingerprint: string;
+  address?: string | null;
+  screenWidth?: number | null;
+  screenHeight?: number | null;
+  connectedAtUnix?: number | null;
 }
 
 export interface RemotePlayStatus {
@@ -97,11 +110,36 @@ export interface RemotePlayStatus {
   pairing: { active: boolean };
   address: string | null;
   port: number | null;
+  discoveryPort?: number | null;
+  serverName?: string | null;
+  fingerprint?: string | null;
+  encoder?: string | null;
   width: number | null;
   height: number | null;
   fps: number | null;
+  bitrateKbps?: number | null;
+  framesSent?: number | null;
   client: RemotePlayClient | null;
   failure: string | null;
+  lastError?: string | null;
+}
+
+export type RemotePlayCheckStatus = 'pass' | 'warn' | 'fail';
+export type RemotePlayDiagnosticVerdict = 'ready' | 'attention' | 'issue';
+
+interface RemotePlayDiagnosticCheck {
+  id: string;
+  label: string;
+  status: RemotePlayCheckStatus;
+  detail: string;
+}
+
+export interface RemotePlayDiagnostics {
+  verdict: RemotePlayDiagnosticVerdict;
+  summary: string;
+  checkedAtUnix: number;
+  localRttMs: number | null;
+  checks: RemotePlayDiagnosticCheck[];
 }
 
 export interface GameInput {

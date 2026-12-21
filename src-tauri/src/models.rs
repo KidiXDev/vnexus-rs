@@ -12,12 +12,17 @@ pub(crate) use library::{
     GameDetail, GameInput, GameListItem, GameListQuery, GamePage, GameSort, LibraryFilter,
     LinkedGame, SortDirection,
 };
-pub(crate) use remote_play::{HostingKind, PairedDevice, PairingCode, RemotePlayStatus};
+pub(crate) use remote_play::{
+    HostingKind, PairedDevice, PairingCode, RemotePlayCheckStatus, RemotePlayDiagnosticCheck,
+    RemotePlayDiagnosticVerdict, RemotePlayDiagnostics, RemotePlayStatus, StreamState,
+};
 pub(crate) use session::{GameSessionEvent, RunningGame};
 pub(crate) use settings::{
     AppConfig, BootstrapData, GameLaunchAction, LibraryViewConfig, RemotePlayConfig, StartupMode,
     VndbContentConfig,
 };
+#[cfg(test)]
+pub(crate) use settings::{RemotePlayInputMode, RemotePlayQuality};
 pub(crate) use statistics::{
     DailyPlaytime, GamePlaytime, LibraryStats, PlaySession, Statistics, TagPlaytime,
 };

@@ -24,3 +24,8 @@ export async function qrImage(text: string): Promise<string> {
   });
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+
+export function shortFingerprint(fingerprint: string): string {
+  if (fingerprint.length <= 12) return fingerprint;
+  return `${fingerprint.slice(0, 6)}…${fingerprint.slice(-4)}`;
+}

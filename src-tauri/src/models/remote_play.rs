@@ -47,6 +47,14 @@ pub struct PairingStatus {
 pub struct RemoteClient {
     pub device_name: String,
     pub fingerprint: String,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub screen_width: Option<u32>,
+    #[serde(default)]
+    pub screen_height: Option<u32>,
+    #[serde(default)]
+    pub connected_at_unix: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -57,9 +65,51 @@ pub struct RemotePlayStatus {
     pub pairing: PairingStatus,
     pub address: Option<String>,
     pub port: Option<u16>,
+    pub discovery_port: Option<u16>,
+    pub server_name: Option<String>,
+    pub fingerprint: Option<String>,
+    pub encoder: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: Option<u32>,
+    pub bitrate_kbps: Option<u32>,
+    pub frames_sent: Option<u64>,
     pub client: Option<RemoteClient>,
     pub failure: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemotePlayCheckStatus {
+    Pass,
+    Warn,
+    Fail,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemotePlayDiagnosticVerdict {
+    Ready,
+    Attention,
+    Issue,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemotePlayDiagnosticCheck {
+    pub id: String,
+    pub label: String,
+    pub status: RemotePlayCheckStatus,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemotePlayDiagnostics {
+    pub verdict: RemotePlayDiagnosticVerdict,
+    pub summary: String,
+    pub checked_at_unix: u64,
+    pub local_rtt_ms: Option<f64>,
+    pub checks: Vec<RemotePlayDiagnosticCheck>,
 }
