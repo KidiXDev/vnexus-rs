@@ -3,6 +3,7 @@ use crate::{
     commands::{
         translator::run_action,
         vndb::{load_characters, load_overview, load_screenshots},
+        walkthrough::translate_page,
     },
     error::{AppError, AppResult},
     game_window, magpie,
@@ -79,6 +80,8 @@ enum Request {
     WalkthroughFind { game_id: String },
     #[serde(rename = "walkthrough.page")]
     WalkthroughPage { url: String },
+    #[serde(rename = "walkthrough.translate")]
+    WalkthroughTranslate { url: String, target: String },
     #[serde(rename = "translator.history")]
     TranslatorHistory,
     #[serde(rename = "translator.action")]
@@ -228,6 +231,10 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
             Ok(json!(found))
         }
         Request::WalkthroughPage { url } => Ok(json!(state.walkthroughs.page(&url).await?)),
+        Request::WalkthroughTranslate { url, target } => {
+            let page = state.walkthroughs.page(&url).await?;
+            Ok(json!(translate_page(page, target).await?))
+        }
         Request::TranslatorHistory => Ok(json!({
             "attached": state.translator.status().game_id.is_some(),
             "lines": state.translator.history(),
