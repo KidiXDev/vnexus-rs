@@ -4,6 +4,10 @@ Android client for VNexus Remote Play. It finds PCs running VNexus on the local 
 
 Kotlin, Jetpack Compose with Material 3, minSdk 29.
 
+## Install
+
+Download `VNexus-Play-<version>.apk` from the [VNexus releases](https://github.com/KidiXDev/vnexus-rs/releases) and open it on your Android device. The APK is published alongside the Windows installer.
+
 ## Build
 
 ```powershell

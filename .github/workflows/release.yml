@@ -57,6 +57,52 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build VNexus Play
+        shell: pwsh
+        working-directory: mobile/vnexus-play
+        run: |
+          if (!(Test-Path "$env:ANDROID_HOME/platforms/android-37.2/android.jar") -or
+              !(Test-Path "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" --install "platforms;android-37.2" "build-tools;36.0.0"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:ORG_GRADLE_PROJECT_vnexusPlayVersion = $env:VNEXUS_VERSION
+          $env:ORG_GRADLE_PROJECT_vnexusPlayVersionCode = $env:GITHUB_RUN_NUMBER
+          .\gradlew.bat --no-daemon assembleRelease
+
+      - name: Sign and verify VNexus Play
+        shell: pwsh
+        env:
+          VNEXUS_PLAY_KEYSTORE: ${{ secrets.VNEXUS_PLAY_KEYSTORE }}
+          VNEXUS_PLAY_KEYSTORE_PASSWORD: ${{ secrets.VNEXUS_PLAY_KEYSTORE_PASSWORD }}
+        run: |
+          if (!$env:VNEXUS_PLAY_KEYSTORE -or !$env:VNEXUS_PLAY_KEYSTORE_PASSWORD) {
+            throw "Set the VNEXUS_PLAY_KEYSTORE and VNEXUS_PLAY_KEYSTORE_PASSWORD repository secrets"
+          }
+          $keystore = Join-Path $env:RUNNER_TEMP "vnexus-play.p12"
+          $tools = Join-Path $env:ANDROID_HOME "build-tools/36.0.0"
+          $apk = "VNexus-Play-$env:VNEXUS_VERSION.apk"
+          try {
+            [IO.File]::WriteAllBytes($keystore, [Convert]::FromBase64String($env:VNEXUS_PLAY_KEYSTORE))
+            & "$tools/apksigner.bat" sign --ks $keystore --ks-key-alias vnexus-play --ks-pass env:VNEXUS_PLAY_KEYSTORE_PASSWORD --out $apk mobile/vnexus-play/app/build/outputs/apk/release/app-release-unsigned.apk
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "$tools/apksigner.bat" verify $apk
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $badging = & "$tools/aapt2.exe" dump badging $apk
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (!($badging -match "^application: label='VNexus Play' icon='[^']+'") -or
+                !($badging -match "^launchable-activity:")) {
+              throw "The APK is missing the VNexus Play launcher label or icon"
+            }
+          } finally {
+            if (Test-Path -LiteralPath $keystore) { Remove-Item -LiteralPath $keystore }
+          }
+
       - name: Configure signed updater
         env:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
@@ -95,10 +141,12 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-      - name: Publish release
+      - name: Upload Android APK and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          apk="VNexus-Play-$VNEXUS_VERSION.apk"
+          gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
           has_manifest=$(gh release view "$GITHUB_REF_NAME" --json assets \
             --jq 'any(.assets[]; .name == "latest.json")')
           if [[ "$has_manifest" != true ]]; then

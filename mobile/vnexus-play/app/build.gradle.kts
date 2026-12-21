@@ -15,8 +15,8 @@ android {
         applicationId = "com.kidixdev.vnexusplay"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("vnexusPlayVersionCode").map(String::toInt).getOrElse(1)
+        versionName = providers.gradleProperty("vnexusPlayVersion").getOrElse("0.1.0")
     }
 
     buildFeatures {
