@@ -18,7 +18,7 @@ VNexus Play SHALL let the user choose resolution, frame rate and bitrate for eac
 - **THEN** the other PC streams with its own saved settings
 
 ### Requirement: Resolution never exceeds the source
-The streamed picture SHALL keep the source's aspect ratio and SHALL never be larger than the game window or monitor being captured. Fit Screen SHALL pick the largest size that fits the phone's screen.
+The streamed picture SHALL keep the source's aspect ratio and SHALL never be larger than the source being captured: the game window or monitor, or Magpie's upscaled picture while Magpie scales the streamed game. Fit Screen SHALL pick the largest size that fits the phone's screen.
 
 #### Scenario: Smaller target
 - **WHEN** a 2560x1440 game window streams with 720p selected
@@ -31,6 +31,10 @@ The streamed picture SHALL keep the source's aspect ratio and SHALL never be lar
 #### Scenario: Window resized
 - **WHEN** the game window changes size during a stream
 - **THEN** the stream size is recomputed from the new size and the same setting
+
+#### Scenario: Magpie upscale
+- **WHEN** Magpie scales an 800x600 game to a 1920x1440 picture on a 2560x1440 monitor and the phone selects 1080p
+- **THEN** the phone receives 1440x1080 video of the upscaled picture
 
 ### Requirement: Defaults when the phone sends no settings
 When a phone sends no stream settings, the PC SHALL stream at native resolution, at 60 fps and at the bitrate of the Remote Play Quality setting in VNexus.
