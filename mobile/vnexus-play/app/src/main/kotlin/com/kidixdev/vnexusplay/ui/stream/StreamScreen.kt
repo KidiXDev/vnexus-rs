@@ -121,13 +121,15 @@ fun StreamScreen(
         if (!companion) return@LaunchedEffect
         viewModel.library.refresh()
         viewModel.events.collect { event ->
-            if (event.optString("event") != "game-session") return@collect
-            when (event.optJSONObject("payload")?.optString("type")) {
-                "started" -> {
-                    wantVideo = true
-                    viewModel.library.refreshRunning()
+            when (event.optString("event")) {
+                "game-session" -> when (event.optJSONObject("payload")?.optString("type")) {
+                    "started" -> {
+                        wantVideo = true
+                        viewModel.library.refreshRunning()
+                    }
+                    "stopped" -> viewModel.library.refreshRunning()
                 }
-                "stopped" -> viewModel.library.refreshRunning()
+                "exclusive-fullscreen" -> viewModel.library.refreshRunning()
             }
         }
     }
@@ -231,6 +233,7 @@ fun StreamScreen(
                     showVideo = showVideo,
                     companion = companion,
                     runningGame = runningGame,
+                    exclusiveFullscreen = library.exclusiveFullscreen,
                     onExit = if (companion) ({
                         wantVideo = false
                         openGame = null
@@ -263,6 +266,7 @@ private fun VideoScreen(
     showVideo: Boolean,
     companion: Boolean,
     runningGame: String?,
+    exclusiveFullscreen: Boolean,
     onExit: () -> Unit,
 ) {
     var surfaceView by remember { mutableStateOf<StreamSurfaceView?>(null) }
@@ -336,6 +340,14 @@ private fun VideoScreen(
 
             stats?.takeIf { showStats && showVideo }?.let {
                 StatsOverlay(it, Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp))
+            }
+
+            if (showVideo) {
+                FullscreenWarning(
+                    exclusiveFullscreen = exclusiveFullscreen,
+                    receivingFrames = (stats?.fps ?: 0.0) > 0,
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp),
+                )
             }
 
             if (showVideo && streaming != null) {
