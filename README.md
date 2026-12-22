@@ -52,6 +52,8 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 ### Playing
 - Launch games in a Japanese locale with one click (uses [Locale Emulator](https://github.com/xupefei/Locale-Emulator),
   downloaded on first use)
+- Take screenshots of only the game with a shortcut, without the overlay or window borders
+  (for games not launched through Steam, which has its own)
 - Find and read [Seiya Saiga](https://seiya-saiga.com) walkthroughs inside the app, translate
   them, and tick off choices as you play
 
@@ -114,6 +116,8 @@ VNexus is free software, licensed under the [GNU General Public License v3.0](LI
   hook engine behind the in-game translator.
 - [Magpie](https://github.com/Blinue/Magpie) by Blinue provides window upscaling, loaded through
   [Pixelift](https://github.com/KidiXDev/pixelift).
+- [OBS Studio](https://github.com/obsproject/obs-studio) provides the game capture hook behind
+  screenshots.
 - [Locale Emulator](https://github.com/xupefei/Locale-Emulator) by xupefei runs games in a
   Japanese locale.
 - [VNDB](https://vndb.org) provides visual novel metadata.

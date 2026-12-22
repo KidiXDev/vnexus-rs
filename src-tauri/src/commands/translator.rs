@@ -65,7 +65,7 @@ pub async fn update_translator_config(
         current.translator.overlay.bounds = bounds;
     })
     .await?;
-    hotkeys::apply(&app, &saved.translator.hotkeys);
+    hotkeys::apply(&app);
     app.state::<AppState>().translator.config_changed();
     emit_translator_config(&app, Some(window.label()), &saved.translator);
     Ok(saved.translator)

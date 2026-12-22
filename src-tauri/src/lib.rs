@@ -11,6 +11,7 @@ mod library;
 mod magpie;
 mod models;
 mod remote_play;
+mod screenshot;
 mod session;
 mod steam;
 mod transfers;

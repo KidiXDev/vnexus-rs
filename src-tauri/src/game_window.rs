@@ -188,13 +188,18 @@ mod platform {
         image_path(pid).and_then(|path| path.rsplit(['\\', '/']).next().map(str::to_string))
     }
 
+    pub fn window_pid(hwnd: isize) -> u32 {
+        let mut pid = 0_u32;
+        unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
+        pid
+    }
+
     pub fn foreground_window() -> Option<isize> {
         let hwnd = unsafe { GetForegroundWindow() };
         if hwnd.0.is_null() {
             return None;
         }
-        let mut pid = 0_u32;
-        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        let pid = window_pid(hwnd.0 as isize);
         (pid != 0 && pid != std::process::id()).then_some(hwnd.0 as isize)
     }
 
@@ -242,7 +247,7 @@ mod platform {
 #[cfg(windows)]
 pub use platform::{
     attach_candidates, exclusive_fullscreen, foreground_window, image_name, image_path,
-    main_window_for, pick_window_pid, process_is_64bit,
+    main_window_for, pick_window_pid, process_is_64bit, window_pid,
 };
 
 #[cfg(not(windows))]

@@ -16,6 +16,7 @@ use crate::{
     library::Library,
     models::{self, AppConfig, StartupMode},
     remote_play::RemotePlay,
+    screenshot::Screenshots,
     session::SessionManager,
     transfers::Transfers,
     translator::{TranslatorService, components, hotkeys, secrets},
@@ -40,6 +41,7 @@ pub(crate) struct AppState {
     pub(crate) walkthroughs: WalkthroughFinder,
     pub(crate) translator: TranslatorService,
     pub(crate) remote_play: RemotePlay,
+    pub(crate) screenshots: Screenshots,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -118,6 +120,7 @@ pub fn run() {
             commands::translator::import_vndb_nouns,
             commands::shell::open_external_url,
             commands::shell::open_logs_folder,
+            commands::shell::open_screenshots_folder,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::remote_play::remote_play_status,
@@ -210,19 +213,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         walkthroughs: WalkthroughFinder::new(local_data.join("walkthroughs.json"))?,
         translator,
         remote_play: RemotePlay::new(app.handle().clone(), local_data.join("remote-play")),
+        screenshots: Screenshots::new(&local_data)?,
     };
-    let translator_hotkeys = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .translator
-        .hotkeys
-        .clone();
     app.manage(state);
     RemotePlay::watch(app.handle().clone());
     window::manage_lifecycle(app, start_hidden);
     app.manage(hotkeys::Hotkeys::default());
-    hotkeys::apply(app.handle(), &translator_hotkeys);
+    hotkeys::apply(app.handle());
 
     window::setup(app)?;
     tauri::async_runtime::spawn(adopt_steam_covers(app.handle().clone()));
@@ -257,6 +254,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             models::GameSessionEvent::Started { .. } | models::GameSessionEvent::Stopped { .. }
         ) {
             tauri::async_runtime::spawn(sync_discord(handle.clone()));
+            let app = handle.clone();
+            tauri::async_runtime::spawn_blocking(move || hotkeys::apply(&app));
         }
     });
     Ok(())

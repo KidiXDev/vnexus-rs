@@ -101,3 +101,10 @@ fn launched_process_sees_added_environment_variables() {
     wait_for_process_tree(&tree).unwrap();
     assert_eq!(std::fs::read_to_string(&output).unwrap().trim(), "1340140");
 }
+
+#[test]
+fn only_steam_games_in_the_normal_locale_launch_through_steam() {
+    assert_eq!(steam_launch_id(None, false), None);
+    assert_eq!(steam_launch_id(Some(42), false), Some(42));
+    assert_eq!(steam_launch_id(Some(42), true), None);
+}
