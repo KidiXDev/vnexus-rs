@@ -113,6 +113,7 @@ fn run(receiver: Receiver<Command>) {
     let mut applied = None;
 
     loop {
+        let mut refresh = false;
         match receiver.recv_timeout(RETRY_INTERVAL) {
             Ok(Command::Sync {
                 enabled,
@@ -123,10 +124,10 @@ fn run(receiver: Receiver<Command>) {
                 close_client(&mut client);
                 return;
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => refresh = true,
         }
 
-        if (desired != applied || (desired.is_some() && client.is_none()))
+        if (desired != applied || (desired.is_some() && (refresh || client.is_none())))
             && apply(&mut client, desired.as_ref())
         {
             applied.clone_from(&desired);
