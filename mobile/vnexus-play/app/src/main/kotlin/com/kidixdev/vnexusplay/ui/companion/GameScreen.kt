@@ -66,7 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
 import com.kidixdev.vnexusplay.ui.components.BrandDialog
-import com.kidixdev.vnexusplay.ui.components.CoverBadge
 import com.kidixdev.vnexusplay.ui.components.ErrorStateView
 import com.kidixdev.vnexusplay.ui.components.PanelCard
 import com.kidixdev.vnexusplay.ui.components.SegmentItem
@@ -245,6 +244,8 @@ fun GameScreen(
                             onStop = { confirmStop = true },
                             onWalkthrough = onWalkthrough,
                         )
+
+                        PlayStats(current)
 
                         if (current.missing) {
                             PanelCard(
@@ -537,13 +538,6 @@ private fun HeroHeader(
                             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                         )
                     }
-                    if (game.steam) {
-                        CoverBadge(
-                            icon = R.drawable.ic_steam,
-                            label = "Steam",
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-                        )
-                    }
                 }
 
                 Column(
@@ -573,9 +567,10 @@ private fun HeroHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!game.releaseDate.isNullOrBlank()) {
                             Text(
@@ -600,6 +595,20 @@ private fun HeroHeader(
                                     style = MaterialTheme.typography.labelMedium.tabular().copy(fontWeight = FontWeight.SemiBold),
                                     color = Color.White,
                                 )
+                            }
+                        }
+                        if (game.steam) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_steam),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text("Steam", style = MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
                     }
@@ -716,6 +725,25 @@ private fun ActionBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlayStats(game: GameInfo) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        PlayStat("Playtime", playtimeLabel(game.playtimeSecs), Modifier.weight(1f))
+        if (game.lastPlayedAt != null) {
+            PlayStat("Last Played", formatLastPlayed(game.lastPlayedAt), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PlayStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall.tabular(), color = colors.onSurface)
     }
 }
 
