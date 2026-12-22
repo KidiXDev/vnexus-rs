@@ -118,6 +118,7 @@ pub fn run() {
             commands::translator::provider_key_status,
             commands::translator::test_provider,
             commands::translator::import_vndb_nouns,
+            commands::shell::copy_text,
             commands::shell::open_external_url,
             commands::shell::open_logs_folder,
             commands::shell::open_screenshots_folder,
