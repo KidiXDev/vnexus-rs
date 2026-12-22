@@ -11,7 +11,7 @@ import java.io.File
 
 private val COVER_KEY = Regex("[A-Za-z0-9._-]{1,128}")
 
-/** Covers by content key: a key never changes its image, so a cached file is never refetched. */
+/** A key always means the same image, so cached files are never refetched. */
 class CoverCache(private val dir: File) {
     private val memory = LruCache<String, ImageBitmap>(96)
 

@@ -28,7 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 
-// Unit direction vector for a crisp ~20° diagonal sweep (cos 20° ≈ 0.94, sin 20° ≈ 0.34)
+// cos 20° and sin 20°
 private const val DIR_X = 0.9397f
 private const val DIR_Y = 0.3420f
 
@@ -42,12 +42,7 @@ class ShimmerState(
     val bandWidthPx: Float,
 )
 
-/**
- * Shared full-viewport shimmer wave using exact 2D projection along a fixed diagonal axis.
- * At progress = 0 the entire band lies strictly before `(0, 0)`; at progress = 1 it lies strictly
- * past `(maxWidth, maxHeight)`, so the sweep cleanly exits any size surface (including fullscreen)
- * before looping with zero visible jump.
- */
+/** The wave starts and ends off screen, so the loop has no visible jump. */
 @Composable
 fun rememberShimmerState(): ShimmerState {
     val colors = MaterialTheme.colorScheme

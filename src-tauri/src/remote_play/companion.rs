@@ -12,6 +12,7 @@ use crate::{
         VndbContentConfig, Walkthrough,
     },
     translator::models::TranslatorAction,
+    validation::is_missing_file,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -29,7 +30,7 @@ enum CoverSize {
     Large,
 }
 
-/// Everything a paired phone may ask. Anything else fails to parse and changes nothing.
+/// Everything a paired phone is allowed to ask.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "method", rename_all_fields = "camelCase", deny_unknown_fields)]
 enum Request {
@@ -256,9 +257,18 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
         }
         Request::ScreenshotTake => {
             let app = app.clone();
-            background(move || app.state::<AppState>().screenshots.take(&app)).await?;
+            background(move || take_screenshot(&app)).await?;
             Ok(Value::Null)
         }
+    }
+}
+
+fn take_screenshot(app: &AppHandle) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    match state.sessions.newest_steam_pids() {
+        Some(pids) => crate::steam::take_screenshot(&pids)
+            .inspect_err(|error| log::warn!("Steam screenshot failed: {}", error.message)),
+        None => state.screenshots.take(app),
     }
 }
 
@@ -267,6 +277,7 @@ fn toggle_magpie(state: &AppState) -> AppResult<bool> {
         .sessions
         .list()
         .into_iter()
+        .rev()
         .find_map(|game| game_window::main_window_for(&state.sessions.process_ids(&game.game_id)))
         .or_else(|| state.translator.game_hwnd())
         .ok_or_else(|| AppError::new("not_running", "No game window to scale"))?;
@@ -292,7 +303,7 @@ fn covers_root(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(|_| AppError::new("io", "Covers are unavailable"))
 }
 
-/// Content key of a stored cover: its file name, which carries the image digest.
+/// The file name contains the image hash, so the key changes with the image.
 fn cover_key(path: &str) -> Option<String> {
     Path::new(path)
         .file_name()
@@ -357,7 +368,7 @@ fn slim_detail(game: &GameDetail, running: bool, content: &VndbContentConfig) ->
         "missing": game
             .executable_path
             .as_deref()
-            .is_some_and(|path| !Path::new(path).is_file()),
+            .is_some_and(is_missing_file),
         "steam": game.steam_app_id.is_some(),
         "walkthroughUrl": game.walkthrough_url,
         "vndbContent": content,

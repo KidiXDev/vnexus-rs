@@ -53,6 +53,9 @@ fn focused_or_latest(mut targets: Vec<Target>, focused_pid: Option<u32>) -> Opti
 }
 
 #[cfg(windows)]
+pub use graphics_api::module_names;
+
+#[cfg(windows)]
 pub use platform::Screenshots;
 
 #[cfg(windows)]

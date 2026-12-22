@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-// Brand & Semantic Tokens — aligned with VNexus Desktop (src/theme.css & DESIGN.md)
+// Keep colors in sync with src/theme.css
 val VNexusBlue = Color(0xFF3B82F6)
 val VNexusBlueInk = Color(0xFF7CB4FF)
 val VNexusBlueWash = Color(0x293B82F6)
@@ -26,13 +26,11 @@ val FavoriteRed = Color(0xFFEF4444)
 val ViolenceOrange = Color(0xFFF97316)
 val SpoilerPink = Color(0xFFF472B6)
 
-// Role badge accents matching VNexus Desktop CharactersTab
 val RoleProtagonistColor = Color(0xFF60A5FA)
 val RoleMainColor = Color(0xFFF87171)
 val RoleSideColor = Color(0xFF4ADE80)
 val RoleAppearsColor = Color(0xFFC084FC)
 
-// Color schemes matching VNexus desktop OKLCH navy ladder
 private val DarkColors = darkColorScheme(
     primary = VNexusBlue,
     onPrimary = Color.White,
@@ -107,7 +105,6 @@ private val LightColors = lightColorScheme(
     scrim = Color.Black,
 )
 
-// Shapes — aligned with DESIGN.md (12dp base, 16dp panels/cards, 20dp sheets/dialogs)
 val VNexusShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(10.dp),
@@ -129,7 +126,6 @@ fun VNexusPlayTheme(
     )
 }
 
-/** Signature VNexus desktop backdrop: navy ground with a subtle diagonal primary-blue wash. */
 fun Modifier.appBackground(): Modifier = composed {
     val colors = MaterialTheme.colorScheme
     background(colors.background).background(

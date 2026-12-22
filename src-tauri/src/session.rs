@@ -33,6 +33,7 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
 const STEAM_LAUNCH_TIMEOUT: Duration = Duration::from_secs(120);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_THRESHOLD: Duration = Duration::from_secs(5 * 60);
+const SLEEP_GAP: Duration = Duration::from_secs(60);
 const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
     [Duration::from_millis(100), Duration::from_millis(300)];
 const LOCALE_EMULATOR: PinnedArchive = PinnedArchive {
@@ -116,6 +117,13 @@ impl SessionManager {
             .collect()
     }
 
+    pub fn newest_steam_pids(&self) -> Option<Vec<u32>> {
+        self.running_sessions()
+            .last()
+            .filter(|session| session.through_steam)
+            .map(|session| session.process.pids())
+    }
+
     fn running_sessions(&self) -> Vec<Arc<Session>> {
         let mut sessions: Vec<_> = self
             .slots
@@ -139,6 +147,12 @@ impl SessionManager {
                 .get(game_id),
             Some(Slot::Running(_))
         )
+    }
+
+    pub fn is_newest(&self, game_id: &str) -> bool {
+        self.running_sessions()
+            .last()
+            .is_some_and(|session| session.running.game_id == game_id)
     }
 
     pub fn is_busy(&self, game_id: &str) -> bool {
@@ -240,6 +254,7 @@ impl SessionManager {
                     let folder = crate::steam::install_dir(app_id).unwrap_or(working_dir);
                     adopt_launched_process(
                         &folder,
+                        crate::steam::is_app_running(app_id),
                         || crate::steam::launch(app_id, &arguments),
                         STEAM_LAUNCH_TIMEOUT,
                     )
@@ -297,6 +312,7 @@ impl SessionManager {
         tokio::spawn(async move {
             let mut last_checkpoint = Instant::now();
             let mut idle_counted_until = checkpoint_session.started;
+            let mut last_poll = checkpoint_session.started;
             loop {
                 tokio::select! {
                     _ = tokio::time::sleep(IDLE_POLL_INTERVAL) => {}
@@ -305,15 +321,20 @@ impl SessionManager {
                 if checkpoint_session.finalized.load(Ordering::Acquire) {
                     return;
                 }
+                let now = Instant::now();
                 if checkpoint_manager.idle_detection_enabled() {
                     checkpoint_session.idle.sample(
                         system_idle_time(),
-                        Instant::now(),
+                        now,
                         &mut idle_counted_until,
                     );
                 } else {
                     checkpoint_session.idle.clear_pending();
                 }
+                checkpoint_session
+                    .idle
+                    .exclude_sleep(last_poll, now, &mut idle_counted_until);
+                last_poll = now;
                 if last_checkpoint.elapsed() < CHECKPOINT_INTERVAL {
                     continue;
                 }
@@ -588,11 +609,20 @@ impl IdleClock {
             return;
         }
         self.pending_ms.store(0, Ordering::Release);
-        let idle_start = now
-            .checked_sub(idle_for)
-            .map_or(*counted_until, |start| start.max(*counted_until));
+        let idle_start = now.checked_sub(idle_for).unwrap_or(*counted_until);
+        self.exclude(idle_start, now, counted_until);
+    }
+
+    fn exclude_sleep(&self, last_poll: Instant, now: Instant, counted_until: &mut Instant) {
+        if now.saturating_duration_since(last_poll) >= SLEEP_GAP {
+            self.exclude(last_poll, now, counted_until);
+        }
+    }
+
+    fn exclude(&self, from: Instant, now: Instant, counted_until: &mut Instant) {
+        let from = from.max(*counted_until);
         self.excluded_ms.fetch_add(
-            millis(now.saturating_duration_since(idle_start)),
+            millis(now.saturating_duration_since(from)),
             Ordering::AcqRel,
         );
         *counted_until = now;

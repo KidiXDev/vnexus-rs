@@ -364,7 +364,7 @@
   }
 }
 
-/* Rule wipe: the VN engine scene transition */
+/* Rule wipe */
 
 .wipe-in {
   mask-image: linear-gradient(100deg, #000 40%, transparent 60%);

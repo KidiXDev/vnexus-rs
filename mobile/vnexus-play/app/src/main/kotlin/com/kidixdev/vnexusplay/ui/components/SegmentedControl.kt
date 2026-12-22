@@ -41,7 +41,6 @@ data class SegmentItem(
     @DrawableRes val icon: Int? = null,
 )
 
-/** Animated sliding-pill segmented tab switcher matching VNexus Desktop's TabsList. */
 @Composable
 fun SegmentedControl(
     items: List<SegmentItem>,

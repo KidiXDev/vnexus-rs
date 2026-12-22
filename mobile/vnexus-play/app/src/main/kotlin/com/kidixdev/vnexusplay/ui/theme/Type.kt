@@ -31,7 +31,6 @@ private fun TextStyle.brand(weight: FontWeight, tracking: Float = 0f) =
         fontFeatureSettings = "cv11, ss01",
     )
 
-/** Applies tabular numerals (`tnum`) for counts, ratings, playtime and telemetry. */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "cv11, ss01, tnum")
 
 private val base = Typography()

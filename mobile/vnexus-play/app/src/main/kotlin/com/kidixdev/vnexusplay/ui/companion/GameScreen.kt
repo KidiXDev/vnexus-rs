@@ -158,7 +158,7 @@ fun GameScreen(
         } else if (running) {
             sawRunningDuringLaunch = true
         } else if (sawRunningDuringLaunch) {
-            // Game exited before the stream attached
+            // The game exited before the stream attached.
             launching = false
         }
     }
@@ -348,7 +348,6 @@ fun GameScreen(
             }
         }
 
-        // Sticky floating top bar matching VNexus Desktop's sticky translucent nav
         DetailTopBar(
             title = current?.title.orEmpty(),
             scrolled = scrolled,
@@ -478,7 +477,6 @@ private fun HeroHeader(
     val heroTags = remember(game.customTags, game.remoteTags) { game.allTags }
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        // Blurred full-bleed cover backdrop matching desktop GameDetailPage
         Box(modifier = Modifier.matchParentSize()) {
             heroBitmap?.let { bitmap ->
                 val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(20.dp) else Modifier

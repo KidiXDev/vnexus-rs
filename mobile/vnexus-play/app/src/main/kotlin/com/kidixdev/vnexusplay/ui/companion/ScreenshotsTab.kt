@@ -362,7 +362,6 @@ private fun ScreenshotLightbox(
                 }
             }
 
-            // Top bar overlay with counter and close button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -6,7 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -17,7 +17,6 @@ const val DEFAULT_CALL_TIMEOUT_MS = 30_000L
 
 class AppCallException(val code: String, message: String) : Exception(message)
 
-/** Requests to VNexus over Xenon's app channel. Replies may arrive in several chunks. */
 class AppClient(private val send: (Frame) -> Unit) {
     private class Pending(val reply: CompletableDeferred<JSONObject>) {
         val buffer = ByteArrayOutputStream()
@@ -28,7 +27,6 @@ class AppClient(private val send: (Frame) -> Unit) {
     private val eventFlow = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val events: SharedFlow<JSONObject> = eventFlow.asSharedFlow()
 
-    /** The reply's `result`, or null when VNexus answered with none. */
     suspend fun call(
         method: String,
         params: Map<String, Any?> = emptyMap(),
@@ -41,7 +39,8 @@ class AppClient(private val send: (Frame) -> Unit) {
         pending[id] = request
         try {
             send(ClientMessages.appRequest(id, body))
-            val reply = withTimeout(timeoutMs) { request.reply.await() }
+            val reply = withTimeoutOrNull(timeoutMs) { request.reply.await() }
+                ?: throw AppCallException("timeout", "The PC took too long to answer.")
             reply.optJSONObject("error")?.let { error ->
                 throw AppCallException(error.optString("code"), error.optString("message", "The PC couldn't do that."))
             }

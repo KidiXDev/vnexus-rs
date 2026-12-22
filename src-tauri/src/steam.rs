@@ -7,11 +7,14 @@ use std::{
 mod artwork;
 mod client;
 mod executable;
+mod screenshot;
 mod vdf;
 
 pub use artwork::library_capsules;
-pub use client::{ensure_running, launch, launch_environment};
+pub use client::{ensure_running, is_app_running, launch, launch_environment};
 pub use executable::detect_executable;
+#[cfg(windows)]
+pub use screenshot::take_screenshot;
 
 const FULLY_INSTALLED: u32 = 4;
 

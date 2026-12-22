@@ -25,7 +25,7 @@ impl Database {
             .map_err(Into::into)
     }
 
-    // ponytail: sessions count toward the local day and hour they started in; split at midnight if long overnight sessions skew charts.
+    // shortcut: a session counts fully on the day and hour it started. Split at midnight if that skews the charts.
     pub fn statistics(&self, daily_since: i64) -> AppResult<Statistics> {
         let connection = self.connect()?;
         let (game_count, played_count, total_playtime_seconds) = connection.query_row(

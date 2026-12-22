@@ -1,7 +1,7 @@
 mod history;
 
 use self::history::{export_history, restore_history};
-use crate::assets::{AssetStore, PackageAssets};
+use crate::assets::{AssetStore, PACKAGE_STAGING_PREFIX, PackageAssets};
 use crate::db::{Database, ImportResult, VndbCacheRecord};
 use crate::error::{AppError, AppResult};
 use crate::models::{
@@ -81,6 +81,12 @@ pub(super) fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePr
             "Some records do not include a cover asset",
         ));
     }
+    if games.iter().any(|game| game.executable_path.is_some()) {
+        warnings.push(warning(
+            "executable",
+            "This package chooses which programs start when you press Play. Import it only if you trust where it came from",
+        ));
+    }
     Ok(PackagePreview {
         version: package.version,
         game_count: games.len() as u64,
@@ -100,7 +106,9 @@ pub(super) fn import_package_with_progress<R>(
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
     let existing = db.game_inventory()?;
-    let stage_root = assets.root().join(format!(".package-{}", Uuid::new_v4()));
+    let stage_root = assets
+        .root()
+        .join(format!("{PACKAGE_STAGING_PREFIX}{}", Uuid::new_v4()));
     let staging = AssetStore::new(stage_root.join("new"), reqwest::Client::new())?;
     let mut asset_transaction = PackageAssets::new(stage_root, assets.root().to_owned());
     let mut report = TransferReport::default();
@@ -144,6 +152,9 @@ pub(super) fn import_package_with_progress<R>(
             game.cover_320 = Some(cover.cover_320);
             game.cover_640 = Some(cover.cover_640);
         } else {
+            game.cover_source = game
+                .cover_source
+                .filter(|source| source.starts_with("https://"));
             game.cover_original = None;
             game.cover_320 = None;
             game.cover_640 = None;

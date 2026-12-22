@@ -127,8 +127,7 @@ export default function OverlayApp() {
   );
 
   const copyOriginal = useCallback(() => {
-    if (line?.original)
-      void navigator.clipboard?.writeText(line.original).catch(() => {});
+    if (line?.original) void api.copyText(line.original).catch(() => {});
   }, [line]);
 
   useTauriEvent(onTranslatorAction, (action) => {
@@ -147,8 +146,7 @@ export default function OverlayApp() {
         break;
       case 'copyTranslation': {
         const first = results.values().next().value;
-        if (first?.text)
-          void navigator.clipboard?.writeText(first.text).catch(() => {});
+        if (first?.text) void api.copyText(first.text).catch(() => {});
         break;
       }
       default:

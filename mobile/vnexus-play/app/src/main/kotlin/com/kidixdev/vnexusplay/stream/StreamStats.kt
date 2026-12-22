@@ -13,7 +13,6 @@ data class StatsSnapshot(
     val keyframeRequests: Int,
 )
 
-/** Counts what the phone receives and decodes, summarized once per [snapshot]. */
 class StreamStats {
     private val frames = AtomicInteger()
     private val bytes = AtomicLong()

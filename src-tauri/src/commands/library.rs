@@ -3,8 +3,9 @@ use crate::{
     error::{AppError, AppResult},
     library::Library,
     models::{GameDetail, GameInput, GameListQuery, GamePage, Statistics, VndbOverview},
+    validation::is_missing_file,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -35,10 +36,7 @@ pub async fn get_statistics(state: State<'_, AppState>) -> AppResult<Statistics>
 }
 
 fn with_executable_check(mut game: GameDetail) -> GameDetail {
-    game.executable_missing = game
-        .executable_path
-        .as_deref()
-        .is_some_and(|path| !Path::new(path).is_file());
+    game.executable_missing = game.executable_path.as_deref().is_some_and(is_missing_file);
     game
 }
 

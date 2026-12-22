@@ -498,7 +498,6 @@ private fun GamePosterCard(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // Bottom subtle gradient for crisp playtime pill readability
             if (game.playtimeSecs >= 60) {
                 Box(
                     modifier = Modifier

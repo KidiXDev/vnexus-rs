@@ -44,7 +44,7 @@ enum Control {
         manual: bool,
         process_name: Option<String>,
     },
-    Stop,
+    Stop(String),
     ConfigChanged,
     ComponentsInstalled,
     SelectThreads(Vec<String>),
@@ -173,8 +173,8 @@ impl TranslatorService {
         });
     }
 
-    pub fn on_session_stopped(&self) {
-        self.send(Control::Stop);
+    pub fn on_session_stopped(&self, game_id: String) {
+        self.send(Control::Stop(game_id));
     }
 
     pub fn components_installed(&self) {
@@ -237,7 +237,7 @@ impl TranslatorService {
     }
 }
 
-// Provider dispatch, spawned by the worker onto the async runtime.
+// Provider dispatch
 struct LineDispatch {
     line_id: u64,
     google_source: String,

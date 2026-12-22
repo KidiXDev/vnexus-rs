@@ -164,6 +164,7 @@ export const api = {
     progress.onmessage = onProgress ?? (() => null);
     return call<void>('export_library_package', { path, progress });
   },
+  copyText: (text: string) => call<void>('copy_text', { text }),
   openExternalUrl: (url: string) => call<void>('open_external_url', { url }),
   openLogsFolder: () => call<void>('open_logs_folder'),
   openScreenshotsFolder: () => call<void>('open_screenshots_folder'),

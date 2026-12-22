@@ -65,7 +65,6 @@ private val bottomRow = listOf(
 )
 private val modifierKeys = setOf(VirtualKeys.CONTROL, VirtualKeys.SHIFT)
 
-/** Keys stay down while touched. Ctrl and Shift switch on and off with a tap. */
 @Composable
 fun VirtualKeyboard(
     heldModifiers: Set<Int>,

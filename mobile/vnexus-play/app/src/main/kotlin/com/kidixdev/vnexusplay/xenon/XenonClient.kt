@@ -122,7 +122,6 @@ class XenonClient private constructor(
     }
 
     companion object {
-        /** The version to retry with after [error], or null when retrying won't help. */
         fun fallbackVersion(version: Int, error: Throwable): Int? =
             LEGACY_PROTOCOL_VERSION.takeIf {
                 version > LEGACY_PROTOCOL_VERSION &&

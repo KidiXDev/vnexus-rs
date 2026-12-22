@@ -84,6 +84,31 @@ fn idle_stretches_are_excluded_from_playtime() {
     assert_eq!(clock.played(Duration::from_secs(965), true), 660);
 }
 
+#[test]
+fn sleep_is_excluded_from_playtime_once() {
+    const NIGHT: u64 = 8 * 60 * 60;
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let woken = 600 + NIGHT;
+
+    let awake = IdleClock::default();
+    let mut counted_until = start;
+    awake.exclude_sleep(at(595), at(600), &mut counted_until);
+    assert_eq!(awake.played(Duration::from_secs(600), true), 600);
+    awake.exclude_sleep(at(600), at(woken), &mut counted_until);
+    assert_eq!(awake.played(Duration::from_secs(woken), true), 600);
+
+    let idle = IdleClock::default();
+    let mut counted_until = start;
+    idle.sample(
+        Duration::from_secs(NIGHT + 60),
+        at(woken),
+        &mut counted_until,
+    );
+    idle.exclude_sleep(at(600), at(woken), &mut counted_until);
+    assert_eq!(idle.played(Duration::from_secs(woken), true), 540);
+}
+
 #[cfg(windows)]
 #[test]
 fn launched_process_sees_added_environment_variables() {

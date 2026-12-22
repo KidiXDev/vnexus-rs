@@ -138,7 +138,6 @@ fun StreamSettingsSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // Sheet Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -170,14 +169,12 @@ fun StreamSettingsSheet(
                 }
             }
 
-            // Section 1: Quality Presets
             PresetsSection(
                 active = activePreset,
                 recommended = recommendedPreset,
                 onSelect = { onChange(it.prefs) },
             )
 
-            // Section 2: Connection & Stability Test
             if (test != null) {
                 ConnectionTestCard(
                     test = test,
@@ -186,7 +183,6 @@ fun StreamSettingsSheet(
                 )
             }
 
-            // Section 3: Fine-Tune Video & Bitrate
             PanelCard(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(16.dp),
@@ -646,7 +642,6 @@ private fun TestResultView(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Stability Score & Wi-Fi Link Summary
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -685,7 +680,6 @@ private fun TestResultView(
             }
         }
 
-        // 2x2 Key Metrics Grid
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -707,7 +701,6 @@ private fun TestResultView(
             }
         }
 
-        // Windowed Burst Stability Chart
         if (result.windowMbps.size >= 2) {
             BurstStabilityBars(
                 windows = result.windowMbps,
@@ -715,7 +708,6 @@ private fun TestResultView(
             )
         }
 
-        // Scenario Stability Matrix
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Stability by Speed Scenario",
@@ -731,7 +723,6 @@ private fun TestResultView(
             }
         }
 
-        // Recommended Preset Callout
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = VNexusBlueWash,

@@ -27,10 +27,6 @@ private const val BETWEEN_STEPS_DELAY_MS = 380L
 private const val THROUGHPUT_STEP_MIN_MS = 650L
 private const val STABILITY_STEP_DELAY_MS = 550L
 
-/**
- * Runs a multi-phase Remote Play connection & stability test directly against a paired PC
- * without starting a full video stream (used from the Engines / Paired PCs screen).
- */
 suspend fun runStandaloneConnectionTest(
     engine: PairedEngine,
     deviceName: String,
@@ -61,7 +57,6 @@ suspend fun runStandaloneConnectionTest(
             val connectRemainMs = CONNECT_STEP_MIN_MS - (System.currentTimeMillis() - connectStartedMs)
             if (connectRemainMs > 0) delay(connectRemainMs)
 
-            // Phase 1: Idle latency & jitter
             val idleLatency = LatencyStats(capacity = STANDALONE_PINGS)
             onProgress(ConnectionTestState.Running(ConnectionTestPhase.Latency, 0.14f))
             delay(180L)
@@ -76,7 +71,6 @@ suspend fun runStandaloneConnectionTest(
             }
             delay(BETWEEN_STEPS_DELAY_MS)
 
-            // Phase 2: Sustained 12 MiB windowed throughput + loaded latency pings
             val meter = ProbeMeter(expectedBytes = PROBE_BYTES)
             val loadedLatency = LatencyStats(capacity = 32)
             val throughputStartedMs = System.currentTimeMillis()
@@ -106,7 +100,7 @@ suspend fun runStandaloneConnectionTest(
                         if (rtt >= 0.0) loadedLatency.add(rtt)
                     }
                     is ServerMessage.ProbeDone -> {
-                        // Capture exact timing & throughput immediately before step-pacing delays.
+                        // Measured before the pacing delay below, which would skew the result.
                         val now = System.nanoTime()
                         val goodput = meter.goodputMbps(now)
                         val rtt = idleLatency.rttMs()
@@ -118,7 +112,6 @@ suspend fun runStandaloneConnectionTest(
                         val throughputRemainMs = THROUGHPUT_STEP_MIN_MS - (System.currentTimeMillis() - throughputStartedMs)
                         if (throughputRemainMs > 0) delay(throughputRemainMs)
 
-                        // Phase 3: Stability & preset analysis
                         onProgress(ConnectionTestState.Running(ConnectionTestPhase.Stability, 0.96f, rtt))
                         delay(STABILITY_STEP_DELAY_MS)
                         val loadedRtt = loadedLatency.rttMs() ?: rtt

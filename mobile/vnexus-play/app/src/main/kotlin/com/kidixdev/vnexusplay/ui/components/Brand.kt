@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
 
 object VNexusMotion {
-    /** Exponential ease-out from DESIGN.md: `cubic-bezier(0.16, 1, 0.3, 1)`. */
     val EaseOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
     const val PAGE_ENTER_MS = 320
     const val PAGE_EXIT_MS = 220
@@ -128,7 +127,6 @@ fun CoverBadge(@DrawableRes icon: Int, label: String, modifier: Modifier = Modif
     }
 }
 
-/** Signature VNexus navy panel with a 1dp hairline border and 16dp corners. */
 @Composable
 fun PanelCard(
     modifier: Modifier = Modifier,

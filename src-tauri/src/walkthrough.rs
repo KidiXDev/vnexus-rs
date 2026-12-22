@@ -208,7 +208,7 @@ impl WalkthroughFinder {
 
     async fn fetch_html(&self, page: &Url) -> AppResult<String> {
         let unreachable = || AppError::new("network", "Seiya Saiga could not be reached");
-        let response = self
+        let mut response = self
             .request_page(page)
             .await
             .and_then(reqwest::Response::error_for_status)
@@ -221,12 +221,15 @@ impl WalkthroughFinder {
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let bytes = response.bytes().await.map_err(|_| unreachable())?;
-        if bytes.len() > MAX_PAGE_BYTES {
-            return Err(AppError::new(
-                "network",
-                "Seiya Saiga returned an oversized page",
-            ));
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| unreachable())? {
+            if bytes.len() + chunk.len() > MAX_PAGE_BYTES {
+                return Err(AppError::new(
+                    "network",
+                    "Seiya Saiga returned an oversized page",
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
         }
         Ok(page::decode(&bytes, content_type.as_deref()))
     }

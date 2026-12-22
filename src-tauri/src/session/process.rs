@@ -28,7 +28,7 @@ mod platform {
     };
     use windows::{
         Win32::{
-            Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0},
+            Foundation::{CloseHandle, ERROR_ELEVATION_REQUIRED, FILETIME, HANDLE, WAIT_OBJECT_0},
             System::{
                 Diagnostics::ToolHelp::{
                     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -130,7 +130,15 @@ mod platform {
                 &mut info,
             )
         }
-        .map_err(win_error)?;
+        .map_err(|error| {
+            if error.code() == ERROR_ELEVATION_REQUIRED.to_hresult() {
+                return AppError::new(
+                    "elevation_required",
+                    "This game needs administrator rights. Run VNexus as administrator to play it.",
+                );
+            }
+            win_error(error)
+        })?;
 
         let process = OwnedHandle(info.hProcess);
         let thread = OwnedHandle(info.hThread);
@@ -162,6 +170,7 @@ mod platform {
 
     pub fn adopt_launched(
         folder: &Path,
+        already_running: bool,
         launch: impl FnOnce() -> AppResult<()>,
         timeout: Duration,
     ) -> AppResult<ProcessTree> {
@@ -169,6 +178,15 @@ mod platform {
             .into_iter()
             .map(|(pid, _)| pid)
             .collect();
+        if already_running {
+            for &pid in &seen {
+                if let Some(handle) = open_game_process(pid, folder)
+                    && crate::game_window::main_window_for(&[pid]).is_some()
+                {
+                    return adopt(pid, handle);
+                }
+            }
+        }
         launch()?;
         let started = Instant::now();
         while started.elapsed() < timeout {
@@ -177,16 +195,19 @@ mod platform {
                 if !seen.insert(pid) {
                     continue;
                 }
-                let Ok(handle) = (unsafe { OpenProcess(TRACKED_ACCESS, false, pid) }) else {
-                    continue;
-                };
-                let handle = OwnedHandle(handle);
-                if image_path(handle.0).is_some_and(|image| is_game_image(&image, folder)) {
+                if let Some(handle) = open_game_process(pid, folder) {
                     return adopt(pid, handle);
                 }
             }
         }
         Err(AppError::new("io", "The game did not start"))
+    }
+
+    fn open_game_process(pid: u32, folder: &Path) -> Option<OwnedHandle> {
+        let handle = OwnedHandle(unsafe { OpenProcess(TRACKED_ACCESS, false, pid) }.ok()?);
+        image_path(handle.0)
+            .is_some_and(|image| is_game_image(&image, folder))
+            .then_some(handle)
     }
 
     fn adopt(pid: u32, handle: OwnedHandle) -> AppResult<ProcessTree> {
@@ -297,7 +318,7 @@ mod platform {
             if candidates.is_empty() {
                 break;
             }
-            // Verify ancestry with both handles open, so neither ID can be reused during this check.
+            // Both handles are open, so neither process ID can be reused during this check.
             let Ok(confirmed) = process_snapshot() else {
                 break;
             };
@@ -432,10 +453,11 @@ pub fn start_process_tree(
 #[cfg(windows)]
 pub fn adopt_launched_process(
     folder: &Path,
+    already_running: bool,
     launch: impl FnOnce() -> AppResult<()>,
     timeout: std::time::Duration,
 ) -> AppResult<ProcessTree> {
-    platform::adopt_launched(folder, launch, timeout)
+    platform::adopt_launched(folder, already_running, launch, timeout)
 }
 
 #[cfg(windows)]

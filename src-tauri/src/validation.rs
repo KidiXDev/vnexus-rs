@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::models::GameDetail;
+use std::path::Path;
 use time::{Date, macros::format_description};
 use uuid::Uuid;
 
@@ -38,8 +39,9 @@ pub fn valid_release_date(value: &str) -> bool {
     Date::parse(value, format_description!("[year]-[month]-[day]")).is_ok()
 }
 
-fn valid_persisted_date(value: &str) -> bool {
+pub fn valid_vndb_date(value: &str) -> bool {
     match value.len() {
+        3 => value == "TBA",
         4 => value.bytes().all(|byte| byte.is_ascii_digit()),
         7 if value.as_bytes()[4] == b'-' => {
             value[..4].bytes().all(|byte| byte.is_ascii_digit())
@@ -73,6 +75,16 @@ pub fn valid_web_url(value: &str) -> bool {
 
 pub fn valid_path_text(value: &str) -> bool {
     value.len() <= MAX_PATH_BYTES && !value.contains('\0')
+}
+
+// Probing a network path makes Windows sign in to that server, so these are never checked.
+fn is_network_path(path: &str) -> bool {
+    let path = path.replace('/', "\\");
+    path.starts_with(r"\\") || path.starts_with(r"\??\")
+}
+
+pub fn is_missing_file(path: &str) -> bool {
+    !is_network_path(path) && !Path::new(path).is_file()
 }
 
 pub fn valid_string_list(values: &[String], max_items: usize) -> bool {
@@ -113,10 +125,7 @@ pub fn valid_game_detail(game: &GameDetail) -> bool {
         && paths_valid
         && lists_valid
         && matches!(game.cover_provenance.as_str(), "none" | "custom" | "vndb")
-        && game
-            .release_date
-            .as_deref()
-            .is_none_or(valid_persisted_date)
+        && game.release_date.as_deref().is_none_or(valid_vndb_date)
         && game.vndb_id.as_deref().is_none_or(valid_vndb_id)
         && game.walkthrough_url.as_deref().is_none_or(valid_web_url)
         && game.steam_app_id != Some(0)
@@ -140,6 +149,30 @@ mod tests {
         assert!(validate_game_id("550e8400-e29b-41d4-a716-446655440000").is_ok());
         assert!(!valid_path_text(&"x".repeat(MAX_PATH_BYTES + 1)));
         assert!(valid_release_date("2026-08-12"));
+    }
+
+    #[test]
+    fn accepts_every_vndb_release_date_format() {
+        for date in ["TBA", "2004", "2004-07", "2004-07-30"] {
+            assert!(valid_vndb_date(date), "{date}");
+        }
+        for date in ["", "tba", "20x4", "2004-13", "2004-02-31", "someday"] {
+            assert!(!valid_vndb_date(date), "{date}");
+        }
+    }
+
+    #[test]
+    fn network_paths_are_never_probed() {
+        for path in [
+            r"\\server\share\game.exe",
+            "//server/share/game.exe",
+            r"\\?\UNC\server\share\game.exe",
+            r"\??\UNC\server\share\game.exe",
+        ] {
+            assert!(is_network_path(path), "{path}");
+            assert!(!is_missing_file(path), "{path}");
+        }
+        assert!(is_missing_file(r"C:\vnexus-no-such-folder\game.exe"));
     }
 
     #[test]

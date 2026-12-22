@@ -21,6 +21,7 @@ const API_ROOT: &str = "https://api.vndb.org/kana";
 const RATE_WINDOW: Duration = Duration::from_secs(300);
 const RATE_LIMIT: usize = 190;
 const MAX_ATTEMPTS: usize = 3;
+const MAX_RETRY_WAIT: Duration = Duration::from_secs(20);
 
 pub struct VndbClient {
     http: reqwest::Client,
@@ -204,7 +205,10 @@ impl VndbClient {
                 .get(RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(parse_retry_after);
-            if retryable(status) && attempt + 1 < MAX_ATTEMPTS {
+            if retryable(status)
+                && attempt + 1 < MAX_ATTEMPTS
+                && retry_after.is_none_or(|delay| delay <= MAX_RETRY_WAIT)
+            {
                 let delay = retry_after.unwrap_or_else(|| backoff(attempt));
                 last_retry_after = retry_after;
                 tokio::time::sleep(delay).await;

@@ -23,12 +23,15 @@ mod platform {
             },
         },
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON},
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, INPUT, INPUT_MOUSE, SendInput, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON,
+            },
             Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
             WindowsAndMessaging::{
                 EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetCursorPos, GetForegroundWindow,
                 GetWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-                GetWindowThreadProcessId, IsWindowVisible, WindowFromPoint,
+                GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
+                SetForegroundWindow, ShowWindow, WindowFromPoint,
             },
         },
     };
@@ -203,15 +206,44 @@ mod platform {
         (pid != 0 && pid != std::process::id()).then_some(hwnd.0 as isize)
     }
 
+    const FOCUS_POLL: Duration = Duration::from_millis(20);
+    const FOCUS_ATTEMPTS: usize = 15;
+
+    fn is_in_front(pids: &[u32]) -> bool {
+        let mut pid = 0_u32;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        pids.contains(&pid)
+    }
+
+    pub fn bring_to_front(window: isize, pids: &[u32]) -> bool {
+        if is_in_front(pids) {
+            return true;
+        }
+        let hwnd = HWND(window as *mut _);
+        let unlock_foreground = INPUT {
+            r#type: INPUT_MOUSE,
+            ..Default::default()
+        };
+        unsafe {
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            SendInput(&[unlock_foreground], size_of::<INPUT>() as i32);
+            let _ = SetForegroundWindow(hwnd);
+        }
+        (0..FOCUS_ATTEMPTS).any(|_| {
+            std::thread::sleep(FOCUS_POLL);
+            is_in_front(pids)
+        })
+    }
+
     pub fn exclusive_fullscreen(pids: &[u32]) -> bool {
         if !unsafe { SHQueryUserNotificationState() }
             .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
         {
             return false;
         }
-        let mut pid = 0_u32;
-        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
-        pids.contains(&pid)
+        is_in_front(pids)
     }
 
     pub fn image_path(pid: u32) -> Option<String> {
@@ -239,15 +271,15 @@ mod platform {
         let mut process_machine = IMAGE_FILE_MACHINE_UNKNOWN;
         let queried = unsafe { IsWow64Process2(handle, &mut process_machine, None) };
         let _ = unsafe { CloseHandle(handle) };
-        // WOW64 (32-bit process on 64-bit Windows) reports a real machine here.
+        // UNKNOWN means the process does not run under WOW64, so it is 64-bit.
         queried.is_ok() && process_machine == IMAGE_FILE_MACHINE_UNKNOWN
     }
 }
 
 #[cfg(windows)]
 pub use platform::{
-    attach_candidates, exclusive_fullscreen, foreground_window, image_name, image_path,
-    main_window_for, pick_window_pid, process_is_64bit, window_pid,
+    attach_candidates, bring_to_front, exclusive_fullscreen, foreground_window, image_name,
+    image_path, main_window_for, pick_window_pid, process_is_64bit, window_pid,
 };
 
 #[cfg(not(windows))]

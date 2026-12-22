@@ -8,7 +8,7 @@ import org.json.JSONObject
 data class WalkSpan(val text: String, val bold: Boolean, val tone: String?, val href: String?)
 
 sealed interface WalkLine {
-    /** `choice` numbers tickable lines across the page, matching the desktop reader. */
+    /** `choice` numbers the tickable lines. Keep in sync with the desktop reader. */
     data class Text(val spans: List<WalkSpan>, val choice: Int?) : WalkLine
     data object Gap : WalkLine
     data object Rule : WalkLine

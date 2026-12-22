@@ -15,12 +15,17 @@ private const val INPUT_WAIT_MS = 50L
 class VideoDecoder(private val onDecoded: () -> Unit = {}) {
     private val thread = HandlerThread("video-decoder").apply { start() }
     private val inputs = LinkedBlockingQueue<Int>()
+
+    @Volatile
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var size: Pair<Int, Int>? = null
 
     @Volatile
     private var awaitingKeyframe = true
+
+    @Volatile
+    private var failed = false
 
     @Synchronized
     fun setSurface(surface: Surface?) {
@@ -36,7 +41,10 @@ class VideoDecoder(private val onDecoded: () -> Unit = {}) {
     }
 
     fun decode(data: ByteArray, ptsUs: Long, keyframe: Boolean): Boolean {
-        val codec = synchronized(this) { codec } ?: return false
+        val codec = synchronized(this) {
+            if (failed && keyframe) restart()
+            codec
+        } ?: return failed
         if (awaitingKeyframe && !keyframe) return true
         val index = inputs.poll(INPUT_WAIT_MS, TimeUnit.MILLISECONDS)
         if (index == null) {
@@ -65,20 +73,25 @@ class VideoDecoder(private val onDecoded: () -> Unit = {}) {
 
     private fun restart() {
         stop()
+        awaitingKeyframe = true
+        failed = false
         val surface = surface?.takeIf { it.isValid } ?: return
         val (width, height) = size ?: return
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             setInteger(MediaFormat.KEY_PRIORITY, 0)
         }
-        codec = runCatching {
-            MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
-                setCallback(callback, Handler(thread.looper))
-                configure(format, surface, null, 0)
-                start()
-            }
-        }.onFailure { Log.e(TAG, "decoder failed to start", it) }.getOrNull()
-        awaitingKeyframe = true
+        runCatching {
+            val created = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec = created
+            created.setCallback(callback, Handler(thread.looper))
+            created.configure(format, surface, null, 0)
+            created.start()
+        }.onFailure {
+            Log.e(TAG, "decoder failed to start", it)
+            stop()
+            failed = true
+        }
     }
 
     private fun stop() {
@@ -98,7 +111,9 @@ class VideoDecoder(private val onDecoded: () -> Unit = {}) {
 
         override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
             Log.e(TAG, "decoder error", error)
+            if (codec !== this@VideoDecoder.codec) return
             awaitingKeyframe = true
+            failed = true
         }
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
