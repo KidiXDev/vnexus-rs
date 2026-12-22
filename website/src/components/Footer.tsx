@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronRight, Download } from 'lucide-react';
+import { ArrowUp, ChevronRight, Download, Smartphone } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import { ACKNOWLEDGEMENTS, SITE_LINKS } from '../data/site-data';
@@ -10,6 +10,7 @@ const CLOSING = ['Bring your visual novels home.'] as const;
 
 const CHOICES = [
   { label: 'Download for Windows', href: SITE_LINKS.releases, icon: Download, primary: true },
+  { label: 'Get VNexus Play for Android', href: SITE_LINKS.releases, icon: Smartphone, primary: false },
   { label: 'Star on GitHub', href: SITE_LINKS.github, icon: GitHubIcon, primary: false },
 ] as const;
 
@@ -81,7 +82,7 @@ export function Footer() {
               <span className="text-base font-bold tracking-tight text-foreground">VNexus</span>
             </a>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              A local-first visual novel library and launcher for Windows.
+              A local-first visual novel library and launcher for Windows, with streaming to Android.
             </p>
             <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
               Free software under the{' '}

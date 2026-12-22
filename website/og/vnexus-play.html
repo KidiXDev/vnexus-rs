@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VNexus Play banner</title>
+    <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+
+      :root {
+        --background: oklch(11.5% 0.022 252);
+        --foreground: oklch(92% 0.008 240);
+        --muted: oklch(72% 0.015 245);
+        --border-strong: oklch(70% 0.02 245 / 24%);
+        --tone: oklch(72% 0.02 245 / 15%);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      body {
+        position: relative;
+        width: 1360px;
+        height: 680px;
+        overflow: hidden;
+        background: var(--background);
+        font-family: 'Inter Variable', Inter, 'Segoe UI', sans-serif;
+        color: var(--foreground);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .light {
+        position: absolute;
+        inset: -120px -160px -120px 420px;
+        background:
+          radial-gradient(closest-side at 55% 45%, oklch(55% 0.2 258 / 45%), transparent),
+          radial-gradient(closest-side at 25% 85%, oklch(50% 0.17 300 / 30%), transparent),
+          radial-gradient(closest-side at 90% 90%, oklch(62% 0.13 40 / 14%), transparent);
+      }
+
+      .tone {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(circle, var(--tone) 1px, transparent 1.6px);
+        background-size: 7px 7px;
+        mask-image: radial-gradient(ellipse 60% 75% at 90% 15%, #000, transparent 70%);
+      }
+
+      .copy {
+        position: absolute;
+        top: 50%;
+        left: 72px;
+        width: 470px;
+        transform: translateY(-50%);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .brand img {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+      }
+
+      h1 {
+        margin-top: 32px;
+        font-size: 50px;
+        font-weight: 780;
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+      }
+
+      .copy p {
+        margin-top: 22px;
+        font-size: 22px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+
+      .stage {
+        position: absolute;
+        top: 40px;
+        left: 540px;
+        width: 780px;
+        height: 600px;
+      }
+
+      .phone {
+        position: absolute;
+        overflow: hidden;
+        border: 1px solid oklch(70% 0.02 245 / 38%);
+        background: #000;
+        box-shadow: 0 24px 48px -16px oklch(0% 0 0 / 80%);
+      }
+
+      .phone img {
+        display: block;
+        width: 100%;
+      }
+
+      .tall {
+        width: 252px;
+        padding: 7px;
+        border-radius: 32px;
+      }
+
+      .tall img {
+        border-radius: 25px;
+      }
+
+      .detail {
+        top: 26px;
+        left: 368px;
+        transform: rotate(4deg);
+      }
+
+      .library {
+        top: 16px;
+        left: 196px;
+        transform: rotate(-3deg);
+      }
+
+      .wide {
+        top: 240px;
+        left: 16px;
+        width: 748px;
+        padding: 9px;
+        border-radius: 40px;
+      }
+
+      .wide img {
+        border-radius: 31px;
+      }
+
+      .phones-only {
+        width: 780px;
+        height: 610px;
+        background: transparent;
+      }
+
+      .phones-only :is(.light, .tone, .copy) {
+        display: none;
+      }
+
+      .phones-only .stage {
+        top: 0;
+        left: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      document.body.classList.toggle('phones-only', location.hash === '#phones');
+    </script>
+    <div class="light"></div>
+    <div class="tone"></div>
+
+    <div class="copy">
+      <div class="brand">
+        <img src="../public/images/icon.png" alt="" />
+        VNexus Play
+      </div>
+      <h1>Your PC runs it.<br />Your phone reads it.</h1>
+      <p>Your visual novels, streamed to Android.</p>
+    </div>
+
+    <div class="stage">
+      <div class="phone tall detail"><img src="play-detail.webp" alt="" /></div>
+      <div class="phone tall library"><img src="play-library.webp" alt="" /></div>
+      <div class="phone wide"><img src="play-stream.webp" alt="" /></div>
+    </div>
+  </body>
+</html>

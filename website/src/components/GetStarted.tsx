@@ -11,7 +11,8 @@ bun run tauri build`;
 const STEPS = [
   { title: 'Download the installer', detail: 'Get the latest release from GitHub.' },
   { title: 'Run it', detail: 'Windows 10 or 11, 64-bit.' },
-  { title: 'Add your games', detail: 'Link each game to VNDB and the details fill in.' },
+  { title: 'Add your games', detail: 'Import them from Steam or pick an exe. VNDB fills in the details.' },
+  { title: 'Pair your phone', detail: 'Optional. Install VNexus Play, turn on Remote Play in Settings, and scan the QR code.' },
 ] as const;
 
 function CopyButton({ text }: { text: string }) {

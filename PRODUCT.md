@@ -32,7 +32,7 @@ Name "VNexus" and the app icon (`website/public/images/icon.png`). The website k
 
 ## Evidence on Hand
 
-Real app screenshots: `website/public/images/{library,detail,character,statistic}.png`. No testimonials, user counts, download numbers, benchmarks, or press exist; do not invent them. Translator demo dialogue is illustrative sample text, not a real game's script.
+Real app screenshots: `website/public/images/{library,detail,character,statistic}.png`, and VNexus Play in `website/og/play-{library,detail,stream}.webp`. No testimonials, user counts, download numbers, benchmarks, or press exist; do not invent them. Translator demo dialogue is illustrative sample text, not a real game's script.
 
 ## Product Principles
 

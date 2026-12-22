@@ -24,7 +24,7 @@ export function BackupTile() {
   return (
     <Tile
       row={3}
-      className="lg:col-span-6"
+      className="md:col-span-2 lg:col-span-4"
       title="Take your library anywhere"
       description="Export covers, tags, and playtime into one .vnxpkg file. Import it on any PC."
     >

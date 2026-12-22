@@ -5,6 +5,7 @@ import { SITE_LINKS } from '../data/site-data';
 import { GitHubIcon } from './GitHubIcon';
 
 const NAV_LINKS = [
+  { href: '#phone', label: 'Phone' },
   { href: '#board', label: 'Try it' },
   { href: '#local', label: 'Privacy' },
   { href: '#start', label: 'Install' },
