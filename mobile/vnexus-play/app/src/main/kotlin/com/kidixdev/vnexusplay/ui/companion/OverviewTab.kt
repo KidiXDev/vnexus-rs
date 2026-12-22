@@ -126,7 +126,7 @@ fun OverviewTab(
                         if (game.steam) {
                             TagPill(
                                 text = "Steam Game",
-                                icon = R.drawable.ic_gamepad,
+                                icon = R.drawable.ic_steam,
                                 containerColor = VNexusBlueWash,
                                 contentColor = VNexusBlueInk,
                                 borderColor = colors.primary.copy(alpha = 0.35f),

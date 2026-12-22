@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
 import com.kidixdev.vnexusplay.ui.components.BrandDialog
+import com.kidixdev.vnexusplay.ui.components.CoverBadge
 import com.kidixdev.vnexusplay.ui.components.ErrorStateView
 import com.kidixdev.vnexusplay.ui.components.PanelCard
 import com.kidixdev.vnexusplay.ui.components.SegmentItem
@@ -534,6 +535,13 @@ private fun HeroHeader(
                             pulsing = true,
                             darkScrim = true,
                             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        )
+                    }
+                    if (game.steam) {
+                        CoverBadge(
+                            icon = R.drawable.ic_steam,
+                            label = "Steam",
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
                         )
                     }
                 }
