@@ -29,7 +29,7 @@ The PC SHALL drop text input when keyboard input is not allowed, SHALL drop cont
 - **THEN** those characters are dropped and the rest is typed
 
 ### Requirement: Controller plays the game
-With a game controller connected to the phone, the phone SHALL map it to game input: the left stick moves an on-screen cursor, A clicks, B right-clicks, holding RB holds Ctrl, LB scrolls up, the D-pad sends arrow keys, Start sends Escape, X sends Space and Y sends Enter.
+With a game controller connected to the phone, the phone SHALL map it to game input. The left stick moves an on-screen cursor. By default A clicks, B right-clicks, holding RB holds Ctrl, LB scrolls up, the D-pad sends arrow keys, Start sends Escape, X sends Space, Y sends Enter, and the triggers, stick presses and Select do nothing.
 
 #### Scenario: Advance text
 - **WHEN** the user presses A during dialogue
@@ -68,3 +68,44 @@ A tap on the phone SHALL reach the game as a click that games reading mouse stat
 #### Scenario: Video while tapping
 - **WHEN** the user taps during a stream
 - **THEN** video keeps flowing without a pause caused by the click timing
+
+### Requirement: On-screen PC keyboard
+The phone SHALL offer an on-screen keyboard with letters, digits, punctuation, Escape, Tab, Enter, Backspace, Delete, Home, End, Page Up, Page Down, arrows, F1 to F12, Ctrl and Shift. A key SHALL stay down on the PC while it is touched. Ctrl and Shift SHALL switch on and off with a tap. The keyboard SHALL NOT cover the streamed picture.
+
+#### Scenario: Hold a key
+- **WHEN** the user keeps a finger on Space
+- **THEN** Space stays held on the PC until the finger lifts
+
+#### Scenario: Key combination
+- **WHEN** the user taps Ctrl, then S, then Ctrl again
+- **THEN** the PC receives S while Ctrl is held, and Ctrl is then released
+
+#### Scenario: Keyboard hidden with Ctrl on
+- **WHEN** the user hides the keyboard, or the connection drops, while Ctrl or Shift is on
+- **THEN** the key is no longer held on the PC and the phone shows it as off
+
+### Requirement: Controller layout can be changed
+The phone SHALL let the user choose what each controller button does: a key, a left, right or middle click, scrolling up or down, a screenshot, or nothing. This SHALL include the triggers, the stick presses and Select. The user SHALL also be able to change the cursor speed and to reset everything to the defaults. The phone SHALL remember the layout and use it for every PC.
+
+#### Scenario: Remap a trigger
+- **WHEN** the user assigns Page Down to RT and presses RT
+- **THEN** the game receives Page Down
+
+#### Scenario: Next session
+- **WHEN** the user changes a button, closes the app and opens a stream again
+- **THEN** the button still has its new action
+
+#### Scenario: Remapped while held
+- **WHEN** a button that holds Ctrl gets another action while it is pressed
+- **THEN** Ctrl is released when the button is let go
+
+#### Scenario: Two buttons with the same key
+- **WHEN** two buttons are assigned to Ctrl and the user releases one while holding the other
+- **THEN** Ctrl stays held until both are released
+
+### Requirement: A key tap registers
+A short key press from the phone SHALL stay down on the PC long enough for games that read the keyboard once per frame to notice it.
+
+#### Scenario: Engine that polls the keyboard
+- **WHEN** the user taps Enter in a game that checks the keyboard once per frame
+- **THEN** the game reacts to the first tap
