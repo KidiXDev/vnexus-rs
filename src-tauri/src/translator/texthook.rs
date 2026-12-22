@@ -313,11 +313,11 @@ mod platform {
         }
     }
 
+    const ELEVATED_INJECT_TIMEOUT_MS: u32 = 30_000;
+
     fn inject_elevated(injector: &Path, pid: u32, dll: &Path) -> AppResult<()> {
         use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
-        use windows::Win32::System::Threading::{
-            GetExitCodeProcess, INFINITE, WaitForSingleObject,
-        };
+        use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
         use windows::Win32::UI::Shell::{
             SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
         };
@@ -351,7 +351,8 @@ mod platform {
         }
         let mut code = 0_u32;
         let result = unsafe {
-            let waited = WaitForSingleObject(info.hProcess, INFINITE) == WAIT_OBJECT_0;
+            let waited =
+                WaitForSingleObject(info.hProcess, ELEVATED_INJECT_TIMEOUT_MS) == WAIT_OBJECT_0;
             let read = GetExitCodeProcess(info.hProcess, &mut code).is_ok();
             let _ = CloseHandle(info.hProcess);
             waited && read
