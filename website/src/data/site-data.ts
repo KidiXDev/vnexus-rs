@@ -5,6 +5,8 @@ export const SITE_LINKS = {
   vndb: 'https://vndb.org',
   lunaTranslator: 'https://github.com/HIllya51/LunaTranslator',
   magpie: 'https://github.com/Blinue/Magpie',
+  obsStudio: 'https://github.com/obsproject/obs-studio',
+  xenon: 'https://github.com/KidiXDev/xenon',
   localeEmulator: 'https://github.com/xupefei/Locale-Emulator',
   seiyaSaiga: 'https://seiya-saiga.com',
   tauri: 'https://tauri.app',
@@ -142,11 +144,21 @@ export const FAQ_ITEMS = [
   {
     question: 'Do I need an account?',
     answer:
-      'No. Your library, covers, playtime, and settings stay on your PC. No account, no telemetry. VNexus only goes online for VNDB, update checks, and the translator you pick.',
+      'No. Your library, covers, playtime, and settings stay on your PC. No account, no telemetry. VNexus only goes online for game details, artwork, walkthroughs, downloads, updates, and the translator you pick.',
   },
   {
     question: 'Will uninstalling VNexus delete my games?',
     answer: 'No. VNexus only links to your games. Uninstalling leaves them untouched.',
+  },
+  {
+    question: 'Does it work with my Steam games?',
+    answer:
+      'Yes. Import from Steam finds your installed visual novels and links them to VNDB. They start through Steam, so its overlay and screenshots still work, and VNexus tracks the playtime.',
+  },
+  {
+    question: 'How do I play on my phone?',
+    answer:
+      'Install the VNexus Play APK from the same GitHub release on Android 10 or newer. Turn on Remote Play in VNexus settings, then pair the phone with a QR code or PIN. Both need to be on the same local network.',
   },
   {
     question: 'Which translators work?',
@@ -167,6 +179,8 @@ export const FAQ_ITEMS = [
 export const ACKNOWLEDGEMENTS = [
   { name: 'LunaTranslator', detail: 'Text hooking for the translator', href: SITE_LINKS.lunaTranslator },
   { name: 'Magpie', detail: 'Window upscaling', href: SITE_LINKS.magpie },
+  { name: 'OBS Studio', detail: 'Game capture for screenshots', href: SITE_LINKS.obsStudio },
+  { name: 'Xenon', detail: 'Streaming to VNexus Play', href: SITE_LINKS.xenon },
   { name: 'Locale Emulator', detail: 'Japanese locale launching', href: SITE_LINKS.localeEmulator },
   { name: 'VNDB', detail: 'Metadata, screenshots, and characters', href: SITE_LINKS.vndb },
   { name: 'Seiya Saiga', detail: 'Walkthroughs for the guide reader', href: SITE_LINKS.seiyaSaiga },

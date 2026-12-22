@@ -1,4 +1,4 @@
-import { Download, Maximize2 } from 'lucide-react';
+import { Download, Maximize2, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 
 import { SCREENSHOTS, SITE_LINKS, type ScreenshotItem } from '../data/site-data';
@@ -35,7 +35,7 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
             <p className="hero-follow mt-6 max-w-[30rem] text-lg leading-relaxed text-muted-foreground">
               Stop digging through game folders in File Explorer. VNexus gathers
               your whole collection into one library with covers, playtime, and
-              one-click launch.
+              one-click launch, then streams it to your phone.
             </p>
             <div className="hero-follow mt-8 flex flex-col gap-3 sm:flex-row">
               <a
@@ -57,7 +57,14 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
                 View source
               </a>
             </div>
-            <p className="hero-follow mt-6 text-sm text-muted-foreground">
+            <a
+              href="#phone"
+              className="hero-follow mt-6 inline-flex items-center gap-2 text-sm font-medium text-foreground underline decoration-primary/50 underline-offset-4 hover:decoration-primary"
+            >
+              <Smartphone className="size-4" aria-hidden="true" />
+              Play on your phone with VNexus Play
+            </a>
+            <p className="hero-follow mt-4 text-sm text-muted-foreground">
               Free and open source · Windows 10 &amp; 11 · Everything stays on your PC
             </p>
           </div>

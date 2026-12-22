@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "vite", "runtimeExecutable": "bun", "runtimeArgs": ["run", "dev"], "port": 1420 }
+    { "name": "vite", "runtimeExecutable": "bun", "runtimeArgs": ["run", "dev"], "port": 1420 },
+    { "name": "website", "runtimeExecutable": "bun", "runtimeArgs": ["run", "--cwd", "website", "dev"], "port": 5173 }
   ]
 }

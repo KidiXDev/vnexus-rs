@@ -2,7 +2,8 @@ import { Folder } from 'lucide-react';
 
 const PROMISES = [
   { title: 'No account', detail: 'Nothing to sign up for.' },
-  { title: 'No telemetry', detail: 'It only goes online for VNDB, update checks, and your translator.' },
+  { title: 'No telemetry', detail: 'It only goes online for game details, artwork, walkthroughs, downloads, updates, and your translator.' },
+  { title: 'Streaming stays home', detail: 'Your phone connects straight to your PC on the local network, and only after you pair it.' },
   { title: 'Keys stay locked', detail: 'API keys are encrypted with Windows DPAPI.' },
 ] as const;
 
@@ -15,6 +16,10 @@ const DATA_FOLDERS = [
     path: '%APPDATA%\\com.kidixdev.vnexus.tauri',
     items: ['config.vnxcfg'],
   },
+  {
+    path: '%USERPROFILE%\\Pictures\\VNexus',
+    items: ['Screenshots'],
+  },
 ] as const;
 
 export function LocalFirst() {
@@ -24,7 +29,7 @@ export function LocalFirst() {
         <div className="min-w-0 lg:col-span-5">
           <h2 className="rule-wipe display text-4xl text-foreground sm:text-5xl">Your library lives on your PC.</h2>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">
-            A native Windows app, not a web service. Everything sits in two
+            A native Windows app, not a web service. Everything sits in
             folders you control. Uninstalling never touches your games.
           </p>
           <dl className="mt-8 space-y-5">
@@ -38,7 +43,7 @@ export function LocalFirst() {
         </div>
 
         <div className="relative isolate min-w-0 lg:col-span-7 lg:pt-2">
-          <div aria-hidden="true" className="screentone panel-tone absolute -top-6 -right-4 -z-10 h-56 w-2/3 sm:-right-8" />
+          <div aria-hidden="true" className="screentone panel-tone absolute -top-6 -right-4 -z-10 h-56 w-2/3 sm:-right-6 lg:-right-8" />
           <div className="panel overflow-hidden">
             <p className="border-b border-border px-5 py-3 text-sm font-semibold text-foreground">
               Where your data lives

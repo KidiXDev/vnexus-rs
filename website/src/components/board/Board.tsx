@@ -3,6 +3,7 @@ import { BackupTile } from './BackupTile';
 import { DiscordTile } from './DiscordTile';
 import { LaunchTile } from './LaunchTile';
 import { PlaytimeTile } from './PlaytimeTile';
+import { ScreenshotTile } from './ScreenshotTile';
 import { SearchTile } from './SearchTile';
 import { SpoilerTile } from './SpoilerTile';
 import { TranslatorTile } from './TranslatorTile';
@@ -18,7 +19,7 @@ export function Board() {
             Skip the feature list. Try the features.
           </h2>
           <p className="max-w-xl text-base leading-relaxed text-muted-foreground lg:col-span-5">
-            Seven features, running right here. The real app runs on Windows
+            Eight features, running right here. The real app runs on Windows
             with your own library.
           </p>
         </div>
@@ -34,6 +35,7 @@ export function Board() {
           <PlaytimeTile />
           <DiscordTile />
           <LaunchTile />
+          <ScreenshotTile />
           <BackupTile />
         </div>
       </div>

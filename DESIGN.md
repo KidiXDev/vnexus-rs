@@ -139,7 +139,7 @@ Motion is short and functional inside the board. State changes cross-fade with a
 
 **Key Characteristics:**
 - Navy ground, navy panels, hairline borders, no glass.
-- One blue for action and active state, plus soft scene light behind the hero.
+- One blue for action and active state, plus soft scene light behind the hero and the phone demo.
 - Visual novel motifs as the decoration layer, never inside the demos.
 - Inter only, display at weight 780 with -0.035em tracking.
 - Real controls instead of illustrations of controls.
@@ -166,7 +166,7 @@ A near-monochrome navy ladder with a single saturated blue and two quiet status 
 - **Amber** (amber-warning): idle state and spoiler-level tags.
 
 ### Named Rules
-**The Blue Means Go Rule.** Blue appears only on the primary action and on the active or pressed state of a control. Headings and section backgrounds never take it. The exceptions are the scene light behind the hero screenshot (`--scene-blue`, `--scene-violet`, `--scene-dusk` radial glows), the next cue that ends a text crawl, and the faint blue of Japanese glosses (`--gloss`).
+**The Blue Means Go Rule.** Blue appears only on the primary action and on the active or pressed state of a control. Headings and section backgrounds never take it. The exceptions are the scene light behind the hero screenshot and the phone demo (`--scene-blue`, `--scene-violet`, `--scene-dusk` radial glows), the next cue that ends a text crawl, and the faint blue of Japanese glosses (`--gloss`).
 
 **The Dark Only Rule.** The site is dark only. Every color is a token in `:root`. Hard-coded colors are allowed only inside surfaces that depict a game window or a Discord status card.
 
@@ -196,7 +196,7 @@ A near-monochrome navy ladder with a single saturated blue and two quiet status 
 
 A 1280px container with 16, 24 and 32px side gutters at mobile, sm and lg. Desktop composition runs on a 12-column grid split 5 and 7: copy in five columns, the working artifact in seven. The hero, the board header, Local First and Get Started all use that split.
 
-The board is a 12-column grid with 20px gaps (16px below lg). The translator tile spans seven columns and two rows, and search and spoilers take five. Below that, playtime (5) sits beside Discord (7), then launch and backup split six and six. It falls to two columns at md and one column on mobile.
+The board is a 12-column grid with 20px gaps (16px below lg). The translator tile spans seven columns and two rows, and search and spoilers take five. Below that, playtime (5) sits beside Discord (7), then launch, screenshots and backup split into thirds. It falls to two columns at md and one column on mobile.
 
 Sections breathe at 80px vertical padding, 112px from sm up. Alternate sections band with the panel color at 40% and a hairline top border. Inside tiles the rhythm is 20 to 24px padding, 6px between chips, 12 to 16px between control groups.
 
@@ -250,6 +250,9 @@ The app's own tab switcher. A raised navy track with 2 to 4px inset, options in 
 ### Translator Overlay
 The signature tile. A game scene stage (always dark) carries a hooked-status line, a vertical Japanese scene title at 25% white, and the overlay card: near-black at 88% with a 15% white border, original line above a divider, streamed LLM line, optional second provider line, and glossary pills. Click-through mode drops the card to 55% and removes its shadow. Provider names are tinted labels, never badges.
 
+### Phone Demo
+The phone section sits right under the hero because streaming is the second reason to install. It opens with real VNexus Play screenshots composed as three phones over the scene light. Below them, a landscape demo phone (black, 28px radius) shows the streamed game, a Library button that returns to the phone's library, and one side panel at a time: walkthrough, translation or controller. The segmented control below it picks the panel. Taps leave a white ring, as in the app. The phone picture and the README banner are both rendered from `website/og/vnexus-play.html` (`#phones` gives the phones alone on a transparent ground).
+
 ### Discord Status Card
 A neutral dark status card (no Discord logo) previewing Rich Presence: avatar and name, then the cover with the VNexus icon badge, "VNexus", "Playing {title}", and a ticking elapsed time. Toggle chips mirror the app's per-game settings: share the game, show the cover.
 
@@ -260,7 +263,7 @@ All of these are classes in `website/src/index.css`. They decorate the page arou
 - **Tategaki** (`.tategaki`): vertical Japanese in a mincho face, outlined at 15%, never filled. In the hero it sits in the page gutters from 1400px (`.rail`, drifting up on scroll), and in the closing scene it sits at the right. Lines used: 積みゲーを、崩そう。 and 物語は、ここから。
 - **Screentone** (`.screentone`): manga dot shading, 7px grid, always faded out with a mask. Used behind the hero, behind the data panel, and across the closing scene.
 - **Rule wipe** (`.wipe-in`, `.rule-wipe`): a soft diagonal mask sweep, the VN engine scene transition. It plays when the hero screenshot changes, and section headings wipe in on scroll where scroll-driven animations exist.
-- **Dialogue box and choices**: the closing scene. A navy box at 85% with a double inner rule, a name plate tab with the app icon, and the two downloads as stacked choice bars that slide in after the crawl and nudge right on hover.
+- **Dialogue box and choices**: the closing scene. A navy box at 85% with a double inner rule, a name plate tab with the app icon, and the links as stacked choice bars that slide in after the crawl and nudge right on hover.
 
 ## Do's and Don'ts
 

@@ -7,6 +7,7 @@ import { HeroSection } from './components/HeroSection';
 import { LightboxModal } from './components/LightboxModal';
 import { LocalFirst } from './components/LocalFirst';
 import { Navbar } from './components/Navbar';
+import { PhoneSection } from './components/PhoneSection';
 import type { ScreenshotItem } from './data/site-data';
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
       <Navbar />
       <main>
         <HeroSection onOpenLightbox={setLightbox} />
+        <PhoneSection />
         <Board />
         <LocalFirst />
         <GetStarted />

@@ -47,7 +47,7 @@ export function LaunchTile() {
   return (
     <Tile
       row={3}
-      className="lg:col-span-6"
+      className="lg:col-span-4"
       title="Launch in Japanese"
       description="Run games in the Japanese locale without touching Windows settings."
       note="Locale Emulator downloads on first use and is checksum-verified."
