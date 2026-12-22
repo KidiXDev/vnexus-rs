@@ -55,7 +55,9 @@ impl ConfigStore {
                         log::error!("configuration and backup are invalid: {primary_error}");
                         Ok(ConfigLoad {
                             config: AppConfig::default(),
-                            warning: Some("The configuration could not be read. Defaults are in use and the damaged files were preserved.".into()),
+                            warning: Some(
+                                "The configuration could not be read. Defaults are in use.".into(),
+                            ),
                         })
                     }
                 }
