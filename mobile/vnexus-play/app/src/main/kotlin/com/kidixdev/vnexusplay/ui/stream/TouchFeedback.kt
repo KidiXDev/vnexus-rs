@@ -2,6 +2,7 @@ package com.kidixdev.vnexusplay.ui.stream
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,17 +21,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kidixdev.vnexusplay.ui.components.VNexusMotion
 
 private const val PRESS_MS = 160
-private const val RIPPLE_MS = 520
-private const val SHADOW_SPREAD = 1.25f
+private const val PRESS_ALPHA = 0.6f
+private const val RIPPLE_MS = 750
+private const val WAVES = 3
+private const val WAVE_DELAY = 0.18f
+private const val WAVE_FALLOFF = 0.3f
 
-private val PressRadius = 22.dp
-private val RippleRadius = 42.dp
+private val PressRadius = 12.dp
+private val RippleRadius = 30.dp
+private val WaveWidth = 3.dp
 
 class TapRipple(val at: Offset)
 
@@ -64,7 +68,7 @@ fun TouchFeedbackLayer(feedback: TouchFeedback, modifier: Modifier = Modifier) {
     )
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            if (press > 0f) drawGlass(feedback.position, PressRadius.toPx() * lerp(0.6f, 1f, press), press)
+            if (press > 0f) drawWave(feedback.position, PressRadius.toPx() * lerp(0.6f, 1f, press), press * PRESS_ALPHA)
         }
         feedback.ripples.forEach { ripple ->
             key(ripple) { Ripple(ripple, onEnd = { feedback.ripples -= ripple }) }
@@ -80,60 +84,30 @@ private fun Ripple(ripple: TapRipple, onEnd: () -> Unit) {
         onEnd()
     }
     Canvas(Modifier.fillMaxSize()) {
-        val growth = VNexusMotion.EaseOutExpo.transform(progress.value)
-        drawGlass(ripple.at, lerp(PressRadius.toPx(), RippleRadius.toPx(), growth), 1f - progress.value)
+        repeat(WAVES) { wave ->
+            val age = (progress.value - wave * WAVE_DELAY) / (1f - (WAVES - 1) * WAVE_DELAY)
+            if (age > 0f && age < 1f) {
+                val radius = RippleRadius.toPx() * LinearOutSlowInEasing.transform(age)
+                drawWave(ripple.at, radius, (1f - age) * (1f - wave * WAVE_FALLOFF))
+            }
+        }
     }
 }
 
-private fun DrawScope.drawGlass(center: Offset, radius: Float, alpha: Float) {
-    val edge = 1f / SHADOW_SPREAD
+private fun DrawScope.drawWave(center: Offset, radius: Float, alpha: Float) {
+    val width = WaveWidth.toPx()
+    val edge = radius + width
     drawCircle(
         Brush.radialGradient(
-            edge - 0.04f to Color.Transparent,
-            edge to Color.Black.copy(alpha = 0.28f),
+            ((radius - width) / edge).coerceAtLeast(0f) to Color.Transparent,
+            ((radius - width / 2) / edge).coerceAtLeast(0f) to Color.Black.copy(alpha = 0.18f),
+            radius / edge to Color.White.copy(alpha = 0.55f),
             1f to Color.Transparent,
             center = center,
-            radius = radius * SHADOW_SPREAD,
+            radius = edge,
         ),
-        radius = radius * SHADOW_SPREAD,
+        radius = edge,
         center = center,
         alpha = alpha,
-    )
-    drawCircle(
-        Brush.radialGradient(
-            0f to Color.White.copy(alpha = 0.08f),
-            0.65f to Color.White.copy(alpha = 0.14f),
-            1f to Color.White.copy(alpha = 0.45f),
-            center = center,
-            radius = radius,
-        ),
-        radius = radius,
-        center = center,
-        alpha = alpha,
-    )
-    val glare = center - Offset(radius * 0.32f, radius * 0.38f)
-    drawCircle(
-        Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.5f), Color.Transparent),
-            center = glare,
-            radius = radius * 0.5f,
-        ),
-        radius = radius * 0.5f,
-        center = glare,
-        alpha = alpha,
-    )
-    val corner = Offset(radius, radius) * 0.7f
-    drawCircle(
-        Brush.linearGradient(
-            0f to Color.White,
-            0.5f to Color.White.copy(alpha = 0.35f),
-            1f to Color.White.copy(alpha = 0.8f),
-            start = center - corner,
-            end = center + corner,
-        ),
-        radius = radius,
-        center = center,
-        alpha = alpha,
-        style = Stroke(1.5.dp.toPx()),
     )
 }
