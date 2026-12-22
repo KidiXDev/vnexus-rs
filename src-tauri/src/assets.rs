@@ -33,6 +33,8 @@ pub struct ProcessedCover {
     pub cover_640: String,
 }
 
+pub(crate) const PACKAGE_STAGING_PREFIX: &str = ".package-";
+
 pub(crate) struct PackageAssets {
     staging: PathBuf,
     target: PathBuf,
@@ -267,7 +269,9 @@ impl AssetStore {
         for entry in std::fs::read_dir(&self.root)? {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if entry.file_type()?.is_dir() && validate_game_id(&name).is_ok() && !is_known(&name) {
+            let abandoned = name.starts_with(PACKAGE_STAGING_PREFIX)
+                || (validate_game_id(&name).is_ok() && !is_known(&name));
+            if entry.file_type()?.is_dir() && abandoned {
                 std::fs::remove_dir_all(entry.path())?;
             }
         }
@@ -513,7 +517,7 @@ mod tests {
         let store = AssetStore::new(&root, Client::new()).unwrap();
         let known = Uuid::new_v4().to_string();
         let orphan = Uuid::new_v4().to_string();
-        let staging = format!(".package-{}", Uuid::new_v4());
+        let staging = format!("{PACKAGE_STAGING_PREFIX}{}", Uuid::new_v4());
         for directory in [known.as_str(), orphan.as_str(), staging.as_str()] {
             std::fs::create_dir_all(root.join(directory)).unwrap();
         }
@@ -532,7 +536,7 @@ mod tests {
 
         assert!(root.join(&known).is_dir());
         assert!(!root.join(&orphan).exists());
-        assert!(root.join(&staging).is_dir());
+        assert!(!root.join(&staging).exists());
         assert!(store.screenshot_path(&kept_url).is_file());
         assert!(!store.screenshot_path(&removed_url).exists());
     }

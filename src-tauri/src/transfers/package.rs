@@ -1,7 +1,7 @@
 mod history;
 
 use self::history::{export_history, restore_history};
-use crate::assets::{AssetStore, PackageAssets};
+use crate::assets::{AssetStore, PACKAGE_STAGING_PREFIX, PackageAssets};
 use crate::db::{Database, ImportResult, VndbCacheRecord};
 use crate::error::{AppError, AppResult};
 use crate::models::{
@@ -100,7 +100,9 @@ pub(super) fn import_package_with_progress<R>(
     let mut archive = open_archive(path)?;
     let package = load_package(&mut archive)?;
     let existing = db.game_inventory()?;
-    let stage_root = assets.root().join(format!(".package-{}", Uuid::new_v4()));
+    let stage_root = assets
+        .root()
+        .join(format!("{PACKAGE_STAGING_PREFIX}{}", Uuid::new_v4()));
     let staging = AssetStore::new(stage_root.join("new"), reqwest::Client::new())?;
     let mut asset_transaction = PackageAssets::new(stage_root, assets.root().to_owned());
     let mut report = TransferReport::default();
