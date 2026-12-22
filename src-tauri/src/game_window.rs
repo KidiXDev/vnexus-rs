@@ -24,6 +24,7 @@ mod platform {
         },
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_ESCAPE, VK_LBUTTON},
+            Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
             WindowsAndMessaging::{
                 EnumWindows, GA_ROOT, GW_OWNER, GetAncestor, GetCursorPos, GetForegroundWindow,
                 GetWindow, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
@@ -197,6 +198,17 @@ mod platform {
         (pid != 0 && pid != std::process::id()).then_some(hwnd.0 as isize)
     }
 
+    pub fn exclusive_fullscreen(pids: &[u32]) -> bool {
+        if !unsafe { SHQueryUserNotificationState() }
+            .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
+        {
+            return false;
+        }
+        let mut pid = 0_u32;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        pids.contains(&pid)
+    }
+
     pub fn image_path(pid: u32) -> Option<String> {
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
         let mut buffer = vec![0_u16; MAX_PATH as usize];
@@ -229,13 +241,18 @@ mod platform {
 
 #[cfg(windows)]
 pub use platform::{
-    attach_candidates, foreground_window, image_name, image_path, main_window_for, pick_window_pid,
-    process_is_64bit,
+    attach_candidates, exclusive_fullscreen, foreground_window, image_name, image_path,
+    main_window_for, pick_window_pid, process_is_64bit,
 };
 
 #[cfg(not(windows))]
 pub fn foreground_window() -> Option<isize> {
     None
+}
+
+#[cfg(not(windows))]
+pub fn exclusive_fullscreen(_pids: &[u32]) -> bool {
+    false
 }
 
 #[cfg(not(windows))]

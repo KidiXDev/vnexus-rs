@@ -206,7 +206,10 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
                 .into_iter()
                 .map(|running| running.game_id)
                 .collect();
-            Ok(json!({ "running": running }))
+            Ok(json!({
+                "running": running,
+                "exclusiveFullscreen": state.remote_play.exclusive_fullscreen(),
+            }))
         }
         Request::SessionLaunch { id } => {
             state.sessions.launch(&id).await?;
