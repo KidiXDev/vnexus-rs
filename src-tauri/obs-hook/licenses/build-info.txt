@@ -1,0 +1,7 @@
+OBS Studio release: 33.0.3
+Archive: OBS-Studio-33.0.3-Windows-x64.zip
+Archive SHA-256: 18a68c325adbda6f6082d5281021a8d1e35a6432842800618e8690b71925c107
+Graphics hook: 1.8.8
+Source: https://github.com/obsproject/obs-studio/tree/33.0.3/plugins/win-capture
+License: GPL-2.0-or-later
+Files are unmodified and signed by OBS Project, LLC
