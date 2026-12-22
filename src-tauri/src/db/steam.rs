@@ -48,6 +48,17 @@ impl Database {
         }
         Ok(index)
     }
+
+    pub fn steam_games_with_vndb_cover(&self) -> AppResult<Vec<(String, u32)>> {
+        self.connect()?
+            .prepare(
+                "SELECT id,steam_app_id FROM games WHERE steam_app_id IS NOT NULL
+                 AND cover_provenance='vndb' AND cover_source LIKE 'https://%.vndb.org/%'",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()
+            .map_err(Into::into)
+    }
 }
 
 #[cfg(test)]
@@ -78,5 +89,32 @@ mod tests {
             manual.id
         );
         assert!(index.existing(3418570, &["v1"]).is_none());
+    }
+
+    #[test]
+    fn only_automatic_vndb_covers_of_steam_games_can_switch_to_steam() {
+        const VNDB: &str = "https://t.vndb.org/cv/63/79663.jpg";
+        const STEAM: &str = "https://shared.steamstatic.com/capsule.jpg";
+        let db = test_database("steam-covers");
+        let add = |app_id, source, provenance| {
+            let game = db
+                .create_game(&GameInput {
+                    title: "Game".into(),
+                    steam_app_id: app_id,
+                    ..GameInput::default()
+                })
+                .unwrap();
+            db.set_cover(&game.id, Some(source), provenance, None, None, None)
+                .unwrap();
+            game.id
+        };
+        let automatic = add(Some(1), VNDB, "vndb");
+        add(Some(2), VNDB, "custom");
+        add(Some(3), STEAM, "vndb");
+        add(None, VNDB, "vndb");
+        assert_eq!(
+            db.steam_games_with_vndb_cover().unwrap(),
+            vec![(automatic, 1)]
+        );
     }
 }

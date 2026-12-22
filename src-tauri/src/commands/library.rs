@@ -55,8 +55,8 @@ pub async fn create_game(
     };
     let library = state.library.clone();
     let mut game = library.create(input).await?;
-    if let Some((overview, cover_is_vndb)) = link {
-        game = match apply_vndb_link(&library, &game.id, &overview, cover_is_vndb).await {
+    if let Some(link) = link {
+        game = match apply_vndb_link(&library, &game.id, &link).await {
             Ok(game) => game,
             Err(error) => {
                 let cleanup = library.clone();
@@ -67,7 +67,7 @@ pub async fn create_game(
         };
         if let Err(error) = state
             .library
-            .cache_vndb(overview.vndb_id.clone(), "overview", overview)
+            .cache_vndb(link.overview.vndb_id.clone(), "overview", link.overview)
             .await
         {
             log::debug!("linked overview cache fan-out failed: {error}");
@@ -113,11 +113,11 @@ pub async fn update_game(
     }
     let library = state.library.clone();
     let mut game = library.update(&game_id, input).await?;
-    if let Some((overview, cover_is_vndb)) = newly_linked {
-        game = apply_vndb_link(&library, &game_id, &overview, cover_is_vndb).await?;
+    if let Some(link) = newly_linked {
+        game = apply_vndb_link(&library, &game_id, &link).await?;
         state
             .library
-            .cache_vndb(overview.vndb_id.clone(), "overview", overview)
+            .cache_vndb(link.overview.vndb_id.clone(), "overview", link.overview)
             .await?;
     }
     if game.executable_path != previous.executable_path {
@@ -207,33 +207,48 @@ pub async fn clear_library(state: State<'_, AppState>) -> AppResult<()> {
     background(move || library.clear()).await
 }
 
+struct VndbLink {
+    overview: VndbOverview,
+    cover: Option<String>,
+    uses_cover: bool,
+}
+
 async fn prepare_vndb_link(
     state: &AppState,
     vndb_id: &str,
     input: &mut GameInput,
-) -> AppResult<(VndbOverview, bool)> {
+) -> AppResult<VndbLink> {
     let library = state.library.clone();
     let lookup_id = vndb_id.to_owned();
     background(move || library.ensure_vndb_unlinked(&lookup_id)).await?;
     let overview = state.vndb.overview(vndb_id).await?;
-    fill_linked_input(input, &overview);
-    let cover_is_vndb =
-        input.cover_source.as_deref() == overview.image.as_ref().map(|image| image.url.as_str());
-    Ok((overview, cover_is_vndb))
+    let cover = state
+        .library
+        .steam_cover(input.steam_app_id)
+        .await
+        .unwrap_or_default()
+        .or_else(|| overview.cover_url());
+    fill_linked_input(input, &overview, cover.as_deref());
+    Ok(VndbLink {
+        uses_cover: input.cover_source == cover,
+        overview,
+        cover,
+    })
 }
 
 async fn apply_vndb_link(
     library: &Library,
     game_id: &str,
-    overview: &VndbOverview,
-    cover_is_vndb: bool,
+    link: &VndbLink,
 ) -> AppResult<GameDetail> {
-    if cover_is_vndb {
+    if link.uses_cover {
         library
-            .link_existing_cover_to_vndb(game_id.to_owned(), overview.clone())
+            .link_existing_cover_to_vndb(game_id.to_owned(), link.overview.clone())
             .await
     } else {
-        library.apply_vndb_overview(game_id, overview).await
+        library
+            .apply_vndb_overview(game_id, &link.overview, link.cover.as_deref())
+            .await
     }
 }
 
@@ -247,7 +262,7 @@ fn is_full_date(value: &str) -> bool {
             .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
 }
 
-fn fill_linked_input(input: &mut GameInput, overview: &VndbOverview) {
+fn fill_linked_input(input: &mut GameInput, overview: &VndbOverview, cover: Option<&str>) {
     input.title.clone_from(&overview.title);
     input.alternate_title.clone_from(&overview.alternate_title);
     input.developer = overview.developers.join(", ");
@@ -257,7 +272,42 @@ fn fill_linked_input(input: &mut GameInput, overview: &VndbOverview) {
         .as_ref()
         .filter(|date| is_full_date(date))
         .cloned();
-    if input.cover_source.is_none() {
-        input.cover_source = overview.image.as_ref().map(|image| image.url.clone());
+    if input.cover_source.is_none() || input.cover_source == overview.cover_url() {
+        input.cover_source = cover.map(str::to_owned);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_preferred_cover_replaces_the_vndb_one_but_not_a_custom_one() {
+        let overview: VndbOverview = serde_json::from_value(serde_json::json!({
+            "vndbId": "v17",
+            "title": "Ever17",
+            "description": "",
+            "developers": [],
+            "platforms": [],
+            "tags": [],
+            "image": { "url": "https://t.vndb.org/cv/1.jpg", "sexual": 0.0, "violence": 0.0 },
+            "externalLinks": []
+        }))
+        .unwrap();
+        for (source, expected) in [
+            (None, "https://steam/capsule.jpg"),
+            (
+                Some("https://t.vndb.org/cv/1.jpg"),
+                "https://steam/capsule.jpg",
+            ),
+            (Some(r"C:\covers\mine.png"), r"C:\covers\mine.png"),
+        ] {
+            let mut input = GameInput {
+                cover_source: source.map(str::to_owned),
+                ..GameInput::default()
+            };
+            fill_linked_input(&mut input, &overview, Some("https://steam/capsule.jpg"));
+            assert_eq!(input.cover_source.as_deref(), Some(expected));
+        }
     }
 }

@@ -46,7 +46,7 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 - Shows the game you're playing on Discord
 
 ### Game details from VNDB
-- Link a game to VNDB to fill in its title, developer, description, release date and cover
+- Link a game to VNDB to fill in its title, developer, description, release date and cover (Steam games use their Steam artwork)
 - Browse screenshots and characters, with filters for explicit content, violence and spoilers
 
 ### Playing

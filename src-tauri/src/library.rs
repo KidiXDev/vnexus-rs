@@ -1,3 +1,5 @@
+mod steam_covers;
+
 use crate::assets::AssetStore;
 use crate::db::{CoverRecord, Database};
 use crate::error::{AppError, AppResult};
@@ -145,6 +147,7 @@ impl Library {
         &self,
         id: &str,
         overview: &VndbOverview,
+        cover_url: Option<&str>,
     ) -> AppResult<GameDetail> {
         let _changes = self.assets.changes.lock().await;
         validate_game_id(id)?;
@@ -153,7 +156,7 @@ impl Library {
         let existing = blocking(move || db.get_game(&lookup_id)).await?;
         let should_replace_cover = matches!(existing.cover_provenance.as_str(), "none" | "vndb");
         let processed = if should_replace_cover {
-            match overview.image.as_ref().map(|image| image.url.as_str()) {
+            match cover_url {
                 Some(url) => Some(self.assets.ingest_source(id, url).await?),
                 None => None,
             }

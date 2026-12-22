@@ -333,6 +333,12 @@ export function onGameSession(
   );
 }
 
+export function onCoversChanged(
+  handler: (payload: null) => void
+): Promise<UnlistenFn> {
+  return listen<null>('covers-changed', ({ payload }) => handler(payload));
+}
+
 export function onRemotePlay(
   handler: (status: RemotePlayStatus) => void
 ): Promise<UnlistenFn> {

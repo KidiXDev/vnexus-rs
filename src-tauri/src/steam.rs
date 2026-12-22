@@ -4,10 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod artwork;
 mod client;
 mod executable;
 mod vdf;
 
+pub use artwork::library_capsules;
 pub use client::{ensure_running, launch, launch_environment};
 pub use executable::detect_executable;
 

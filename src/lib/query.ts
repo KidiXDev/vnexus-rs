@@ -99,6 +99,11 @@ export async function refreshGameQueries(gameId?: string) {
   await queryClient.invalidateQueries({ queryKey: queryKeys.statistics });
 }
 
+export function refreshCovers() {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+  void queryClient.invalidateQueries({ queryKey: ['game'] });
+}
+
 function removeFromLibraryQueries(gameId: string, hidden?: boolean) {
   queryClient.setQueriesData<InfiniteData<GamePage>>(
     {

@@ -97,6 +97,10 @@ impl AssetStore {
         &self.root
     }
 
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
     pub async fn ingest_source(&self, game_id: &str, source: &str) -> AppResult<ProcessedCover> {
         let source = source.trim();
         let bytes = if source.starts_with("https://") {

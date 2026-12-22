@@ -23,7 +23,7 @@ use crate::{
     walkthrough::WalkthroughFinder,
 };
 use std::{sync::RwLock, time::Duration};
-use tauri::{AppHandle, Listener, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Listener, Manager, webview::PageLoadEvent};
 
 const LOG_FILE_BYTES: u128 = 2 * 1024 * 1024;
 const LOG_FILES_KEPT: usize = 3;
@@ -225,6 +225,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     hotkeys::apply(app.handle(), &translator_hotkeys);
 
     window::setup(app)?;
+    tauri::async_runtime::spawn(adopt_steam_covers(app.handle().clone()));
     let handle = app.handle().clone();
     app.listen("game-session", move |event| {
         let Ok(session) = serde_json::from_str::<models::GameSessionEvent>(event.payload()) else {
@@ -277,6 +278,17 @@ pub(crate) async fn background<T: Send + 'static>(
         AppError::new("io", "A background operation stopped unexpectedly")
     })
     .await
+}
+
+async fn adopt_steam_covers(app: AppHandle) {
+    match app.state::<AppState>().library.adopt_steam_covers().await {
+        Ok(0) => {}
+        Ok(count) => {
+            log::info!("{count} Steam games now use their Steam artwork");
+            let _ = app.emit("covers-changed", ());
+        }
+        Err(error) => log::warn!("Steam covers could not be updated: {error}"),
+    }
 }
 
 pub(crate) async fn sync_discord(app: AppHandle) {
