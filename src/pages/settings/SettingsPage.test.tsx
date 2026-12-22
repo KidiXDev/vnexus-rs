@@ -3,12 +3,14 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/event', () => ({
@@ -53,6 +55,7 @@ function sampleBootstrap(): BootstrapData {
       onGameLaunch: 'none',
       checkUpdates: true,
       idleDetection: false,
+      screenshotHotkey: 'Shift+F11',
       remotePlay: {
         enabled: false,
         audio: true,
@@ -171,6 +174,47 @@ describe('SettingsPage', () => {
       { idleDetection: true },
       expect.anything()
     );
+  });
+
+  it('changes and clears the screenshot shortcut', async () => {
+    const user = userEvent.setup();
+    const data = sampleBootstrap();
+    const updateSpy = vi
+      .spyOn(api, 'updateConfig')
+      .mockResolvedValue(data.config);
+    renderSettings(data);
+
+    const shortcut = screen.getByRole('textbox', { name: 'Shortcut' });
+    expect(shortcut).toHaveValue('Shift+F11');
+    fireEvent.keyDown(shortcut, { key: 'F9', code: 'F9', shiftKey: true });
+    await waitFor(() =>
+      expect(updateSpy).toHaveBeenLastCalledWith(
+        { screenshotHotkey: 'Shift+F9' },
+        expect.anything()
+      )
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Clear Screenshot shortcut' })
+    );
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      { screenshotHotkey: '' },
+      expect.anything()
+    );
+    expect(shortcut).toHaveValue('');
+  });
+
+  it('reports a rejected screenshot shortcut', async () => {
+    const message = 'The translator already uses this shortcut';
+    vi.spyOn(api, 'updateConfig').mockRejectedValue(new Error(message));
+    const toastSpy = vi.spyOn(toast, 'error').mockReturnValue('');
+    renderSettings();
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Shortcut' }), {
+      key: 'F9',
+      code: 'F9'
+    });
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(message));
   });
 
   it('confirms destructive actions in the danger zone', async () => {

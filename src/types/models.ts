@@ -60,6 +60,7 @@ export interface AppConfig {
   onGameLaunch: GameLaunchAction;
   checkUpdates: boolean;
   idleDetection: boolean;
+  screenshotHotkey: string;
   remotePlay: RemotePlayConfig;
 }
 

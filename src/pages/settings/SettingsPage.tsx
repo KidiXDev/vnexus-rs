@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+  Camera,
   Clock,
+  FolderOpen,
   Gamepad2,
   Gauge,
   Link,
@@ -16,6 +18,7 @@ import { toast } from 'sonner';
 
 import { useConfirm } from '@/components/ConfirmProvider';
 import { ErrorState, LoadingState, Page } from '@/components/Page';
+import { ShortcutInput } from '@/components/ShortcutInput';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useModal } from '@/hooks/use-modal';
@@ -384,6 +387,36 @@ export default function SettingsPage() {
                 checked={config.showFpsCounter}
                 onCheckedChange={(checked) => save({ showFpsCounter: checked })}
               />
+            </SettingRow>
+          </SettingsSection>
+
+          <SettingsSection
+            icon={Camera}
+            title="Screenshots"
+            description="Save a picture of only the game. Games launched through Steam use Steam's own shortcut."
+            divided
+          >
+            <SettingRow id="screenshot-hotkey" title="Shortcut">
+              <ShortcutInput
+                id="screenshot-hotkey"
+                label="Screenshot"
+                value={config.screenshotHotkey}
+                onChange={(hotkey) => save({ screenshotHotkey: hotkey ?? '' })}
+              />
+            </SettingRow>
+            <SettingRow id="screenshots-folder" title="Folder">
+              <Button
+                id="screenshots-folder"
+                variant="outline"
+                onClick={() =>
+                  void api
+                    .openScreenshotsFolder()
+                    .catch((error) => toast.error(errorMessage(error)))
+                }
+              >
+                <FolderOpen />
+                Open Screenshots Folder
+              </Button>
             </SettingRow>
           </SettingsSection>
 
