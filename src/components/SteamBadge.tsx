@@ -18,11 +18,11 @@ export function SteamBadge({ className }: { className?: string }) {
     <span
       title="Steam"
       className={cn(
-        'flex size-6 items-center justify-center rounded-full bg-black/80 text-white',
+        'flex size-7 items-center justify-center rounded-full bg-black/80 text-white',
         className
       )}
     >
-      <SteamIcon className="size-3.5" />
+      <SteamIcon className="size-5" />
       <span className="sr-only">Steam</span>
     </span>
   );

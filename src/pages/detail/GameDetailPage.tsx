@@ -393,7 +393,7 @@ export default function GameDetailPage() {
                   <>
                     <HeroDivider />
                     <span className="flex items-center gap-1.5">
-                      <SteamIcon className="size-4" /> Steam
+                      <SteamIcon className="size-5" /> Steam
                     </span>
                   </>
                 )}
