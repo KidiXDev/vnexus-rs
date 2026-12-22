@@ -4,7 +4,7 @@
 
 # VNexus
 
-**A fast visual novel library and launcher for Windows, with a built-in in-game translator.**
+**A fast visual novel library and launcher for Windows, with a built-in in-game translator and streaming to your phone.**
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4.svg)
@@ -16,7 +16,8 @@
 ---
 
 VNexus keeps your visual novel collection in one place. It tracks how long you play, fills in
-game details from [VNDB](https://vndb.org), and can translate games while you play them.
+game details from [VNDB](https://vndb.org), can translate games while you play them, and can stream
+them to your Android phone.
 Everything stays on your own computer: there is no account, no cloud sync and no telemetry.
 
 https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
@@ -35,9 +36,20 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
 
 ### Your library
 - Stays smooth even with thousands of games, in grid or list view
+- Import your installed visual novels from Steam in one go, already linked to VNDB
 - Search, filter and sort by title, playtime, last played and more
 - Cover art from VNDB or your own images
-- Favorites, custom tags and per-game launch options
+- Favorites, hidden games, custom tags and per-game launch options
+
+### Play on your phone
+
+![VNexus Play on Android: the library, a game page and a streamed game](assets/vnexus-play.webp)
+
+- **VNexus Play**, the Android app, streams games from your PC over your local network
+- Browse your library, start a game and pick it up from the couch
+- Play with touch, a game controller you can remap, or an on-screen PC keyboard
+- Read walkthroughs and live translations beside the video
+- Pair with a QR code or PIN, and only paired phones can connect
 
 ### Playtime and statistics
 - Accurate playtime tracking, even for games started through a launcher
@@ -54,6 +66,7 @@ https://github.com/user-attachments/assets/16cf59d2-10d2-43c8-bd7b-04a2c2212065
   downloaded on first use)
 - Take screenshots of only the game with a shortcut, without the overlay or window borders
   (for games not launched through Steam, which has its own)
+- Steam games start through Steam, so its overlay keeps working
 - Find and read [Seiya Saiga](https://seiya-saiga.com) walkthroughs inside the app, translate
   them, and tick off choices as you play
 
@@ -87,6 +100,17 @@ Open **Translator** and select **Install Components**. VNexus downloads the text
 you. If something goes wrong later, the same page offers **Update Components** or
 **Reinstall Components**.
 
+### Setting up VNexus Play
+
+1. Download `VNexus-Play-<version>.apk` from the
+   [latest release](https://github.com/KidiXDev/vnexus-rs/releases/latest) and open it on your
+   phone. It needs Android 10 or newer.
+2. In VNexus, open **Settings → Remote Play** and turn it on.
+3. Select **Pair Device** and scan the QR code with VNexus Play, or type the PIN.
+
+Your phone and PC need to be on the same local network. Games in exclusive fullscreen can't be
+streamed, so use windowed or borderless mode.
+
 ## Updates
 
 VNexus checks for new releases when it starts. You can also check from
@@ -99,6 +123,7 @@ in-app updates, install the latest release from GitHub once by hand.
 | --- | --- |
 | Library, covers and translator components | `%LOCALAPPDATA%\com.kidixdev.vnexus.tauri` |
 | Settings and encrypted API keys | `%APPDATA%\com.kidixdev.vnexus.tauri` |
+| Screenshots | `Pictures\VNexus` |
 
 Uninstalling VNexus never touches your installed games.
 
@@ -118,6 +143,7 @@ VNexus is free software, licensed under the [GNU General Public License v3.0](LI
   [Pixelift](https://github.com/KidiXDev/pixelift).
 - [OBS Studio](https://github.com/obsproject/obs-studio) provides the game capture hook behind
   screenshots.
+- [Xenon](https://github.com/KidiXDev/xenon) streams games to VNexus Play.
 - [Locale Emulator](https://github.com/xupefei/Locale-Emulator) by xupefei runs games in a
   Japanese locale.
 - [VNDB](https://vndb.org) provides visual novel metadata.
