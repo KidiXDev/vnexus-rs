@@ -33,6 +33,7 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(60);
 const STEAM_LAUNCH_TIMEOUT: Duration = Duration::from_secs(120);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_THRESHOLD: Duration = Duration::from_secs(5 * 60);
+const SLEEP_GAP: Duration = Duration::from_secs(60);
 const FINAL_PERSIST_RETRY_DELAYS: [Duration; 2] =
     [Duration::from_millis(100), Duration::from_millis(300)];
 const LOCALE_EMULATOR: PinnedArchive = PinnedArchive {
@@ -311,14 +312,16 @@ impl SessionManager {
                 if checkpoint_session.finalized.load(Ordering::Acquire) {
                     return;
                 }
+            let mut last_poll = checkpoint_session.started;
                 if checkpoint_manager.idle_detection_enabled() {
                     checkpoint_session.idle.sample(
                         system_idle_time(),
-                        Instant::now(),
+                        now,
                         &mut idle_counted_until,
                     );
                 } else {
                     checkpoint_session.idle.clear_pending();
+                let now = Instant::now();
                 }
                 if last_checkpoint.elapsed() < CHECKPOINT_INTERVAL {
                     continue;
@@ -328,6 +331,10 @@ impl SessionManager {
                     checkpoint_manager.emit(GameSessionEvent::Error {
                         game_id: Some(checkpoint_session.running.game_id.clone()),
                         code: error.code,
+                checkpoint_session
+                    .idle
+                    .exclude_sleep(last_poll, now, &mut idle_counted_until);
+                last_poll = now;
                         message: error.message,
                     });
                 }
@@ -594,11 +601,20 @@ impl IdleClock {
             return;
         }
         self.pending_ms.store(0, Ordering::Release);
-        let idle_start = now
-            .checked_sub(idle_for)
-            .map_or(*counted_until, |start| start.max(*counted_until));
+        let idle_start = now.checked_sub(idle_for).unwrap_or(*counted_until);
+        self.exclude(idle_start, now, counted_until);
+    }
+
+    fn exclude_sleep(&self, last_poll: Instant, now: Instant, counted_until: &mut Instant) {
+        if now.saturating_duration_since(last_poll) >= SLEEP_GAP {
+            self.exclude(last_poll, now, counted_until);
+        }
+    }
+
+    fn exclude(&self, from: Instant, now: Instant, counted_until: &mut Instant) {
+        let from = from.max(*counted_until);
         self.excluded_ms.fetch_add(
-            millis(now.saturating_duration_since(idle_start)),
+            millis(now.saturating_duration_since(from)),
             Ordering::AcqRel,
         );
         *counted_until = now;
