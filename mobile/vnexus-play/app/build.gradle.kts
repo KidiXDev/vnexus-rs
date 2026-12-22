@@ -16,7 +16,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = providers.gradleProperty("vnexusPlayVersionCode").map(String::toInt).getOrElse(1)
-        versionName = providers.gradleProperty("vnexusPlayVersion").getOrElse("1.4.0")
+        versionName = providers.gradleProperty("vnexusPlayVersion").getOrElse("1.4.1")
     }
 
     buildTypes {
