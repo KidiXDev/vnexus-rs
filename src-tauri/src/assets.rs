@@ -58,7 +58,7 @@ impl PackageAssets {
         for entry in std::fs::read_dir(self.staging.join("new").join(id))? {
             let entry = entry?;
             let path = destination.join(entry.file_name());
-            // A matching filename has the same content hash, so repairing it is safe before commit.
+            // The file name is a content hash, so an existing file can be replaced safely.
             let existed = path.exists();
             replace_asset(&path, &entry.path())?;
             if !existed {

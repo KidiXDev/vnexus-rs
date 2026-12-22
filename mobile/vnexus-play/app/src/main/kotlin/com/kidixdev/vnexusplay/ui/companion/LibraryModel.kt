@@ -30,7 +30,6 @@ data class LibraryUi(
     val filteredCount: Long? = null,
 )
 
-/** The phone's view of the PC library, paged with the PC's keyset cursors. */
 class LibraryModel(private val scope: CoroutineScope, private val app: () -> AppClient) {
     private val ui = MutableStateFlow(LibraryUi())
     val state: StateFlow<LibraryUi> = ui.asStateFlow()
@@ -43,7 +42,7 @@ class LibraryModel(private val scope: CoroutineScope, private val app: () -> App
         val alreadyLoaded = ui.value.hasLoadedOnce
         ui.update {
             if (alreadyLoaded) {
-                // Keep current items visible while fetching the new query so changing filters never flashes skeletons
+                // Keep the old items visible so changing a filter never flashes skeletons.
                 it.copy(end = false, error = null, loading = true, refreshing = true, initialLoad = false)
             } else {
                 it.copy(items = emptyList(), end = false, error = null, loading = true, refreshing = false, initialLoad = true)

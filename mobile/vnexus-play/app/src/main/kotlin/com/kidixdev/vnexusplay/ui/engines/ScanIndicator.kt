@@ -56,7 +56,7 @@ fun Radar(modifier: Modifier = Modifier) {
     )
     Box(modifier.size(168.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            // Start well inside the 56.dp center tile so rings emerge seamlessly from behind it
+            // Rings start hidden behind the 56.dp center tile.
             val inner = 12.dp.toPx()
             val outer = size.minDimension / 2
             repeat(RADAR_RINGS) { ring ->

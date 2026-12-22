@@ -78,7 +78,7 @@ impl ConfigStore {
         edit(&mut next)?;
         let mut saved = self.write_config(next)?;
         let mut current = current.write().expect("config lock poisoned");
-        // Native move and resize events can arrive while a background write is in flight.
+        // The windows may have moved while the file was being written.
         saved.window = current.window.clone();
         saved.translator.overlay.bounds = current.translator.overlay.bounds.clone();
         *current = saved.clone();

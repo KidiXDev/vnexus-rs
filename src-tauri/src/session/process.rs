@@ -318,7 +318,7 @@ mod platform {
             if candidates.is_empty() {
                 break;
             }
-            // Verify ancestry with both handles open, so neither ID can be reused during this check.
+            // Both handles are open, so neither process ID can be reused during this check.
             let Ok(confirmed) = process_snapshot() else {
                 break;
             };

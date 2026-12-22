@@ -62,7 +62,6 @@ fun OverviewTab(
     var expandTags by remember(game.id) { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Description Card
         PanelCard(modifier = Modifier.fillMaxWidth()) {
             SectionTitle("Description")
             Spacer(Modifier.height(10.dp))
@@ -81,7 +80,6 @@ fun OverviewTab(
             }
         }
 
-        // Game Information Card (matches desktop OverviewTab)
         PanelCard(modifier = Modifier.fillMaxWidth()) {
             SectionTitle("Game Information")
             Spacer(Modifier.height(12.dp))
@@ -111,7 +109,6 @@ fun OverviewTab(
             }
         }
 
-        // Tags Card
         PanelCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -173,7 +170,6 @@ fun OverviewTab(
             }
         }
 
-        // External Resources Card
         PanelCard(modifier = Modifier.fillMaxWidth()) {
             SectionTitle("Resources & Links")
             Spacer(Modifier.height(12.dp))

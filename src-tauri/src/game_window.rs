@@ -271,7 +271,7 @@ mod platform {
         let mut process_machine = IMAGE_FILE_MACHINE_UNKNOWN;
         let queried = unsafe { IsWow64Process2(handle, &mut process_machine, None) };
         let _ = unsafe { CloseHandle(handle) };
-        // WOW64 (32-bit process on 64-bit Windows) reports a real machine here.
+        // UNKNOWN means the process does not run under WOW64, so it is 64-bit.
         queried.is_ok() && process_machine == IMAGE_FILE_MACHINE_UNKNOWN
     }
 }

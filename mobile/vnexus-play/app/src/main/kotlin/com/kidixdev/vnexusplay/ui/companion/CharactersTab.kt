@@ -171,7 +171,6 @@ fun CharactersTab(
             }
 
             Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                // Header toolbar: total count + Refresh + Spoiler selector
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -459,7 +458,6 @@ private fun CharacterDetailSheet(
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Header: Portrait + Name + Original Name + Role
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -520,7 +518,6 @@ private fun CharacterDetailSheet(
                     }
                 }
 
-                // Voiced By Card
                 PanelCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(14.dp),
@@ -550,7 +547,6 @@ private fun CharacterDetailSheet(
                     }
                 }
 
-                // Facts 2-column grid (Age, Height, Weight, Birthday, Blood Type, Gender)
                 val facts = listOf(
                     "Age" to (current.age?.toString() ?: "Unknown"),
                     "Height" to (current.height?.let { "${it} cm" } ?: "—"),
@@ -569,7 +565,6 @@ private fun CharacterDetailSheet(
                     }
                 }
 
-                // Measurements (Bust / Waist / Hips)
                 if (measurements != null) {
                     PanelCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -585,7 +580,6 @@ private fun CharacterDetailSheet(
                     }
                 }
 
-                // About section with interactive VndbText (including character links!)
                 PanelCard(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(14.dp),
@@ -611,7 +605,6 @@ private fun CharacterDetailSheet(
                     }
                 }
 
-                // Traits grouped by category
                 if (current.traits.isNotEmpty()) {
                     CharacterTraitsSection(
                         traits = current.traits,

@@ -41,7 +41,7 @@ data class VndbContentConfig(
     fun imageAllowed(image: VndbImage): Boolean =
         filtered == "show" || (image.sexual <= explicitLimit() && image.violence <= violenceLimit())
 
-    /** Returns blur radius in dp (0 = clear, 8 = mild blur, 16 = strong blur), matching desktop `imageBlur`. */
+    /** Blur radius in dp. Keep in sync with the desktop `imageBlur`. */
     fun imageBlurDp(image: VndbImage): Int = when {
         image.sexual > explicitLimit() && image.sexual > 1f -> 16
         image.sexual > explicitLimit() || image.violence > violenceLimit() -> 8
@@ -338,7 +338,7 @@ fun formatBytes(bytes: Long?): String {
     }
 }
 
-/** Appends a page, dropping games already listed so a shifted page never shows a game twice. */
+/** Games can move between pages while loading, so one may arrive twice. */
 fun appendPage(current: List<GameItem>, page: List<GameItem>): List<GameItem> {
     val seen = current.mapTo(HashSet()) { it.id }
     return current + page.filter { seen.add(it.id) }

@@ -103,7 +103,6 @@ class LatencyStats(private val capacity: Int = 20) {
 
     fun rttMs(): Double? = synchronized(samples) { samples.takeIf { it.isNotEmpty() }?.average() }
 
-    /** Mean difference between consecutive round trips. */
     fun jitterMs(): Double? = synchronized(samples) {
         samples.zipWithNext { a, b -> abs(b - a) }.takeIf { it.isNotEmpty() }?.average()
     }
@@ -118,10 +117,7 @@ class LatencyStats(private val capacity: Int = 20) {
     }
 }
 
-/**
- * Throughput meter from the first probe chunk to `ProbeDone` (the first chunk only starts the clock).
- * Also captures multi-segment windowed speeds across the transfer to measure sustained stability.
- */
+/** The first chunk only starts the clock. */
 class ProbeMeter(private val expectedBytes: Int = PROBE_BYTES, private val windows: Int = 4) {
     private var startNanos = 0L
     private var bytes = 0L

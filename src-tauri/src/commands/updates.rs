@@ -37,7 +37,7 @@ pub async fn check_for_update(app: AppHandle) -> AppResult<Option<AppUpdate>> {
                     can_install: true,
                 }));
             }
-            // Releases published before signing was enabled only have a manual installer.
+            // Releases from before signing only have a manual installer.
             Err(tauri_plugin_updater::Error::ReleaseNotFound) => {}
             Err(error) => return Err(update_error("Could not check for updates", error)),
         }

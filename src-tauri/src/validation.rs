@@ -77,6 +77,7 @@ pub fn valid_path_text(value: &str) -> bool {
     value.len() <= MAX_PATH_BYTES && !value.contains('\0')
 }
 
+// Probing a network path makes Windows sign in to that server, so these are never checked.
 fn is_network_path(path: &str) -> bool {
     let path = path.replace('/', "\\");
     path.starts_with(r"\\") || path.starts_with(r"\??\")

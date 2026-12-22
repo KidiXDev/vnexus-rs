@@ -96,7 +96,6 @@ private sealed interface Loaded {
     data class Page(val page: WalkPage) : Loaded
 }
 
-/** The walkthrough for a game, read natively. Seiya Saiga links open here too. */
 @Composable
 fun WalkthroughView(
     gameId: String,
@@ -350,7 +349,7 @@ private fun PageContent(page: WalkPage, walkthroughs: WalkthroughStore, onLink: 
                 Spacer(Modifier.height(14.dp))
                 return@itemsIndexed
             }
-            // shortcut: rowSpan is ignored, so spanning cells sit in their first row only. Fine for Seiya Saiga's choice tables.
+            // shortcut: rowSpan is ignored. Support it if a walkthrough table needs it.
             Row(
                 modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),

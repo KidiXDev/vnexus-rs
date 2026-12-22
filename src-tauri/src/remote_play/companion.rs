@@ -30,7 +30,7 @@ enum CoverSize {
     Large,
 }
 
-/// Everything a paired phone may ask. Anything else fails to parse and changes nothing.
+/// Everything a paired phone is allowed to ask.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "method", rename_all_fields = "camelCase", deny_unknown_fields)]
 enum Request {
@@ -303,7 +303,7 @@ fn covers_root(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(|_| AppError::new("io", "Covers are unavailable"))
 }
 
-/// Content key of a stored cover: its file name, which carries the image digest.
+/// The file name contains the image hash, so the key changes with the image.
 fn cover_key(path: &str) -> Option<String> {
     Path::new(path)
         .file_name()

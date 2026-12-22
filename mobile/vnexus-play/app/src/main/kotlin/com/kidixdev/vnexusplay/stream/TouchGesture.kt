@@ -12,7 +12,6 @@ interface TouchOutput {
     fun scroll(notch: Int, at: Offset)
 }
 
-/** One touch from the first finger down to the last finger up, turned into mouse input. */
 class TouchGesture(
     private val start: Offset,
     private val startedAt: Long,

@@ -6,7 +6,7 @@ const INSERT_FTS_ROW: &str = "INSERT INTO games_fts(rowid,game_id,title,alternat
     VALUES(new.rowid,new.id,new.title,coalesce(new.alternate_title,''),new.developer,new.custom_tags || ' ' || new.remote_tags);";
 
 pub(super) fn initialize(connection: &Connection) -> AppResult<()> {
-    // ponytail: FTS rowids mirror games.rowid; rebuild FTS before adding VACUUM support.
+    // shortcut: FTS rowids mirror games.rowid. Rebuild FTS before adding VACUUM.
     let previous_version: i64 =
         connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     connection.execute_batch(&format!(

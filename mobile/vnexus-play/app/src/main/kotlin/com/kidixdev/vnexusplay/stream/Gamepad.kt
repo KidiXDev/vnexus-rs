@@ -12,7 +12,7 @@ sealed interface PadAction {
     data object Screenshot : PadAction
 }
 
-/** Maps a controller to game input. The cursor is in picture coordinates, 0 to 1. */
+/** The cursor is in picture coordinates, 0 to 1. */
 class Gamepad(var aspect: Float = 16f / 9f) {
     var prefs = GamepadPrefs()
     var x = 0.5f
@@ -38,7 +38,6 @@ class Gamepad(var aspect: Float = 16f / 9f) {
         if (!moving) lastTick = null
     }
 
-    /** Advances the cursor and returns a move at most every 16 ms. */
     fun tick(now: Long): PadAction.Move? {
         val previous = lastTick
         lastTick = now.takeIf { moving }
@@ -78,7 +77,6 @@ class Gamepad(var aspect: Float = 16f / 9f) {
         return listOfNotNull(release.takeUnless { it in held.values })
     }
 
-    /** Releases everything still held, for a disconnected controller. */
     fun releaseAll(): List<PadAction> {
         stick(0f, 0f)
         return held.values.filterNotNull().distinct().also { held.clear() }

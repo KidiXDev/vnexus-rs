@@ -18,7 +18,6 @@ private const val CONNECT_TIMEOUT_MS = 8_000
 private const val READ_TIMEOUT_MS = 15_000
 private const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
-/** Disk + memory cache for HTTPS VNDB images (screenshots and character portraits). */
 class RemoteImageCache(private val dir: File) {
     private val memory = LruCache<String, ImageBitmap>(128)
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()

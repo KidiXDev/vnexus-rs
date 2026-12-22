@@ -17,7 +17,6 @@ const val DEFAULT_CALL_TIMEOUT_MS = 30_000L
 
 class AppCallException(val code: String, message: String) : Exception(message)
 
-/** Requests to VNexus over Xenon's app channel. Replies may arrive in several chunks. */
 class AppClient(private val send: (Frame) -> Unit) {
     private class Pending(val reply: CompletableDeferred<JSONObject>) {
         val buffer = ByteArrayOutputStream()
@@ -28,7 +27,6 @@ class AppClient(private val send: (Frame) -> Unit) {
     private val eventFlow = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
     val events: SharedFlow<JSONObject> = eventFlow.asSharedFlow()
 
-    /** The reply's `result`, or null when VNexus answered with none. */
     suspend fun call(
         method: String,
         params: Map<String, Any?> = emptyMap(),

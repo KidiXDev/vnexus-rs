@@ -237,7 +237,7 @@ impl TranslatorService {
     }
 }
 
-// Provider dispatch, spawned by the worker onto the async runtime.
+// Provider dispatch
 struct LineDispatch {
     line_id: u64,
     google_source: String,

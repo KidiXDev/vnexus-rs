@@ -33,7 +33,7 @@ const FORWARDED_EVENTS: [&str; 4] = [
     EXCLUSIVE_FULLSCREEN_EVENT,
 ];
 
-/// State the sidecar reader thread needs without taking the lifecycle lock.
+/// Used by the sidecar reader thread, which must never take the lifecycle lock.
 #[derive(Default)]
 struct Shared {
     writer: Writer,
@@ -243,7 +243,6 @@ impl RemotePlay {
         }
     }
 
-    /// Keeps the host listening while Remote Play is enabled and forwards app events.
     pub fn watch(app: AppHandle) {
         for event in FORWARDED_EVENTS {
             let handle = app.clone();
@@ -281,7 +280,6 @@ impl RemotePlay {
         }
     }
 
-    /// Writes to the sidecar without waiting, so replies never wait on lifecycle commands.
     fn send(&self, body: &Value) {
         host::write_line(&self.shared.writer, body);
     }
@@ -314,8 +312,6 @@ impl RemotePlay {
         let _ = self.app.emit(EXCLUSIVE_FULLSCREEN_EVENT, active);
     }
 
-    /// Hosts the game's current window whenever the host is listening, even when Remote Play
-    /// is enabled after the game started. The most recently started game owns the stream.
     fn follow_game(&self, game_id: &str) {
         let sessions = &self.app.state::<AppState>().sessions;
         let mut previous = None;

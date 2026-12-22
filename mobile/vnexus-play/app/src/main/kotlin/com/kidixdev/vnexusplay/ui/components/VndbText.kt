@@ -36,7 +36,7 @@ sealed interface VndbNode {
 private val TAG_PATTERN = Regex("""\[(\/)?(b|i|u|s|quote|spoiler|url)(?:=([^\]]+))?\]""", RegexOption.IGNORE_CASE)
 private val CHARACTER_LINK_PATTERN = Regex("""^/?(c[1-9]\d*)$""", RegexOption.IGNORE_CASE)
 
-/** Parses VNDB BBCode matching VNexus Desktop's `src/components/VndbText.tsx`. */
+/** Keep in sync with the desktop `src/components/VndbText.tsx`. */
 fun parseVndbBbCode(value: String): List<VndbNode> {
     class MutableTag(val name: String, val argument: String?, val children: MutableList<VndbNode> = mutableListOf())
     val root = MutableTag("root", null)
