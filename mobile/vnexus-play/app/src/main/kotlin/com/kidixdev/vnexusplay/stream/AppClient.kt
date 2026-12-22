@@ -6,7 +6,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -41,7 +41,8 @@ class AppClient(private val send: (Frame) -> Unit) {
         pending[id] = request
         try {
             send(ClientMessages.appRequest(id, body))
-            val reply = withTimeout(timeoutMs) { request.reply.await() }
+            val reply = withTimeoutOrNull(timeoutMs) { request.reply.await() }
+                ?: throw AppCallException("timeout", "The PC took too long to answer.")
             reply.optJSONObject("error")?.let { error ->
                 throw AppCallException(error.optString("code"), error.optString("message", "The PC couldn't do that."))
             }

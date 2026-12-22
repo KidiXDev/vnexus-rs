@@ -55,9 +55,10 @@ class AppClientTest {
 
     @Test
     fun timesOutAndRefusesOversizedRequests() {
-        assertThrows(kotlinx.coroutines.TimeoutCancellationException::class.java) {
+        val timeout = assertThrows(AppCallException::class.java) {
             runBlocking { client.call("session.current", timeoutMs = 50) }
         }
+        assertEquals("timeout", timeout.code)
         assertThrows(AppCallException::class.java) {
             runBlocking { client.call("walkthrough.page", mapOf("url" to "x".repeat(5_000))) }
         }
