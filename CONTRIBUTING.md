@@ -57,8 +57,9 @@ changed. Pushes to `main` always run everything.
 
 ## Releases
 
-Pushing a `v*` tag on a commit in `main` builds and publishes a release. The release workflow
-requires CI to have passed on that commit first.
+Pushing a `v*` tag on a commit in `main` builds and publishes a release. You can push the tag
+right after merging: the release builds while CI runs, and is published only if CI passes on that
+commit. If CI fails, the release stays a draft.
 
 Releases are signed for in-app updates. Generate a Tauri signing key with
 `bun run tauri signer generate -w <private-key-path>`. Store the public key contents as the GitHub
