@@ -63,11 +63,13 @@ impl Database {
                 |row| row.get::<_, String>(0),
             )
             .optional()?;
-        row.map(|value| {
+        Ok(row.and_then(|value| {
             serde_json::from_str(&value)
-                .map_err(|_| AppError::new("database", "Cached VNDB data is invalid"))
-        })
-        .transpose()
+                .inspect_err(|error| {
+                    log::warn!("ignoring unreadable VNDB {section} cache: {error}")
+                })
+                .ok()
+        }))
     }
 
     pub fn exclusive_screenshot_urls(&self, game_id: &str) -> AppResult<Vec<String>> {
@@ -198,6 +200,13 @@ mod tests {
                 .latest_vndb_cache::<Vec<String>>("v1", "characters", Some(21))
                 .unwrap()
                 .is_none()
+        );
+        assert!(
+            database
+                .latest_vndb_cache::<Vec<u32>>("v1", "characters", None)
+                .unwrap()
+                .is_none(),
+            "data from an older version is fetched again"
         );
     }
 }
