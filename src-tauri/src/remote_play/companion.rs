@@ -88,6 +88,8 @@ enum Request {
     TranslatorAction { action: PhoneAction },
     #[serde(rename = "magpie.toggle")]
     MagpieToggle,
+    #[serde(rename = "screenshot.take")]
+    ScreenshotTake,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -251,6 +253,11 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
             let app = app.clone();
             let scaling = background(move || toggle_magpie(&app.state::<AppState>())).await?;
             Ok(json!({ "scaling": scaling }))
+        }
+        Request::ScreenshotTake => {
+            let app = app.clone();
+            background(move || app.state::<AppState>().screenshots.take(&app)).await?;
+            Ok(Value::Null)
         }
     }
 }
