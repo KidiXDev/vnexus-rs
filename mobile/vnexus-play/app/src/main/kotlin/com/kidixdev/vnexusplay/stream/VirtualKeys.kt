@@ -10,6 +10,12 @@ object VirtualKeys {
     const val CONTROL = 0x11
     const val ESCAPE = 0x1B
     const val SPACE = 0x20
+    const val PAGE_UP = 0x21
+    const val PAGE_DOWN = 0x22
+    const val LEFT = 0x25
+    const val UP = 0x26
+    const val RIGHT = 0x27
+    const val DOWN = 0x28
 
     private val fixed = mapOf(
         KeyEvent.KEYCODE_DEL to BACK,
@@ -22,14 +28,14 @@ object VirtualKeys {
         KeyEvent.KEYCODE_CTRL_RIGHT to CONTROL,
         KeyEvent.KEYCODE_ESCAPE to ESCAPE,
         KeyEvent.KEYCODE_SPACE to SPACE,
-        KeyEvent.KEYCODE_PAGE_UP to 0x21,
-        KeyEvent.KEYCODE_PAGE_DOWN to 0x22,
+        KeyEvent.KEYCODE_PAGE_UP to PAGE_UP,
+        KeyEvent.KEYCODE_PAGE_DOWN to PAGE_DOWN,
         KeyEvent.KEYCODE_MOVE_END to 0x23,
         KeyEvent.KEYCODE_MOVE_HOME to 0x24,
-        KeyEvent.KEYCODE_DPAD_LEFT to 0x25,
-        KeyEvent.KEYCODE_DPAD_UP to 0x26,
-        KeyEvent.KEYCODE_DPAD_RIGHT to 0x27,
-        KeyEvent.KEYCODE_DPAD_DOWN to 0x28,
+        KeyEvent.KEYCODE_DPAD_LEFT to LEFT,
+        KeyEvent.KEYCODE_DPAD_UP to UP,
+        KeyEvent.KEYCODE_DPAD_RIGHT to RIGHT,
+        KeyEvent.KEYCODE_DPAD_DOWN to DOWN,
         KeyEvent.KEYCODE_INSERT to 0x2D,
         KeyEvent.KEYCODE_FORWARD_DEL to 0x2E,
         KeyEvent.KEYCODE_COMMA to 0xBC,
@@ -44,6 +50,32 @@ object VirtualKeys {
         KeyEvent.KEYCODE_BACKSLASH to 0xDC,
         KeyEvent.KEYCODE_GRAVE to 0xC0,
     )
+
+    val names: Map<Int, String> = linkedMapOf(
+        RETURN to "Enter",
+        SPACE to "Space",
+        ESCAPE to "Escape",
+        CONTROL to "Ctrl",
+        SHIFT to "Shift",
+        TAB to "Tab",
+        BACK to "Backspace",
+        UP to "Up",
+        DOWN to "Down",
+        LEFT to "Left",
+        RIGHT to "Right",
+        PAGE_UP to "Page Up",
+        PAGE_DOWN to "Page Down",
+        0x24 to "Home",
+        0x23 to "End",
+        0x2D to "Insert",
+        0x2E to "Delete",
+    ) + (1..12).associate { 0x6F + it to "F$it" } +
+        ('A'..'Z').associate { it.code to it.toString() } +
+        ('0'..'9').associate { it.code to it.toString() } +
+        mapOf(
+            0xC0 to "`", 0xBD to "-", 0xBB to "=", 0xDB to "[", 0xDD to "]", 0xDC to "\\",
+            0xBA to ";", 0xDE to "'", 0xBC to ",", 0xBE to ".", 0xBF to "/",
+        )
 
     fun fromKeyCode(code: Int): Int? = when (code) {
         in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> 0x41 + code - KeyEvent.KEYCODE_A

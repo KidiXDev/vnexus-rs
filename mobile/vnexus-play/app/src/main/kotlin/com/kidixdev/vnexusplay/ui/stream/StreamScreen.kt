@@ -9,20 +9,25 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -49,6 +54,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kidixdev.vnexusplay.stream.StreamState
+import com.kidixdev.vnexusplay.stream.VirtualKeys
 import com.kidixdev.vnexusplay.ui.companion.GameScreen
 import com.kidixdev.vnexusplay.ui.companion.LibraryScreen
 import com.kidixdev.vnexusplay.ui.companion.StopGameDialog
@@ -259,6 +265,17 @@ fun StreamScreen(
     }
 }
 
+private enum class StreamPane { Companion, Input, PcKeyboard }
+
+@Composable
+private fun RowScope.SideDrawer(visible: Boolean, content: @Composable (Modifier) -> Unit) = AnimatedVisibility(
+    visible = visible,
+    enter = expandHorizontally(tween(260, easing = VNexusMotion.EaseOutExpo), expandFrom = Alignment.End) + fadeIn(tween(220)),
+    exit = shrinkHorizontally(tween(200, easing = VNexusMotion.EaseOutExpo), shrinkTowards = Alignment.End) + fadeOut(tween(150)),
+) {
+    content(Modifier.width(DrawerWidth).fillMaxHeight().safeDrawingPadding())
+}
+
 @Composable
 private fun VideoScreen(
     viewModel: StreamViewModel,
@@ -271,7 +288,7 @@ private fun VideoScreen(
 ) {
     var surfaceView by remember { mutableStateOf<StreamSurfaceView?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
-    var panelOpen by rememberSaveable { mutableStateOf(false) }
+    var openPane by rememberSaveable { mutableStateOf<StreamPane?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
     val test by viewModel.tests.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
@@ -279,6 +296,27 @@ private fun VideoScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val streaming = state as? StreamState.Streaming
+    val gamepadPrefs by viewModel.gamepadPrefs.collectAsStateWithLifecycle()
+    var heldModifiers by remember { mutableStateOf(emptySet<Int>()) }
+
+    fun sendKey(vk: Int, down: Boolean) = viewModel.send(ClientMessages.key(vk, down))
+
+    fun holdModifier(vk: Int, held: Boolean) {
+        heldModifiers = if (held) heldModifiers + vk else heldModifiers - vk
+        sendKey(vk, held)
+    }
+
+    fun releaseModifiers() = heldModifiers.forEach { holdModifier(it, false) }
+
+    fun showPane(pane: StreamPane?) {
+        if (openPane == StreamPane.PcKeyboard) releaseModifiers()
+        if (pane == StreamPane.PcKeyboard) surfaceView?.hideKeyboard()
+        openPane = pane
+    }
+
+    fun togglePane(pane: StreamPane) = showPane(pane.takeIf { it != openPane })
+
+    DisposableEffect(Unit) { onDispose { releaseModifiers() } }
 
     fun toastResult(failed: String, action: suspend () -> String) {
         scope.launch {
@@ -300,93 +338,125 @@ private fun VideoScreen(
         viewModel.call("screenshot.take")
         "Screenshot Saved on PC"
     }
+
     val ratio = streaming?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
-    val gamepad = rememberGamepadInput(viewModel::send, ratio)
+    val gamepad = rememberGamepadInput(viewModel::send, ratio, gamepadPrefs, ::takeScreenshot)
     val touchFeedback = remember { TouchFeedback() }
 
     if (showVideo) ImmersiveLandscape()
-    LaunchedEffect(streaming == null, surfaceView) { if (streaming == null) surfaceView?.hideKeyboard() }
+    LaunchedEffect(streaming == null, surfaceView) {
+        if (streaming == null) {
+            surfaceView?.hideKeyboard()
+            releaseModifiers()
+        }
+    }
     BackHandler(onBack = onExit)
+    BackHandler(enabled = openPane != null && showVideo) { showPane(null) }
 
     Row(Modifier.fillMaxSize().background(if (showVideo) Color.Black else MaterialTheme.colorScheme.background)) {
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            if (showVideo) {
-                Box(Modifier.aspectRatio(ratio)) {
-                    AndroidView(
-                        modifier = Modifier.matchParentSize(),
-                        factory = { context ->
-                            StreamSurfaceView(context).apply {
-                                onKey = { vk, down -> viewModel.send(ClientMessages.key(vk, down)) }
-                                onPadButton = gamepad::button
-                                onPadStick = gamepad::stick
-                                post { requestFocus() }
-                                holder.addCallback(object : SurfaceHolder.Callback {
-                                    override fun surfaceCreated(holder: SurfaceHolder) = viewModel.attachSurface(holder.surface)
-                                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                                    override fun surfaceDestroyed(holder: SurfaceHolder) = viewModel.attachSurface(null)
-                                })
-                                surfaceView = this
-                            }
-                        },
-                        update = { view ->
-                            view.onText = { text: String -> viewModel.send(ClientMessages.text(text)) }
-                                .takeIf { streaming?.supports(FEATURE_TEXT_INPUT) == true }
-                        },
-                    )
-                    if (streaming != null) {
-                        Box(Modifier.matchParentSize().remoteTouch(touchFeedback, viewModel::send))
-                        TouchFeedbackLayer(touchFeedback, Modifier.matchParentSize())
-                        GamepadCursor(gamepad, Modifier.matchParentSize())
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (showVideo) {
+                    Box(Modifier.aspectRatio(ratio)) {
+                        AndroidView(
+                            modifier = Modifier.matchParentSize(),
+                            factory = { context ->
+                                StreamSurfaceView(context).apply {
+                                    onKey = ::sendKey
+                                    onPadButton = gamepad::button
+                                    onPadStick = gamepad::stick
+                                    post { requestFocus() }
+                                    holder.addCallback(object : SurfaceHolder.Callback {
+                                        override fun surfaceCreated(holder: SurfaceHolder) = viewModel.attachSurface(holder.surface)
+                                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                        override fun surfaceDestroyed(holder: SurfaceHolder) = viewModel.attachSurface(null)
+                                    })
+                                    surfaceView = this
+                                }
+                            },
+                            update = { view ->
+                                view.onText = { text: String -> viewModel.send(ClientMessages.text(text)) }
+                                    .takeIf { streaming?.supports(FEATURE_TEXT_INPUT) == true }
+                            },
+                        )
+                        if (streaming != null) {
+                            Box(Modifier.matchParentSize().remoteTouch(touchFeedback, viewModel::send))
+                            TouchFeedbackLayer(touchFeedback, Modifier.matchParentSize())
+                            GamepadCursor(gamepad, Modifier.matchParentSize())
+                        }
                     }
                 }
-            }
 
-            StreamOverlay(
-                state = state,
-                showVideo = showVideo,
-                engineName = viewModel.engineName,
-                onRetry = viewModel::retry,
-                onExit = onExit,
-            )
-
-            stats?.takeIf { showStats && showVideo }?.let {
-                StatsOverlay(it, Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp))
-            }
-
-            if (showVideo) {
-                FullscreenWarning(
-                    exclusiveFullscreen = exclusiveFullscreen,
-                    receivingFrames = (stats?.fps ?: 0.0) > 0,
-                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp),
+                StreamOverlay(
+                    state = state,
+                    showVideo = showVideo,
+                    engineName = viewModel.engineName,
+                    onRetry = viewModel::retry,
+                    onExit = onExit,
                 )
-            }
 
-            if (showVideo && streaming != null) {
-                StreamControls(
-                    modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp),
-                    onKeyboard = { surfaceView?.toggleKeyboard() },
-                    onKey = { vk, down -> viewModel.send(ClientMessages.key(vk, down)) },
-                    onDisconnect = onExit,
-                    onSettings = { settingsOpen = true }.takeIf { streaming.supports(FEATURE_STREAM_SETTINGS) },
-                    onPanel = { panelOpen = !panelOpen }.takeIf { companion },
-                    onStats = viewModel::toggleStats,
-                    onMagpie = ::toggleMagpie.takeIf { companion },
-                    onScreenshot = ::takeScreenshot.takeIf { companion },
+                stats?.takeIf { showStats && showVideo }?.let {
+                    StatsOverlay(it, Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp))
+                }
+
+                if (showVideo) {
+                    FullscreenWarning(
+                        exclusiveFullscreen = exclusiveFullscreen,
+                        receivingFrames = (stats?.fps ?: 0.0) > 0,
+                        modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp),
+                    )
+                }
+
+                if (showVideo && streaming != null) {
+                    StreamControls(
+                        modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp),
+                        onKeyboard = {
+                            if (openPane == StreamPane.PcKeyboard) showPane(null)
+                            surfaceView?.toggleKeyboard()
+                        },
+                        onInput = { togglePane(StreamPane.Input) },
+                        onDisconnect = onExit,
+                        onSettings = { settingsOpen = true }.takeIf { streaming.supports(FEATURE_STREAM_SETTINGS) },
+                        onPanel = { togglePane(StreamPane.Companion) }.takeIf { companion },
+                        onStats = viewModel::toggleStats,
+                        onScreenshot = ::takeScreenshot.takeIf { companion },
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = openPane == StreamPane.PcKeyboard && showVideo && streaming != null,
+                enter = expandVertically(tween(260, easing = VNexusMotion.EaseOutExpo)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(200, easing = VNexusMotion.EaseOutExpo)) + fadeOut(tween(150)),
+            ) {
+                VirtualKeyboard(
+                    heldModifiers = heldModifiers,
+                    onModifier = ::holdModifier,
+                    onKey = ::sendKey,
+                    onHide = { showPane(null) },
+                    modifier = Modifier.fillMaxWidth().safeDrawingPadding(),
                 )
             }
         }
-        AnimatedVisibility(
-            visible = companion && panelOpen,
-            enter = expandHorizontally(tween(260, easing = VNexusMotion.EaseOutExpo), expandFrom = Alignment.End) + fadeIn(tween(220)),
-            exit = shrinkHorizontally(tween(200, easing = VNexusMotion.EaseOutExpo), shrinkTowards = Alignment.End) + fadeOut(tween(150)),
-        ) {
+        SideDrawer(visible = companion && openPane == StreamPane.Companion) { drawer ->
             StreamDrawer(
                 gameId = runningGame,
                 call = { method, params -> viewModel.call(method, params) },
                 events = viewModel.events,
                 walkthroughs = viewModel.walkthroughs,
                 onStopGame = { confirmStop = true },
-                modifier = Modifier.width(DrawerWidth).fillMaxHeight().safeDrawingPadding(),
+                modifier = drawer,
+            )
+        }
+        SideDrawer(visible = openPane == StreamPane.Input && showVideo && streaming != null) { drawer ->
+            InputDrawer(
+                holdingCtrl = VirtualKeys.CONTROL in heldModifiers,
+                onHoldCtrl = { holdModifier(VirtualKeys.CONTROL, it) },
+                onKey = ::sendKey,
+                onPcKeyboard = { showPane(StreamPane.PcKeyboard) },
+                onMagpie = ::toggleMagpie.takeIf { companion },
+                gamepad = gamepadPrefs,
+                onGamepad = viewModel::updateGamepad,
+                modifier = drawer,
             )
         }
     }

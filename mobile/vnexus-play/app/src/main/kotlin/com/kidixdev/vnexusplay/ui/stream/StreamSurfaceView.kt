@@ -16,6 +16,9 @@ import com.kidixdev.vnexusplay.stream.Gamepad
 import com.kidixdev.vnexusplay.stream.VirtualKeys
 import com.kidixdev.vnexusplay.xenon.MAX_TEXT_CHARS
 
+private const val TRIGGER_PRESS = 0.5f
+private const val TRIGGER_RELEASE = 0.3f
+
 class StreamSurfaceView(context: Context) : SurfaceView(context) {
     var onKey: (vk: Int, down: Boolean) -> Unit = { _, _ -> }
 
@@ -23,6 +26,8 @@ class StreamSurfaceView(context: Context) : SurfaceView(context) {
     var onPadStick: (x: Float, y: Float) -> Unit = { _, _ -> }
     private var hatX = 0
     private var hatY = 0
+    private var leftTrigger = false
+    private var rightTrigger = false
 
     var onText: ((String) -> Unit)? = null
         set(value) {
@@ -88,7 +93,16 @@ class StreamSurfaceView(context: Context) : SurfaceView(context) {
         onPadStick(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y))
         hatX = hat(hatX, event.getAxisValue(MotionEvent.AXIS_HAT_X), KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         hatY = hat(hatY, event.getAxisValue(MotionEvent.AXIS_HAT_Y), KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
+        leftTrigger = trigger(leftTrigger, event, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, KeyEvent.KEYCODE_BUTTON_L2)
+        rightTrigger = trigger(rightTrigger, event, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, KeyEvent.KEYCODE_BUTTON_R2)
         return true
+    }
+
+    private fun trigger(previous: Boolean, event: MotionEvent, axis: Int, otherAxis: Int, keyCode: Int): Boolean {
+        val value = maxOf(event.getAxisValue(axis), event.getAxisValue(otherAxis))
+        val pressed = value > if (previous) TRIGGER_RELEASE else TRIGGER_PRESS
+        if (pressed != previous) onPadButton(keyCode, pressed)
+        return pressed
     }
 
     private fun hat(previous: Int, value: Float, negative: Int, positive: Int): Int {

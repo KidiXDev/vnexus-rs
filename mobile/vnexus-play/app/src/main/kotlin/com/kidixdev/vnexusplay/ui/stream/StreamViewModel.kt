@@ -14,6 +14,7 @@ import com.kidixdev.vnexusplay.data.StreamPrefs
 import android.util.Base64
 import com.kidixdev.vnexusplay.stream.ConnectionTestState
 import com.kidixdev.vnexusplay.stream.DEFAULT_CALL_TIMEOUT_MS
+import com.kidixdev.vnexusplay.stream.GamepadPrefs
 import com.kidixdev.vnexusplay.ui.companion.LibraryModel
 import com.kidixdev.vnexusplay.ui.companion.stringOrNull
 import org.json.JSONObject
@@ -122,6 +123,13 @@ class StreamViewModel(
     fun toggleStats() {
         showStats.value = !showStats.value
         container.streamPrefs.showStats = showStats.value
+    }
+
+    val gamepadPrefs = MutableStateFlow(container.streamPrefs.gamepad)
+
+    fun updateGamepad(prefs: GamepadPrefs) {
+        gamepadPrefs.value = prefs
+        container.streamPrefs.gamepad = prefs
     }
 
     fun prefs(fingerprint: String) = container.streamPrefs.get(fingerprint)
