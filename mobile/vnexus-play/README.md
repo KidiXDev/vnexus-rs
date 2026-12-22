@@ -69,6 +69,7 @@ With a PC whose VNexus negotiates Xenon's app channel (feature bit 4), the phone
 
 ## Text, controller and stats
 
+- **Touch**: a white glass circle follows a held finger, and each click leaves one that grows and fades where it was sent (`ui/stream/TouchFeedback.kt`).
 - **Text**: with a PC that supports text input (feature bit 8), the keyboard runs as a text editor and committed text, including IME compositions, goes out as `Text` (`0x0E`, at most 256 characters per message, longer pastes are split). Enter, Backspace and arrows stay keys. Older PCs keep the per-key path, so only characters with a virtual key arrive.
 - **Controller**: gamepad and joystick events go to `stream/Gamepad.kt`, a pure state machine. The left stick moves a cursor in picture coordinates (dead zone 0.15, one picture width per second at full tilt, sent at most every 16 ms). A clicks, B right-clicks, X is Space, Y is Enter, RB holds Ctrl, LB scrolls up, the D-pad (keys or hat axes) sends arrows and Start sends Escape. The cursor fades after 3 s, and a disconnected controller releases everything it held.
 - **Stats**: the stats button in the stream controls shows resolution, decoded fps, received video bitrate, round-trip time, jitter and keyframe requests, refreshed every second (`stream/StreamStats.kt`). The choice is kept in the `stream_ui` preferences.

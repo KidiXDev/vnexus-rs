@@ -293,6 +293,7 @@ private fun VideoScreen(
     }
     val ratio = streaming?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
     val gamepad = rememberGamepadInput(viewModel::send, ratio)
+    val touchFeedback = remember { TouchFeedback() }
 
     if (showVideo) ImmersiveLandscape()
     LaunchedEffect(streaming == null, surfaceView) { if (streaming == null) surfaceView?.hideKeyboard() }
@@ -324,7 +325,8 @@ private fun VideoScreen(
                         },
                     )
                     if (streaming != null) {
-                        Box(Modifier.matchParentSize().remoteTouch(viewModel::send))
+                        Box(Modifier.matchParentSize().remoteTouch(touchFeedback, viewModel::send))
+                        TouchFeedbackLayer(touchFeedback, Modifier.matchParentSize())
                         GamepadCursor(gamepad, Modifier.matchParentSize())
                     }
                 }

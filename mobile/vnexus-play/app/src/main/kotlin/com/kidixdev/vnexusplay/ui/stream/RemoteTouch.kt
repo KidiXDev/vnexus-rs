@@ -13,7 +13,7 @@ import com.kidixdev.vnexusplay.xenon.PointerAction
 
 private const val WHEEL_NOTCH = 120
 
-fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
+fun Modifier.remoteTouch(feedback: TouchFeedback, send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
     val slop = viewConfiguration.touchSlop
     val scrollStep = 40.dp.toPx()
 
@@ -27,6 +27,7 @@ fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
     )
 
     fun click(button: MouseButton, at: Offset) {
+        feedback.tap(at)
         pointer(PointerAction.Move, button, at)
         pointer(PointerAction.Down, button, at)
         pointer(PointerAction.Up, button, at)
@@ -35,6 +36,7 @@ fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val start = awaitFirstDown(requireUnconsumed = false).position
         var last = start
+        feedback.press(start)
         var dragging = false
         var multiTouch = false
         var scrolled = false
@@ -49,6 +51,7 @@ fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
                 val centroid = pressed.map { it.position.y }.average().toFloat()
                 if (!multiTouch) {
                     multiTouch = true
+                    feedback.release()
                     scrollAnchor = centroid
                     if (dragging) pointer(PointerAction.Up, MouseButton.Left, last)
                     dragging = false
@@ -68,6 +71,7 @@ fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
                 }
             } else if (!multiTouch) {
                 last = pressed.first().position
+                feedback.press(last)
                 if (!dragging && (last - start).getDistance() > slop) {
                     dragging = true
                     pointer(PointerAction.Move, MouseButton.Left, start)
@@ -77,6 +81,7 @@ fun Modifier.remoteTouch(send: (Frame) -> Unit): Modifier = pointerInput(Unit) {
             }
         }
 
+        feedback.release()
         when {
             multiTouch -> if (!scrolled) click(MouseButton.Right, start)
             dragging -> pointer(PointerAction.Up, MouseButton.Left, last)
