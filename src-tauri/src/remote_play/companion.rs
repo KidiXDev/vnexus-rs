@@ -277,6 +277,7 @@ fn toggle_magpie(state: &AppState) -> AppResult<bool> {
         .expect("config lock poisoned")
         .translator
         .magpie
+        .rev()
         .clone();
     magpie::toggle(hwnd, &config, config.windowed)
 }
