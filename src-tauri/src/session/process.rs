@@ -28,7 +28,7 @@ mod platform {
     };
     use windows::{
         Win32::{
-            Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_OBJECT_0},
+            Foundation::{CloseHandle, ERROR_ELEVATION_REQUIRED, FILETIME, HANDLE, WAIT_OBJECT_0},
             System::{
                 Diagnostics::ToolHelp::{
                     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -130,7 +130,15 @@ mod platform {
                 &mut info,
             )
         }
-        .map_err(win_error)?;
+        .map_err(|error| {
+            if error.code() == ERROR_ELEVATION_REQUIRED.to_hresult() {
+                return AppError::new(
+                    "elevation_required",
+                    "This game needs administrator rights. Run VNexus as administrator to play it.",
+                );
+            }
+            win_error(error)
+        })?;
 
         let process = OwnedHandle(info.hProcess);
         let thread = OwnedHandle(info.hThread);
