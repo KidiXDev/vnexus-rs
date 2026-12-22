@@ -128,6 +128,42 @@ fn replacing_from_version_two_preserves_local_history() {
 }
 
 #[test]
+fn packages_that_start_programs_are_flagged_and_undated_games_import() {
+    let root = std::env::temp_dir().join(format!("vnexus-program-{}", Uuid::new_v4()));
+    let db = Database::open(root.join("library.sqlite3")).unwrap();
+    let assets = AssetStore::new(root.join("covers"), reqwest::Client::new()).unwrap();
+    let output = root.join("library.vnxpkg");
+    let mut game = game();
+    game.release_date = Some("TBA".into());
+    let flagged = |game: &GameDetail| {
+        write_legacy_package(&output, serde_json::to_value(game).unwrap());
+        inspect_package(&output, &db)
+            .unwrap()
+            .warnings
+            .iter()
+            .any(|warning| warning.category == "executable")
+    };
+    assert!(!flagged(&game));
+    game.cover_source = Some(r"\\server\share\cover.png".into());
+    game.executable_path = Some(r"C:\Windows\System32\cmd.exe".into());
+    assert!(flagged(&game));
+
+    let report = import_package_with_progress(
+        &output,
+        &db,
+        &assets,
+        ConflictPolicy::KeepExisting,
+        |_| Ok(()),
+        |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(report.imported, 1);
+    let imported = db.get_game(&game.id).unwrap();
+    assert_eq!(imported.release_date.as_deref(), Some("TBA"));
+    assert_eq!(imported.cover_source, None);
+}
+
+#[test]
 fn traversal_names_are_rejected() {
     let path = std::env::temp_dir().join(format!("vnexus-unsafe-{}.zip", Uuid::new_v4()));
     let mut writer = ZipWriter::new(File::create(&path).unwrap());

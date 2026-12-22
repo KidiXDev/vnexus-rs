@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::models::GameDetail;
+use std::path::Path;
 use time::{Date, macros::format_description};
 use uuid::Uuid;
 
@@ -40,8 +41,8 @@ pub fn valid_release_date(value: &str) -> bool {
 
 pub fn valid_vndb_date(value: &str) -> bool {
     match value.len() {
-        4 => value.bytes().all(|byte| byte.is_ascii_digit()),
         3 => value == "TBA",
+        4 => value.bytes().all(|byte| byte.is_ascii_digit()),
         7 if value.as_bytes()[4] == b'-' => {
             value[..4].bytes().all(|byte| byte.is_ascii_digit())
                 && value[5..]
@@ -74,6 +75,15 @@ pub fn valid_web_url(value: &str) -> bool {
 
 pub fn valid_path_text(value: &str) -> bool {
     value.len() <= MAX_PATH_BYTES && !value.contains('\0')
+}
+
+fn is_network_path(path: &str) -> bool {
+    let path = path.replace('/', "\\");
+    path.starts_with(r"\\") || path.starts_with(r"\??\")
+}
+
+pub fn is_missing_file(path: &str) -> bool {
+    !is_network_path(path) && !Path::new(path).is_file()
 }
 
 pub fn valid_string_list(values: &[String], max_items: usize) -> bool {
@@ -141,13 +151,6 @@ mod tests {
     }
 
     #[test]
-    fn normalizes_vndb_rating_scale() {
-        assert_eq!(normalized_rating(84.7), Some(8.47));
-        assert_eq!(normalized_rating(8.2), Some(8.2));
-        assert_eq!(normalized_rating(101.0), None);
-    }
-}
-    #[test]
     fn accepts_every_vndb_release_date_format() {
         for date in ["TBA", "2004", "2004-07", "2004-07-30"] {
             assert!(valid_vndb_date(date), "{date}");
@@ -157,3 +160,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn network_paths_are_never_probed() {
+        for path in [
+            r"\\server\share\game.exe",
+            "//server/share/game.exe",
+            r"\\?\UNC\server\share\game.exe",
+            r"\??\UNC\server\share\game.exe",
+        ] {
+            assert!(is_network_path(path), "{path}");
+            assert!(!is_missing_file(path), "{path}");
+        }
+        assert!(is_missing_file(r"C:\vnexus-no-such-folder\game.exe"));
+    }
+
+    #[test]
+    fn normalizes_vndb_rating_scale() {
+        assert_eq!(normalized_rating(84.7), Some(8.47));
+        assert_eq!(normalized_rating(8.2), Some(8.2));
+        assert_eq!(normalized_rating(101.0), None);
+    }
+}

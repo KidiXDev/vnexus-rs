@@ -12,6 +12,7 @@ use crate::{
         VndbContentConfig, Walkthrough,
     },
     translator::models::TranslatorAction,
+    validation::is_missing_file,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -357,7 +358,7 @@ fn slim_detail(game: &GameDetail, running: bool, content: &VndbContentConfig) ->
         "missing": game
             .executable_path
             .as_deref()
-            .is_some_and(|path| !Path::new(path).is_file()),
+            .is_some_and(is_missing_file),
         "steam": game.steam_app_id.is_some(),
         "walkthroughUrl": game.walkthrough_url,
         "vndbContent": content,

@@ -81,6 +81,12 @@ pub(super) fn inspect_package(path: &Path, db: &Database) -> AppResult<PackagePr
             "Some records do not include a cover asset",
         ));
     }
+    if games.iter().any(|game| game.executable_path.is_some()) {
+        warnings.push(warning(
+            "executable",
+            "This package chooses which programs start when you press Play. Import it only if you trust where it came from",
+        ));
+    }
     Ok(PackagePreview {
         version: package.version,
         game_count: games.len() as u64,
@@ -146,6 +152,9 @@ pub(super) fn import_package_with_progress<R>(
             game.cover_320 = Some(cover.cover_320);
             game.cover_640 = Some(cover.cover_640);
         } else {
+            game.cover_source = game
+                .cover_source
+                .filter(|source| source.starts_with("https://"));
             game.cover_original = None;
             game.cover_320 = None;
             game.cover_640 = None;
