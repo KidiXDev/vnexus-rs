@@ -38,9 +38,10 @@ pub fn valid_release_date(value: &str) -> bool {
     Date::parse(value, format_description!("[year]-[month]-[day]")).is_ok()
 }
 
-fn valid_persisted_date(value: &str) -> bool {
+pub fn valid_vndb_date(value: &str) -> bool {
     match value.len() {
         4 => value.bytes().all(|byte| byte.is_ascii_digit()),
+        3 => value == "TBA",
         7 if value.as_bytes()[4] == b'-' => {
             value[..4].bytes().all(|byte| byte.is_ascii_digit())
                 && value[5..]
@@ -113,10 +114,7 @@ pub fn valid_game_detail(game: &GameDetail) -> bool {
         && paths_valid
         && lists_valid
         && matches!(game.cover_provenance.as_str(), "none" | "custom" | "vndb")
-        && game
-            .release_date
-            .as_deref()
-            .is_none_or(valid_persisted_date)
+        && game.release_date.as_deref().is_none_or(valid_vndb_date)
         && game.vndb_id.as_deref().is_none_or(valid_vndb_id)
         && game.walkthrough_url.as_deref().is_none_or(valid_web_url)
         && game.steam_app_id != Some(0)
@@ -149,3 +147,13 @@ mod tests {
         assert_eq!(normalized_rating(101.0), None);
     }
 }
+    #[test]
+    fn accepts_every_vndb_release_date_format() {
+        for date in ["TBA", "2004", "2004-07", "2004-07-30"] {
+            assert!(valid_vndb_date(date), "{date}");
+        }
+        for date in ["", "tba", "20x4", "2004-13", "2004-02-31", "someday"] {
+            assert!(!valid_vndb_date(date), "{date}");
+        }
+    }
+

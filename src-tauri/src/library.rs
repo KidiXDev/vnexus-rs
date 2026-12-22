@@ -9,8 +9,8 @@ use crate::models::{
 };
 use crate::validation::{
     MAX_ARGUMENTS, MAX_CUSTOM_TAGS, MAX_DESCRIPTION_BYTES, MAX_PATH_BYTES, MAX_SHORT_TEXT,
-    valid_bounded_text, valid_path_text, valid_release_date, valid_string_list, valid_vndb_id,
-    valid_web_url, validate_game_id,
+    valid_bounded_text, valid_path_text, valid_release_date, valid_string_list, valid_vndb_date,
+    valid_vndb_id, valid_web_url, validate_game_id,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -476,12 +476,17 @@ pub fn validate_input(input: &GameInput) -> AppResult<()> {
     if input.steam_app_id == Some(0) {
         return Err(AppError::invalid("steamAppId", "Steam app ID is invalid"));
     }
+    let valid_date = if input.vndb_id.is_some() {
+        valid_vndb_date
+    } else {
+        valid_release_date
+    };
     if let Some(date) = input
         .release_date
         .as_deref()
         .map(str::trim)
         .filter(|date| !date.is_empty())
-        && !valid_release_date(date)
+        && !valid_date(date)
     {
         return Err(AppError::invalid(
             "releaseDate",
@@ -613,6 +618,17 @@ mod tests {
         assert!(!valid_vndb_id("v0"));
         assert!(!valid_vndb_id("V12"));
         assert!(!valid_vndb_id("v12x"));
+    }
+
+    #[test]
+    fn only_linked_games_may_have_a_partial_release_date() {
+        for date in ["TBA", "2004", "2004-07"] {
+            let mut game = input("Undated");
+            game.release_date = Some(date.into());
+            assert!(validate_input(&game).is_err(), "{date}");
+            game.vndb_id = Some("v17".into());
+            validate_input(&game).unwrap();
+        }
     }
 
     #[test]
