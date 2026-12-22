@@ -1,28 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  BookOpen,
-  Calendar,
-  Clock,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  UserRound
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { BookOpen, ExternalLink, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VndbText } from '@/components/VndbText';
 import { api, errorMessage } from '@/lib/api';
-import {
-  formatBytes,
-  formatDate,
-  formatPlaytime,
-  formatReleaseDate
-} from '@/lib/format';
+import { formatBytes, formatReleaseDate } from '@/lib/format';
 import { queryKeys } from '@/lib/query';
 import type { GameDetail } from '@/types/models';
+
+const COLLAPSED_TAGS = 12;
 
 export function OverviewTab({
   game,
@@ -41,8 +30,7 @@ export function OverviewTab({
   onRefreshSize: () => void;
   onOpenWalkthrough: () => void;
 }) {
-  const side = useRef<HTMLDivElement>(null);
-  const [sideHeight, setSideHeight] = useState(0);
+  const [tagsExpanded, setTagsExpanded] = useState(false);
   const overview = useQuery({
     queryKey: queryKeys.vndbOverview(game.vndbId ?? ''),
     queryFn: () => api.getVndbOverview(game.vndbId as string),
@@ -51,30 +39,16 @@ export function OverviewTab({
   });
   const links = overview.data?.externalLinks ?? [];
   const tags = [...new Set([...game.customTags, ...game.remoteTags])];
-
-  useEffect(() => {
-    const element = side.current;
-    if (!element) return;
-    const measure = () => setSideHeight(element.offsetHeight);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, [game.id, links.length, tags.length]);
+  const visibleTags = tagsExpanded ? tags : tags.slice(0, COLLAPSED_TAGS);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <div className="lg:col-span-2" style={{ height: sideHeight || 'auto' }}>
-        <Card className="glassmorphism h-full border-border/20">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+      <div className="lg:col-span-2">
+        <Card className="glassmorphism border-border/20">
           <CardHeader>
             <CardTitle>Description</CardTitle>
           </CardHeader>
-          <CardContent
-            className="overflow-y-auto"
-            style={{
-              maxHeight: sideHeight ? Math.max(180, sideHeight - 100) : 500
-            }}
-          >
+          <CardContent>
             <div className="leading-relaxed wrap-break-word text-muted-foreground">
               <VndbText>
                 {game.description || 'No description available.'}
@@ -84,56 +58,34 @@ export function OverviewTab({
         </Card>
       </div>
 
-      <div ref={side} className="space-y-4">
+      <div className="space-y-4">
         <Card className="glassmorphism border-border/20">
           <CardHeader>
             <CardTitle>Game Information</CardTitle>
           </CardHeader>
           <CardContent>
-            <Info
-              icon={<UserRound />}
-              label="Developer"
-              value={game.developer || 'Unknown'}
-            />
-            <Info
-              icon={<Calendar />}
-              label="Release Date"
-              value={formatReleaseDate(game.releaseDate)}
-            />
-            <Info
-              icon={<Clock />}
-              label="Playtime"
-              value={formatPlaytime(game.playtimeSeconds)}
-            />
-            <Info
-              icon={<Calendar />}
-              label="Last Played"
-              value={
-                game.lastPlayedAt
-                  ? formatDate(game.lastPlayedAt)
-                  : 'Never Played'
-              }
-            />
-            <div className="flex items-center gap-3">
-              <Download className="size-4 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">Size</div>
-                <div className="text-sm text-muted-foreground">
-                  {formatBytes(game.installSizeBytes)}
-                </div>
-              </div>
-              {game.executablePath && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Refresh install size"
-                  disabled={refreshingSize}
-                  onClick={onRefreshSize}
-                >
-                  <RefreshCw className={refreshingSize ? 'animate-spin' : ''} />
-                </Button>
-              )}
-            </div>
+            <dl className="space-y-3">
+              <Info label="Developer">{game.developer || 'Unknown'}</Info>
+              <Info label="Release Date">
+                {formatReleaseDate(game.releaseDate)}
+              </Info>
+              <Info label="Size">
+                {formatBytes(game.installSizeBytes)}
+                {game.executablePath && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Refresh install size"
+                    disabled={refreshingSize}
+                    onClick={onRefreshSize}
+                  >
+                    <RefreshCw
+                      className={refreshingSize ? 'animate-spin' : ''}
+                    />
+                  </Button>
+                )}
+              </Info>
+            </dl>
           </CardContent>
         </Card>
 
@@ -144,15 +96,23 @@ export function OverviewTab({
           <CardContent>
             {tags.length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {tags.slice(0, 5).map((tag) => (
+                {visibleTags.map((tag) => (
                   <Badge key={tag} variant="outline" className="text-xs">
                     {tag}
                   </Badge>
                 ))}
-                {tags.length > 5 && (
-                  <Badge variant="outline" className="text-xs">
-                    +{tags.length - 5}
-                  </Badge>
+                {tags.length > COLLAPSED_TAGS && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 rounded-4xl bg-accent px-2 text-accent-foreground"
+                    aria-expanded={tagsExpanded}
+                    onClick={() => setTagsExpanded(!tagsExpanded)}
+                  >
+                    {tagsExpanded
+                      ? 'Show Less'
+                      : `+${tags.length - COLLAPSED_TAGS} More`}
+                  </Button>
                 )}
               </div>
             ) : (
@@ -239,21 +199,18 @@ export function OverviewTab({
 }
 
 function Info({
-  icon,
   label,
-  value
+  children
 }: {
-  icon: React.ReactNode;
   label: string;
-  value: string;
+  children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-muted-foreground [&>svg]:size-4">{icon}</span>
-      <div>
-        <div className="font-medium">{label}</div>
-        <div className="text-sm text-muted-foreground">{value}</div>
-      </div>
+    <div className="flex items-start justify-between gap-6">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-1 text-right font-medium wrap-anywhere">
+        {children}
+      </dd>
     </div>
   );
 }
