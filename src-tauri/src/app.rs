@@ -16,6 +16,7 @@ use crate::{
     library::Library,
     models::{self, AppConfig, StartupMode},
     remote_play::RemotePlay,
+    screenshot::Screenshots,
     session::SessionManager,
     transfers::Transfers,
     translator::{TranslatorService, components, hotkeys, secrets},
@@ -23,7 +24,7 @@ use crate::{
     walkthrough::WalkthroughFinder,
 };
 use std::{sync::RwLock, time::Duration};
-use tauri::{AppHandle, Listener, Manager, webview::PageLoadEvent};
+use tauri::{AppHandle, Emitter, Listener, Manager, webview::PageLoadEvent};
 
 const LOG_FILE_BYTES: u128 = 2 * 1024 * 1024;
 const LOG_FILES_KEPT: usize = 3;
@@ -40,6 +41,7 @@ pub(crate) struct AppState {
     pub(crate) walkthroughs: WalkthroughFinder,
     pub(crate) translator: TranslatorService,
     pub(crate) remote_play: RemotePlay,
+    pub(crate) screenshots: Screenshots,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -118,6 +120,7 @@ pub fn run() {
             commands::translator::import_vndb_nouns,
             commands::shell::open_external_url,
             commands::shell::open_logs_folder,
+            commands::shell::open_screenshots_folder,
             commands::updates::check_for_update,
             commands::updates::install_update,
             commands::remote_play::remote_play_status,
@@ -210,21 +213,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         walkthroughs: WalkthroughFinder::new(local_data.join("walkthroughs.json"))?,
         translator,
         remote_play: RemotePlay::new(app.handle().clone(), local_data.join("remote-play")),
+        screenshots: Screenshots::new(&local_data)?,
     };
-    let translator_hotkeys = state
-        .config
-        .read()
-        .expect("config lock poisoned")
-        .translator
-        .hotkeys
-        .clone();
     app.manage(state);
     RemotePlay::watch(app.handle().clone());
     window::manage_lifecycle(app, start_hidden);
     app.manage(hotkeys::Hotkeys::default());
-    hotkeys::apply(app.handle(), &translator_hotkeys);
+    hotkeys::apply(app.handle());
 
     window::setup(app)?;
+    tauri::async_runtime::spawn(adopt_steam_covers(app.handle().clone()));
     let handle = app.handle().clone();
     app.listen("game-session", move |event| {
         let Ok(session) = serde_json::from_str::<models::GameSessionEvent>(event.payload()) else {
@@ -256,6 +254,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             models::GameSessionEvent::Started { .. } | models::GameSessionEvent::Stopped { .. }
         ) {
             tauri::async_runtime::spawn(sync_discord(handle.clone()));
+            let app = handle.clone();
+            tauri::async_runtime::spawn_blocking(move || hotkeys::apply(&app));
         }
     });
     Ok(())
@@ -277,6 +277,17 @@ pub(crate) async fn background<T: Send + 'static>(
         AppError::new("io", "A background operation stopped unexpectedly")
     })
     .await
+}
+
+async fn adopt_steam_covers(app: AppHandle) {
+    match app.state::<AppState>().library.adopt_steam_covers().await {
+        Ok(0) => {}
+        Ok(count) => {
+            log::info!("{count} Steam games now use their Steam artwork");
+            let _ = app.emit("covers-changed", ());
+        }
+        Err(error) => log::warn!("Steam covers could not be updated: {error}"),
+    }
 }
 
 pub(crate) async fn sync_discord(app: AppHandle) {

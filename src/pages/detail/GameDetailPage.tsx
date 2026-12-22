@@ -25,7 +25,7 @@ import { useConfirm } from '@/components/ConfirmProvider';
 import { CoverImage } from '@/components/CoverImage';
 import { ErrorState } from '@/components/Page';
 import { RemoteImage } from '@/components/RemoteImage';
-import { SteamBadge } from '@/components/SteamBadge';
+import { SteamIcon } from '@/components/SteamBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -43,7 +43,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, dialogs, errorMessage } from '@/lib/api';
 import { deleteGameConfirmation } from '@/lib/confirmations';
 import { coverSources } from '@/lib/covers';
-import { formatReleaseDate } from '@/lib/format';
+import { formatDate, formatPlaytime, formatReleaseDate } from '@/lib/format';
 import { gameInputFromDetail } from '@/lib/games';
 import {
   applyFavorite,
@@ -71,6 +71,24 @@ import { useGameWalkthrough } from './use-game-walkthrough';
 type DetailTab = 'overview' | 'screenshots' | 'characters';
 const MIN_LAUNCHING_MS = 1200;
 
+function HeroDivider() {
+  return (
+    <Separator
+      orientation="vertical"
+      className="h-4 bg-white/30 data-vertical:self-center"
+    />
+  );
+}
+
+function HeroStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-white/60">{label}</dt>
+      <dd className="text-sm font-medium text-white tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
 function DetailLoading() {
   return (
     <div className="h-full overflow-hidden">
@@ -79,8 +97,8 @@ function DetailLoading() {
           <Skeleton className="size-9" />
           <Skeleton className="size-9" />
         </div>
-        <div className="absolute inset-x-6 bottom-6 mx-auto flex max-w-7xl items-end gap-6">
-          <Skeleton className="aspect-2/3 w-48 rounded-xl" />
+        <div className="absolute inset-x-0 bottom-0 container mx-auto flex items-end gap-6 p-6">
+          <Skeleton className="aspect-2/3 w-32 rounded-xl sm:w-48" />
           <div className="flex-1 space-y-4 pb-2">
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="h-5 w-1/2" />
@@ -88,7 +106,7 @@ function DetailLoading() {
           </div>
         </div>
       </div>
-      <div className="mx-auto max-w-7xl space-y-6 px-6 pt-8">
+      <div className="container mx-auto space-y-6 px-6 pt-6">
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-72 w-full" />
       </div>
@@ -213,7 +231,6 @@ export default function GameDetailPage() {
 
   const data = game.data;
   const session = running[id];
-  const isRunning = Boolean(session);
   const hero = coverSources(data.cover320, data.cover640).large;
   const tags = [...data.customTags, ...data.remoteTags];
   const navStyle = scrolled
@@ -348,19 +365,10 @@ export default function GameDetailPage() {
                   eager
                   displayWidth={192}
                 />
-                {data.steamAppId !== null && (
-                  <SteamBadge className="absolute top-2 left-2" />
-                )}
-                {isRunning && (
-                  <span className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
-                    <i className="size-2 animate-pulse rounded-full bg-green-500" />{' '}
-                    Running
-                  </span>
-                )}
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="mb-2 text-3xl font-bold text-white drop-shadow-lg sm:text-4xl">
+              <h1 className="mb-2 text-3xl font-bold text-balance text-white drop-shadow-lg lg:text-4xl">
                 {data.title}
               </h1>
               {data.alternateTitle && (
@@ -368,19 +376,24 @@ export default function GameDetailPage() {
                   {data.alternateTitle}
                 </p>
               )}
-              <div className="mb-4 flex flex-wrap items-center gap-4 text-white/90">
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-white/90">
                 <span>{data.developer || 'Unknown developer'}</span>
-                <Separator orientation="vertical" className="h-4 bg-white/30" />
+                <HeroDivider />
                 <span>{formatReleaseDate(data.releaseDate)}</span>
                 {data.rating !== null && (
                   <>
-                    <Separator
-                      orientation="vertical"
-                      className="h-4 bg-white/30"
-                    />
-                    <span className="flex items-center gap-1">
-                      <Star className="fill-yellow-400 text-yellow-400" />{' '}
+                    <HeroDivider />
+                    <span className="flex items-center gap-1.5">
+                      <Star className="size-4 fill-yellow-400 text-yellow-400" />{' '}
                       {data.rating.toFixed(2)}/10
+                    </span>
+                  </>
+                )}
+                {data.steamAppId !== null && (
+                  <>
+                    <HeroDivider />
+                    <span className="flex items-center gap-1.5">
+                      <SteamIcon className="size-5" /> Steam
                     </span>
                   </>
                 )}
@@ -404,7 +417,7 @@ export default function GameDetailPage() {
                   </Badge>
                 )}
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {session && !launch.isPending ? (
                   <PlayingControls
                     startedAt={session.startedAt}
@@ -493,13 +506,25 @@ export default function GameDetailPage() {
                     </Button>
                   </>
                 )}
+                <dl className="flex gap-6 sm:ml-3">
+                  <HeroStat
+                    label="Playtime"
+                    value={formatPlaytime(data.playtimeSeconds)}
+                  />
+                  {data.lastPlayedAt && (
+                    <HeroStat
+                      label="Last Played"
+                      value={formatDate(data.lastPlayedAt)}
+                    />
+                  )}
+                </dl>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="container mx-auto mt-8 px-6">
+      <div className="container mx-auto mt-6 px-6">
         <Tabs value={tab} onValueChange={(value) => setTab(value as DetailTab)}>
           <TabsList className="glassmorphism relative grid w-full grid-cols-3 overflow-hidden border-border/30 p-1 group-data-horizontal/tabs:h-12">
             <span
@@ -528,7 +553,7 @@ export default function GameDetailPage() {
         </Tabs>
         <div
           key={tab}
-          className="mt-8 animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
+          className="mt-6 animate-in duration-200 fade-in slide-in-from-bottom-1 motion-reduce:animate-none"
         >
           {tab === 'overview' && (
             <OverviewTab

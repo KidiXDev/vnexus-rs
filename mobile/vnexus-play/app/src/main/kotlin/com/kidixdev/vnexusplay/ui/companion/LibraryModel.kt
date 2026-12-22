@@ -26,6 +26,7 @@ data class LibraryUi(
     val filter: LibraryFilter = LibraryFilter.All,
     val sort: LibrarySort = LibrarySort.LastPlayed,
     val running: Set<String> = emptySet(),
+    val exclusiveFullscreen: Boolean = false,
     val filteredCount: Long? = null,
 )
 
@@ -101,7 +102,12 @@ class LibraryModel(private val scope: CoroutineScope, private val app: () -> App
         scope.launch {
             runCatching { app().call("session.current") }.onSuccess { result ->
                 val running = result?.optJSONArray("running") ?: return@onSuccess
-                ui.update { it.copy(running = (0 until running.length()).mapTo(HashSet()) { index -> running.getString(index) }) }
+                ui.update {
+                    it.copy(
+                        running = (0 until running.length()).mapTo(HashSet()) { index -> running.getString(index) },
+                        exclusiveFullscreen = result.optBoolean("exclusiveFullscreen"),
+                    )
+                }
             }
         }
     }

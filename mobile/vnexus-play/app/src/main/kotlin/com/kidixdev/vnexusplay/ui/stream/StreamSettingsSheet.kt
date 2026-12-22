@@ -940,7 +940,6 @@ private fun ScenarioRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> PillSelectorSection(
     title: String,
@@ -952,42 +951,49 @@ private fun <T> PillSelectorSection(
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEach { option ->
-                val active = option == selected
-                val bg by animateColorAsState(
-                    if (active) VNexusBlueWash else colors.surfaceContainerHigh,
-                    tween(160),
-                    label = "pill-bg",
+        PillFlow(options, selected, label, onSelect)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> PillFlow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { option ->
+            val active = option == selected
+            val bg by animateColorAsState(
+                if (active) VNexusBlueWash else colors.surfaceContainerHigh,
+                tween(160),
+                label = "pill-bg",
+            )
+            val border by animateColorAsState(
+                if (active) colors.primary.copy(alpha = 0.6f) else colors.outlineVariant,
+                tween(160),
+                label = "pill-border",
+            )
+            val fg by animateColorAsState(
+                if (active) VNexusBlueInk else colors.onSurfaceVariant,
+                tween(160),
+                label = "pill-fg",
+            )
+            Box(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(bg)
+                    .border(1.dp, border, MaterialTheme.shapes.medium)
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 13.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label(option),
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = fg,
                 )
-                val border by animateColorAsState(
-                    if (active) colors.primary.copy(alpha = 0.6f) else colors.outlineVariant,
-                    tween(160),
-                    label = "pill-border",
-                )
-                val fg by animateColorAsState(
-                    if (active) VNexusBlueInk else colors.onSurfaceVariant,
-                    tween(160),
-                    label = "pill-fg",
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(bg)
-                        .border(1.dp, border, MaterialTheme.shapes.medium)
-                        .clickable { onSelect(option) }
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label(option),
-                        style = MaterialTheme.typography.labelLarge.tabular(),
-                        color = fg,
-                    )
-                }
             }
         }
     }

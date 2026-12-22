@@ -42,11 +42,18 @@ pub struct ConfigChanges {
     on_game_launch: Option<GameLaunchAction>,
     check_updates: Option<bool>,
     idle_detection: Option<bool>,
+    screenshot_hotkey: Option<String>,
     remote_play: Option<RemotePlayConfig>,
 }
 
 #[tauri::command]
 pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<AppConfig> {
+    let update_hotkeys = changes.screenshot_hotkey.is_some();
+    if let Some(hotkey) = &changes.screenshot_hotkey {
+        let state = app.state::<AppState>();
+        let config = state.config.read().expect("config lock poisoned");
+        hotkeys::validate_screenshot(hotkey, &config.translator.hotkeys)?;
+    }
     let update_discord = changes.discord_rpc.is_some() || changes.discord_buttons.is_some();
     let saved = save_config(app.clone(), move |config| {
         config.discord_rpc = changes.discord_rpc.unwrap_or(config.discord_rpc);
@@ -63,6 +70,9 @@ pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<
         config.on_game_launch = changes.on_game_launch.unwrap_or(config.on_game_launch);
         config.check_updates = changes.check_updates.unwrap_or(config.check_updates);
         config.idle_detection = changes.idle_detection.unwrap_or(config.idle_detection);
+        if let Some(hotkey) = changes.screenshot_hotkey {
+            config.screenshot_hotkey = hotkey;
+        }
         if let Some(remote_play) = changes.remote_play {
             config.remote_play = remote_play;
         }
@@ -71,6 +81,9 @@ pub async fn update_config(app: AppHandle, changes: ConfigChanges) -> AppResult<
     app.state::<AppState>()
         .remote_play
         .config_changed(&saved.remote_play);
+    if update_hotkeys {
+        hotkeys::apply(&app);
+    }
     if update_discord {
         tauri::async_runtime::spawn(sync_discord(app));
     }
@@ -89,7 +102,7 @@ pub async fn reset_config(app: AppHandle, state: State<'_, AppState>) -> AppResu
     })
     .await
     .inspect(|saved| {
-        hotkeys::apply(&app, &saved.translator.hotkeys);
+        hotkeys::apply(&app);
         state.translator.config_changed();
         state.remote_play.config_changed(&saved.remote_play);
         emit_translator_config(&app, None, &saved.translator);

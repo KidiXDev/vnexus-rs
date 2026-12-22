@@ -24,13 +24,20 @@ const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
 const MIN_LISTEN_PORT: u16 = 1024;
 const MAX_LISTEN_PORT: u16 = 65_534;
 const MAX_SERVER_NAME_BYTES: usize = 64;
-const FORWARDED_EVENTS: [&str; 3] = ["game-session", "translator-line", "translator-result"];
+const EXCLUSIVE_FULLSCREEN_EVENT: &str = "exclusive-fullscreen";
+const FORWARDED_EVENTS: [&str; 4] = [
+    "game-session",
+    "translator-line",
+    "translator-result",
+    EXCLUSIVE_FULLSCREEN_EVENT,
+];
 
 /// State the sidecar reader thread needs without taking the lifecycle lock.
 #[derive(Default)]
 struct Shared {
     writer: Writer,
     phone_connected: AtomicBool,
+    exclusive_fullscreen: AtomicBool,
     hosting: Mutex<Option<HostingKind>>,
 }
 
@@ -285,7 +292,27 @@ impl RemotePlay {
                 log::warn!("Remote Play could not host the game: {}", error.message);
             }
             remote_play.follow_game(&game_id);
+            remote_play.set_exclusive_fullscreen(false);
         });
+    }
+
+    pub fn exclusive_fullscreen(&self) -> bool {
+        self.shared.exclusive_fullscreen.load(Ordering::Acquire)
+    }
+
+    fn set_exclusive_fullscreen(&self, active: bool) {
+        if self
+            .shared
+            .exclusive_fullscreen
+            .swap(active, Ordering::AcqRel)
+            == active
+        {
+            return;
+        }
+        if active {
+            log::warn!("Remote Play can't capture the game in exclusive fullscreen");
+        }
+        let _ = self.app.emit(EXCLUSIVE_FULLSCREEN_EVENT, active);
     }
 
     fn follow_game(&self, game_id: &str) {
@@ -293,7 +320,9 @@ impl RemotePlay {
         let mut previous = None;
         while sessions.is_running(game_id) {
             std::thread::sleep(FOLLOW_INTERVAL);
-            let window = crate::game_window::main_window_for(&sessions.process_ids(game_id));
+            let pids = sessions.process_ids(game_id);
+            self.set_exclusive_fullscreen(crate::game_window::exclusive_fullscreen(&pids));
+            let window = crate::game_window::main_window_for(&pids);
             let stable = window.filter(|window| previous == Some(*window));
             previous = window;
             let mut inner = self.lock();
@@ -605,6 +634,7 @@ mod tests {
         assert!(forwarded("game-session", true));
         assert!(forwarded("translator-line", true));
         assert!(forwarded("translator-result", true));
+        assert!(forwarded("exclusive-fullscreen", true));
         assert!(!forwarded("game-session", false));
         assert!(!forwarded("remote-play", true));
         assert!(!forwarded("config-changed", true));

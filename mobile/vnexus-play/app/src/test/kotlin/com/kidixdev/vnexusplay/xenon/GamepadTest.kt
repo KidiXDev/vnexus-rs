@@ -2,7 +2,10 @@ package com.kidixdev.vnexusplay.xenon
 
 import android.view.KeyEvent
 import com.kidixdev.vnexusplay.stream.Gamepad
+import com.kidixdev.vnexusplay.stream.GamepadPrefs
 import com.kidixdev.vnexusplay.stream.PadAction
+import com.kidixdev.vnexusplay.stream.PadBinding
+import com.kidixdev.vnexusplay.stream.PadButton
 import com.kidixdev.vnexusplay.stream.VirtualKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +79,53 @@ class GamepadTest {
         assertEquals(PadAction.Key(VirtualKeys.RETURN, true), press(KeyEvent.KEYCODE_BUTTON_Y))
         assertEquals(PadAction.Key(VirtualKeys.ESCAPE, true), press(KeyEvent.KEYCODE_BUTTON_START))
         assertEquals(PadAction.Scroll(120, 0.5f, 0.5f), press(KeyEvent.KEYCODE_BUTTON_L1))
+        assertEquals(emptyList<PadAction>(), pad.button(KeyEvent.KEYCODE_BUTTON_L1, down = false, now = 0))
         assertEquals(PadAction.Scroll(120, 0.5f, 0.5f), press(KeyEvent.KEYCODE_BUTTON_L1))
+    }
+
+    @Test
+    fun remappingWhileHeldReleasesTheOldKey() {
+        val pad = Gamepad()
+        pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = true, now = 0)
+        pad.prefs = GamepadPrefs().bind(PadButton.R1, PadBinding.Screenshot)
+        assertEquals(listOf(PadAction.Key(VirtualKeys.CONTROL, false)), pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = false, now = 1))
+        assertEquals(listOf(PadAction.Screenshot), pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = true, now = 2))
+        assertEquals(emptyList<PadAction>(), pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = false, now = 3))
+    }
+
+    @Test
+    fun aKeyOnTwoButtonsStaysDownUntilBothAreReleased() {
+        val pad = Gamepad()
+        pad.prefs = GamepadPrefs().bind(PadButton.R2, PadBinding.Key(VirtualKeys.CONTROL))
+        assertEquals(1, pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = true, now = 0).size)
+        assertEquals(emptyList<PadAction>(), pad.button(KeyEvent.KEYCODE_BUTTON_R2, down = true, now = 1))
+        assertEquals(emptyList<PadAction>(), pad.button(KeyEvent.KEYCODE_BUTTON_R1, down = false, now = 2))
+        assertEquals(
+            listOf(PadAction.Key(VirtualKeys.CONTROL, false)),
+            pad.button(KeyEvent.KEYCODE_BUTTON_R2, down = false, now = 3),
+        )
+    }
+
+    @Test
+    fun cursorSpeedScalesTheMovement() {
+        val pad = Gamepad()
+        pad.prefs = GamepadPrefs(cursorSpeed = 2f)
+        pad.stick(1f, 0f)
+        pad.tick(0)
+        assertEquals(0.7f, pad.tick(100)!!.x, 0.001f)
+    }
+
+    @Test
+    fun savedLayoutsSurviveARoundTripAndBadValues() {
+        val prefs = PadBinding.choices.zip(PadButton.entries)
+            .fold(GamepadPrefs(cursorSpeed = 1.75f)) { prefs, (binding, button) -> prefs.bind(button, binding) }
+        assertEquals(prefs, GamepadPrefs.decode(prefs.encode()))
+        PadBinding.choices.forEach { binding ->
+            val single = GamepadPrefs().bind(PadButton.A, binding)
+            assertEquals(single, GamepadPrefs.decode(single.encode()))
+        }
+        assertEquals(GamepadPrefs(), GamepadPrefs.decode(null))
+        assertEquals(GamepadPrefs(), GamepadPrefs.decode("speed=NaN\nA=Launch Missiles\nZ=Space\n\n="))
+        assertEquals(GamepadPrefs(), GamepadPrefs().bind(PadButton.A, PadBinding.None).bind(PadButton.A, PadButton.A.default))
     }
 }

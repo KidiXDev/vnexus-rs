@@ -2,6 +2,7 @@ package com.kidixdev.vnexusplay.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.kidixdev.vnexusplay.stream.GamepadPrefs
 import com.kidixdev.vnexusplay.xenon.ClientMessages
 import com.kidixdev.vnexusplay.xenon.Frame
 
@@ -58,4 +59,8 @@ class StreamPrefsStore(context: Context) {
     var showStats: Boolean
         get() = ui.getBoolean("stats", false)
         set(value) = ui.edit { putBoolean("stats", value) }
+
+    var gamepad: GamepadPrefs
+        get() = GamepadPrefs.decode(ui.getString("gamepad", null))
+        set(value) = ui.edit { putString("gamepad", value.encode()) }
 }

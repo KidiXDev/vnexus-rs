@@ -16,13 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
-import com.kidixdev.vnexusplay.stream.VirtualKeys
 import kotlinx.coroutines.delay
 
 private const val AUTO_HIDE_MS = 4_000L
@@ -48,33 +43,23 @@ private const val AUTO_HIDE_MS = 4_000L
 private val ControlsBackground = Color(0xD907121B)
 private val DisconnectTint = Color(0xFFFF7A80)
 
-private val quickKeys = listOf(
-    "Enter" to listOf(VirtualKeys.RETURN),
-    "Space" to listOf(VirtualKeys.SPACE),
-    "Escape" to listOf(VirtualKeys.ESCAPE),
-    "Backspace" to listOf(VirtualKeys.BACK),
-    "Shift+Tab" to listOf(VirtualKeys.SHIFT, VirtualKeys.TAB),
-)
-
 @Composable
 fun StreamControls(
     modifier: Modifier,
     onKeyboard: () -> Unit,
-    onKey: (vk: Int, down: Boolean) -> Unit,
+    onInput: () -> Unit,
     onDisconnect: () -> Unit,
     onSettings: (() -> Unit)? = null,
     onPanel: (() -> Unit)? = null,
     onStats: (() -> Unit)? = null,
-    onMagpie: (() -> Unit)? = null,
+    onScreenshot: (() -> Unit)? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(true) }
-    var holdingCtrl by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
     var activity by remember { mutableIntStateOf(0) }
     val touch = { activity++ }
 
-    LaunchedEffect(visible, menuOpen, activity) {
-        if (visible && !menuOpen) {
+    LaunchedEffect(visible, activity) {
+        if (visible) {
             delay(AUTO_HIDE_MS)
             visible = false
         }
@@ -87,30 +72,19 @@ fun StreamControls(
             exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { -it / 2 },
         ) {
             ControlsBar(
-                menuOpen = menuOpen,
-                holdingCtrl = holdingCtrl,
-                onHoldCtrl = { hold ->
-                    holdingCtrl = hold
-                    touch()
-                    onKey(VirtualKeys.CONTROL, hold)
-                },
-                onMenuOpen = { open ->
-                    menuOpen = open
-                    touch()
-                },
                 onKeyboard = {
                     touch()
                     onKeyboard()
                 },
-                onKey = { vk, down ->
+                onInput = {
                     touch()
-                    onKey(vk, down)
+                    onInput()
                 },
                 onDisconnect = onDisconnect,
                 onSettings = onSettings?.let { open -> { touch(); open() } },
                 onPanel = onPanel?.let { open -> { touch(); open() } },
                 onStats = onStats?.let { toggle -> { touch(); toggle() } },
-                onMagpie = onMagpie?.let { toggle -> { touch(); toggle() } },
+                onScreenshot = onScreenshot?.let { take -> { touch(); take() } },
             )
         }
         AnimatedVisibility(
@@ -134,17 +108,13 @@ fun StreamControls(
 
 @Composable
 private fun ControlsBar(
-    menuOpen: Boolean,
-    holdingCtrl: Boolean,
-    onHoldCtrl: (Boolean) -> Unit,
-    onMenuOpen: (Boolean) -> Unit,
     onKeyboard: () -> Unit,
-    onKey: (vk: Int, down: Boolean) -> Unit,
+    onInput: () -> Unit,
     onDisconnect: () -> Unit,
     onSettings: (() -> Unit)?,
     onPanel: (() -> Unit)?,
     onStats: (() -> Unit)?,
-    onMagpie: (() -> Unit)?,
+    onScreenshot: (() -> Unit)?,
 ) {
     Surface(
         shape = CircleShape,
@@ -156,51 +126,12 @@ private fun ControlsBar(
             IconButton(onClick = onKeyboard) {
                 Icon(painterResource(R.drawable.ic_keyboard), contentDescription = "Keyboard")
             }
-            Box {
-                IconButton(onClick = { onMenuOpen(true) }) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = "Keys")
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { onMenuOpen(false) },
-                    shape = MaterialTheme.shapes.medium,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    quickKeys.forEach { (label, keys) ->
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                keys.forEach { onKey(it, true) }
-                                keys.asReversed().forEach { onKey(it, false) }
-                                onMenuOpen(false)
-                            },
-                        )
-                    }
-                    if (onMagpie != null) {
-                        DropdownMenuItem(
-                            text = { Text("Magpie Upscale") },
-                            onClick = {
-                                onMagpie()
-                                onMenuOpen(false)
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Hold Ctrl") },
-                        trailingIcon = {
-                            if (holdingCtrl) {
-                                Icon(
-                                    painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        },
-                        onClick = {
-                            onHoldCtrl(!holdingCtrl)
-                            onMenuOpen(false)
-                        },
-                    )
+            IconButton(onClick = onInput) {
+                Icon(painterResource(R.drawable.ic_gamepad), contentDescription = "Input")
+            }
+            if (onScreenshot != null) {
+                IconButton(onClick = onScreenshot) {
+                    Icon(painterResource(R.drawable.ic_camera), contentDescription = "Screenshot")
                 }
             }
             if (onStats != null) {

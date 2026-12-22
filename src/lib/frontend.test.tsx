@@ -239,6 +239,7 @@ describe('frontend trust-boundary helpers', () => {
         onGameLaunch: 'none',
         checkUpdates: true,
         idleDetection: false,
+        screenshotHotkey: 'Shift+F11',
         remotePlay: {
           enabled: false,
           audio: true,

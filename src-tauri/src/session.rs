@@ -3,6 +3,7 @@ use crate::{
     error::{AppError, AppResult},
     installer::PinnedArchive,
     models::{GameDetail, GameSessionEvent, RunningGame},
+    screenshot,
     validation::validate_game_id,
 };
 use std::{
@@ -97,18 +98,37 @@ impl SessionManager {
     }
 
     pub fn list(&self) -> Vec<RunningGame> {
-        let mut games: Vec<_> = self
+        self.running_sessions()
+            .iter()
+            .map(|session| session.running_now())
+            .collect()
+    }
+
+    pub fn screenshot_targets(&self) -> Vec<screenshot::Target> {
+        self.running_sessions()
+            .iter()
+            .filter(|session| !session.through_steam)
+            .map(|session| screenshot::Target {
+                game_id: session.running.game_id.clone(),
+                title: session.running.title.clone(),
+                pids: session.process.pids(),
+            })
+            .collect()
+    }
+
+    fn running_sessions(&self) -> Vec<Arc<Session>> {
+        let mut sessions: Vec<_> = self
             .slots
             .lock()
             .expect("session lock poisoned")
             .values()
             .filter_map(|slot| match slot {
-                Slot::Running(session) => Some((session.order, session.running_now())),
+                Slot::Running(session) => Some(session.clone()),
                 Slot::Reserved | Slot::Replacing => None,
             })
             .collect();
-        games.sort_by_key(|(order, _)| *order);
-        games.into_iter().map(|(_, game)| game).collect()
+        sessions.sort_by_key(|session| session.order);
+        sessions
     }
 
     pub fn is_running(&self, game_id: &str) -> bool {
@@ -212,8 +232,9 @@ impl SessionManager {
         if game.steam_app_id.is_some() {
             crate::steam::ensure_running().await?;
         }
-        let process = match game.steam_app_id {
-            Some(app_id) if !game.launch_in_japanese => {
+        let steam_launch = steam_launch_id(game.steam_app_id, game.launch_in_japanese);
+        let process = match steam_launch {
+            Some(app_id) => {
                 let arguments = game.launch_arguments.clone();
                 tokio::task::spawn_blocking(move || {
                     let folder = crate::steam::install_dir(app_id).unwrap_or(working_dir);
@@ -224,8 +245,9 @@ impl SessionManager {
                     )
                 })
             }
-            steam_app_id => {
-                let environment = steam_app_id
+            None => {
+                let environment = game
+                    .steam_app_id
                     .map(crate::steam::launch_environment)
                     .unwrap_or_default();
                 tokio::task::spawn_blocking(move || {
@@ -246,6 +268,7 @@ impl SessionManager {
         };
         let session = Arc::new(Session {
             running: running.clone(),
+            through_steam: steam_launch.is_some(),
             started: Instant::now(),
             order: self.next_order.fetch_add(1, Ordering::Relaxed),
             committed_seconds: AtomicU64::new(0),
@@ -527,6 +550,7 @@ impl Drop for ReplacementReservation {
 
 struct Session {
     running: RunningGame,
+    through_steam: bool,
     started: Instant,
     order: u64,
     committed_seconds: AtomicU64,
@@ -591,6 +615,10 @@ impl IdleClock {
 
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn steam_launch_id(steam_app_id: Option<u32>, launch_in_japanese: bool) -> Option<u32> {
+    steam_app_id.filter(|_| !launch_in_japanese)
 }
 
 async fn wait_for_session(session: &Arc<Session>) -> AppResult<()> {

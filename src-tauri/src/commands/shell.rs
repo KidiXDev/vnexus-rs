@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use std::path::Path;
 use tauri::{AppHandle, Manager};
 
 #[tauri::command]
@@ -7,10 +8,19 @@ pub fn open_logs_folder(app: AppHandle) -> AppResult<()> {
         .path()
         .app_log_dir()
         .map_err(|_| AppError::new("io", "The log folder could not be found"))?;
-    std::fs::create_dir_all(&directory)?;
-    tauri_plugin_opener::open_path(&directory, None::<&str>).map_err(|error| {
-        log::error!("failed to open the log folder: {error}");
-        AppError::new("io", "Windows could not open the log folder")
+    open_folder(&directory)
+}
+
+#[tauri::command]
+pub fn open_screenshots_folder(app: AppHandle) -> AppResult<()> {
+    open_folder(&crate::screenshot::folder(&app)?)
+}
+
+fn open_folder(directory: &Path) -> AppResult<()> {
+    std::fs::create_dir_all(directory)?;
+    tauri_plugin_opener::open_path(directory, None::<&str>).map_err(|error| {
+        log::error!("failed to open {}: {error}", directory.display());
+        AppError::new("io", "Windows could not open the folder")
     })
 }
 

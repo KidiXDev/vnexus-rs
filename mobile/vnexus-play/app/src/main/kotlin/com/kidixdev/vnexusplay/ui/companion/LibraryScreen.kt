@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.R
+import com.kidixdev.vnexusplay.ui.components.CoverBadge
 import com.kidixdev.vnexusplay.ui.components.EmptyStateView
 import com.kidixdev.vnexusplay.ui.components.ErrorStateView
 import com.kidixdev.vnexusplay.ui.components.ShimmerBox
@@ -444,6 +445,13 @@ private fun FilterRow(selected: LibraryFilter, onSelect: (LibraryFilter) -> Unit
                             tint = textColor,
                             modifier = Modifier.size(14.dp),
                         )
+                    } else if (option == LibraryFilter.Steam) {
+                        Icon(
+                            painterResource(R.drawable.ic_steam),
+                            contentDescription = null,
+                            tint = textColor,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
                     Text(option.label, style = MaterialTheme.typography.labelMedium, color = textColor)
                 }
@@ -525,22 +533,20 @@ private fun GamePosterCard(
             }
 
             if (game.favorite) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xB8050914)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_heart_filled),
-                        contentDescription = "Favorite",
-                        tint = FavoriteRed,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
+                CoverBadge(
+                    icon = R.drawable.ic_heart_filled,
+                    label = "Favorite",
+                    tint = FavoriteRed,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                )
+            }
+
+            if (game.steam) {
+                CoverBadge(
+                    icon = R.drawable.ic_steam,
+                    label = "Steam",
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                )
             }
 
             if (running) {

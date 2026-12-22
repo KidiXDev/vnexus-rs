@@ -1,5 +1,6 @@
 package com.kidixdev.vnexusplay.ui.companion
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -70,6 +71,26 @@ fun StreamDrawer(
     onStopGame: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TabbedDrawer(drawerTabs, modifier) { tab ->
+        when (tab) {
+            0 -> if (gameId == null) {
+                EmptyStateView(
+                    icon = R.drawable.ic_book,
+                    title = "No game running",
+                    subtitle = "Launch a visual novel to view its walkthrough here.",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                WalkthroughView(gameId, call, walkthroughs, Modifier.fillMaxSize())
+            }
+            1 -> TranslationPanel(call, events)
+            else -> ControlsPanel(call, onStopGame)
+        }
+    }
+}
+
+@Composable
+internal fun TabbedDrawer(tabs: List<SegmentItem>, modifier: Modifier = Modifier, content: @Composable (tab: Int) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -80,7 +101,7 @@ fun StreamDrawer(
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.padding(10.dp)) {
                 SegmentedControl(
-                    items = drawerTabs,
+                    items = tabs,
                     selectedIndex = tab,
                     onSelect = { tab = it },
                 )
@@ -94,23 +115,35 @@ fun StreamDrawer(
                 },
                 label = "drawer-tab",
                 modifier = Modifier.weight(1f),
-            ) { current ->
-                when (current) {
-                    0 -> if (gameId == null) {
-                        EmptyStateView(
-                            icon = R.drawable.ic_book,
-                            title = "No game running",
-                            subtitle = "Launch a visual novel to view its walkthrough here.",
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        WalkthroughView(gameId, call, walkthroughs, Modifier.fillMaxSize())
-                    }
-                    1 -> TranslationPanel(call, events)
-                    else -> ControlsPanel(call, onStopGame)
-                }
-            }
+            ) { current -> content(current) }
         }
+    }
+}
+
+@Composable
+internal fun DrawerButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+        ),
+        modifier = modifier,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, maxLines = 1)
     }
 }
 
@@ -222,17 +255,7 @@ private fun ControlsPanel(call: suspend (String, Map<String, Any?>) -> JSONObjec
             "Retranslate Line" to "retranslate",
             "Overlay On/Off" to "toggleOverlay",
         ).forEach { (label, action) ->
-            FilledTonalButton(
-                onClick = { run(action) },
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(label)
-            }
+            DrawerButton(label, onClick = { run(action) }, Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(4.dp))
         HorizontalDivider(color = colors.outlineVariant)

@@ -10,13 +10,16 @@ import { ConfirmProvider } from '@/components/ConfirmProvider';
 import { ErrorState } from '@/components/Page';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useRemotePlayNotifications } from '@/hooks/use-remote-play-notifications';
-import { api, errorMessage, onGameSession } from '@/lib/api';
+import { useScreenshotNotifications } from '@/hooks/use-screenshot-notifications';
+import { useTauriEvent } from '@/hooks/use-tauri-event';
+import { api, errorMessage, onCoversChanged, onGameSession } from '@/lib/api';
 import { appIcon } from '@/lib/app-icon';
 import {
   applyGameSessionEvent,
   bootstrapQueryOptions,
   queryClient,
-  reconcileRunningGames
+  reconcileRunningGames,
+  refreshCovers
 } from '@/lib/query';
 import {
   loadGameDetailPage,
@@ -80,6 +83,8 @@ function WindowLoading() {
 function RoutedApp() {
   const bootstrap = useQuery(bootstrapQueryOptions);
   useRemotePlayNotifications();
+  useScreenshotNotifications();
+  useTauriEvent(onCoversChanged, refreshCovers);
   const setView = useUiStore((state) => state.setView);
   const setRunningGames = useUiStore((state) => state.setRunningGames);
   const runningCount = useUiStore((state) => Object.keys(state.running).length);

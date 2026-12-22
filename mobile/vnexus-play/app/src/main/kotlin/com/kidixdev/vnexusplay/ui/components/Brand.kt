@@ -118,6 +118,16 @@ fun StatusPill(
     }
 }
 
+@Composable
+fun CoverBadge(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = Color.White) {
+    Box(
+        modifier = modifier.size(24.dp).clip(CircleShape).background(Color(0xB8050914)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(14.dp))
+    }
+}
+
 /** Signature VNexus navy panel with a 1dp hairline border and 16dp corners. */
 @Composable
 fun PanelCard(

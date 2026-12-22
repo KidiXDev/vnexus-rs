@@ -138,9 +138,14 @@ pub async fn refresh_game_from_vndb(
         .library
         .refresh_linked_vndb_cache(vndb_id.clone(), overview.clone())
         .await?;
+    let cover = match state.library.steam_cover(game.steam_app_id).await {
+        Ok(steam_cover) => steam_cover.or_else(|| overview.cover_url()),
+        Err(_) if game.cover_original.is_some() => None,
+        Err(_) => overview.cover_url(),
+    };
     let updated = state
         .library
-        .apply_vndb_overview(&game_id, &overview)
+        .apply_vndb_overview(&game_id, &overview, cover.as_deref())
         .await?;
     tauri::async_runtime::spawn(sync_discord(app));
     Ok(updated)

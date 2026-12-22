@@ -46,6 +46,12 @@ pub struct VndbOverview {
     pub external_links: Vec<VndbExternalLink>,
 }
 
+impl VndbOverview {
+    pub fn cover_url(&self) -> Option<String> {
+        self.image.as_ref().map(|image| image.url.clone())
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VndbScreenshot {

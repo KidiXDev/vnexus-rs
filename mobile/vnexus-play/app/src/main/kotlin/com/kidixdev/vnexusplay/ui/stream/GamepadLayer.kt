@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kidixdev.vnexusplay.stream.Gamepad
+import com.kidixdev.vnexusplay.stream.GamepadPrefs
 import com.kidixdev.vnexusplay.stream.PadAction
 import com.kidixdev.vnexusplay.xenon.ClientMessages
 import com.kidixdev.vnexusplay.xenon.Frame
@@ -28,6 +29,7 @@ import kotlinx.coroutines.delay
 
 class GamepadInput(private val send: (Frame) -> Unit) {
     val pad = Gamepad()
+    var onScreenshot: () -> Unit = {}
     var moving by mutableStateOf(false)
         private set
     var cursor by mutableStateOf(Offset(pad.x, pad.y))
@@ -69,15 +71,23 @@ class GamepadInput(private val send: (Frame) -> Unit) {
                 )
                 is PadAction.Scroll -> ClientMessages.scroll(0, action.dy, action.x, action.y)
                 is PadAction.Move -> ClientMessages.pointer(PointerAction.Move, MouseButton.Left, action.x, action.y)
+                PadAction.Screenshot -> return onScreenshot()
             },
         )
     }
 }
 
 @Composable
-fun rememberGamepadInput(send: (Frame) -> Unit, aspect: Float): GamepadInput {
+fun rememberGamepadInput(
+    send: (Frame) -> Unit,
+    aspect: Float,
+    prefs: GamepadPrefs,
+    onScreenshot: () -> Unit,
+): GamepadInput {
     val input = remember { GamepadInput(send) }
     input.pad.aspect = aspect
+    input.pad.prefs = prefs
+    input.onScreenshot = onScreenshot
     val context = LocalContext.current
     LaunchedEffect(input.moving) {
         while (input.moving) withFrameMillis { input.tick(System.currentTimeMillis()) }

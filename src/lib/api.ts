@@ -166,6 +166,7 @@ export const api = {
   },
   openExternalUrl: (url: string) => call<void>('open_external_url', { url }),
   openLogsFolder: () => call<void>('open_logs_folder'),
+  openScreenshotsFolder: () => call<void>('open_screenshots_folder'),
   checkForUpdate: () => call<AppUpdate | null>('check_for_update'),
   installUpdate: (
     version: string,
@@ -329,6 +330,20 @@ export function onGameSession(
   handler: (event: GameSessionEvent) => void
 ): Promise<UnlistenFn> {
   return listen<GameSessionEvent>('game-session', ({ payload }) =>
+    handler(payload)
+  );
+}
+
+export function onCoversChanged(
+  handler: (payload: null) => void
+): Promise<UnlistenFn> {
+  return listen<null>('covers-changed', ({ payload }) => handler(payload));
+}
+
+export function onScreenshotFailed(
+  handler: (error: AppError) => void
+): Promise<UnlistenFn> {
+  return listen<AppError>('screenshot-failed', ({ payload }) =>
     handler(payload)
   );
 }

@@ -99,49 +99,14 @@ fun OverviewTab(
                 )
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
                 InfoRow(
-                    icon = R.drawable.ic_clock,
-                    label = "Playtime",
-                    value = playtimeLabel(game.playtimeSecs),
-                    tabular = true,
-                )
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-                InfoRow(
-                    icon = R.drawable.ic_calendar,
-                    label = "Last Played",
-                    value = formatLastPlayed(game.lastPlayedAt),
-                )
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-                InfoRow(
                     icon = R.drawable.ic_storage,
                     label = "Install Size",
                     value = formatBytes(game.installSizeBytes),
                     tabular = true,
                 )
-                if (game.steam || game.launchInJapanese) {
+                if (game.launchInJapanese) {
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (game.steam) {
-                            TagPill(
-                                text = "Steam Game",
-                                icon = R.drawable.ic_gamepad,
-                                containerColor = VNexusBlueWash,
-                                contentColor = VNexusBlueInk,
-                                borderColor = colors.primary.copy(alpha = 0.35f),
-                            )
-                        }
-                        if (game.launchInJapanese) {
-                            TagPill(
-                                text = "Japanese Locale",
-                                icon = R.drawable.ic_language,
-                                containerColor = colors.surfaceContainerHigh,
-                                contentColor = colors.onSurface,
-                                borderColor = colors.outlineVariant,
-                            )
-                        }
-                    }
+                    TagPill(text = "Japanese Locale", icon = R.drawable.ic_language)
                 }
             }
         }

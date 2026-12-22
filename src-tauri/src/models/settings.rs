@@ -198,6 +198,10 @@ fn enabled() -> bool {
     true
 }
 
+fn default_screenshot_hotkey() -> String {
+    "Shift+F11".into()
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
@@ -222,6 +226,8 @@ pub struct AppConfig {
     pub check_updates: bool,
     #[serde(default)]
     pub idle_detection: bool,
+    #[serde(default = "default_screenshot_hotkey")]
+    pub screenshot_hotkey: String,
     #[serde(default)]
     pub remote_play: RemotePlayConfig,
 }
@@ -248,6 +254,7 @@ impl Default for AppConfig {
             on_game_launch: GameLaunchAction::None,
             check_updates: true,
             idle_detection: false,
+            screenshot_hotkey: default_screenshot_hotkey(),
             remote_play: RemotePlayConfig::default(),
         }
     }
@@ -261,4 +268,17 @@ pub struct BootstrapData {
     pub stats: LibraryStats,
     pub running_games: Vec<RunningGame>,
     pub config_warning: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppConfig;
+
+    #[test]
+    fn older_config_files_get_the_default_screenshot_shortcut() {
+        let mut saved = serde_json::to_value(AppConfig::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("screenshotHotkey");
+        let config: AppConfig = serde_json::from_value(saved).unwrap();
+        assert_eq!(config.screenshot_hotkey, "Shift+F11");
+    }
 }

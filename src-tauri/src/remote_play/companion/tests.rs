@@ -67,6 +67,10 @@ fn unknown_methods_and_fields_are_refused() {
         parse(json!({ "method": "magpie.toggle" })).unwrap(),
         Request::MagpieToggle
     ));
+    assert!(matches!(
+        parse(json!({ "method": "screenshot.take" })).unwrap(),
+        Request::ScreenshotTake
+    ));
 }
 
 #[test]
