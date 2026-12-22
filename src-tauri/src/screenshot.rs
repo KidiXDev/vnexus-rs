@@ -103,7 +103,8 @@ mod platform {
 
     impl Screenshots {
         pub fn new(local_data: &Path) -> AppResult<Self> {
-            let bundled = std::env::current_exe()?.with_file_name(HOOK_FOLDER);
+            let mut bundled = std::env::current_exe()?;
+            bundled.pop();
             let hook_files = HookFiles::new(bundled, local_data.join(HOOK_FOLDER));
             hook_files.remove_old_versions();
             Ok(Self {

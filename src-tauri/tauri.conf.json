@@ -40,12 +40,12 @@
       "xenon/xenon-host.exe": "xenon-host.exe",
       "xenon/libxe54.dll": "libxe54.dll",
       "xenon/licenses/": "licenses/xenon/",
-      "obs-hook/graphics-hook32.dll": "obs-hook/graphics-hook32.dll",
-      "obs-hook/graphics-hook64.dll": "obs-hook/graphics-hook64.dll",
-      "obs-hook/inject-helper32.exe": "obs-hook/inject-helper32.exe",
-      "obs-hook/inject-helper64.exe": "obs-hook/inject-helper64.exe",
-      "obs-hook/get-graphics-offsets32.exe": "obs-hook/get-graphics-offsets32.exe",
-      "obs-hook/get-graphics-offsets64.exe": "obs-hook/get-graphics-offsets64.exe",
+      "obs-hook/graphics-hook32.dll": "graphics-hook32.dll",
+      "obs-hook/graphics-hook64.dll": "graphics-hook64.dll",
+      "obs-hook/inject-helper32.exe": "inject-helper32.exe",
+      "obs-hook/inject-helper64.exe": "inject-helper64.exe",
+      "obs-hook/get-graphics-offsets32.exe": "get-graphics-offsets32.exe",
+      "obs-hook/get-graphics-offsets64.exe": "get-graphics-offsets64.exe",
       "obs-hook/licenses/": "licenses/obs-hook/"
     },
     "icon": [
