@@ -58,9 +58,16 @@ fn steam_executable() -> Option<std::path::PathBuf> {
         .filter(|path| path.is_file())
 }
 
+pub fn is_app_running(app_id: u32) -> bool {
+    registry_dword(&format!(r"{STEAM_KEY}\Apps\{app_id}"), "Running") == Some(1)
+}
+
+pub(super) fn active_user() -> Option<u32> {
+    registry_dword(ACTIVE_PROCESS_KEY, "ActiveUser").filter(|user| *user != 0)
+}
+
 fn client_ready() -> bool {
-    registry_dword(ACTIVE_PROCESS_KEY, "ActiveUser").is_some_and(|user| user != 0)
-        && registry_dword(ACTIVE_PROCESS_KEY, "pid").is_some_and(is_live_steam)
+    active_user().is_some() && registry_dword(ACTIVE_PROCESS_KEY, "pid").is_some_and(is_live_steam)
 }
 
 pub(super) fn steam_path_value() -> Option<String> {

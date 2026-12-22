@@ -10,7 +10,7 @@ mod executable;
 mod vdf;
 
 pub use artwork::library_capsules;
-pub use client::{ensure_running, launch, launch_environment};
+pub use client::{ensure_running, is_app_running, launch, launch_environment};
 pub use executable::detect_executable;
 
 const FULLY_INSTALLED: u32 = 4;

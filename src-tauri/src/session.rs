@@ -254,6 +254,7 @@ impl SessionManager {
             }
             None => {
                 let environment = game
+                        crate::steam::is_app_running(app_id),
                     .steam_app_id
                     .map(crate::steam::launch_environment)
                     .unwrap_or_default();
