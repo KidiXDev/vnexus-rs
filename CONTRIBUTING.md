@@ -43,8 +43,10 @@ bun run check
 ```
 
 It runs TypeScript checks, oxlint, Knip, jscpd, the 800-line source file limit, Vitest, Rust formatting
-checks, Clippy, Rust tests, and a frontend production build. The [Windows CI workflow](.github/workflows/ci.yml)
-runs these checks on pushes to `main` and `dev` and on pull requests targeting either branch.
+checks, Clippy, Rust tests, and a frontend production build. The [CI workflow](.github/workflows/ci.yml)
+runs these checks on pushes to `main` and `dev` and on pull requests targeting either branch. The Rust
+checks run only when `src-tauri/` changed, and the VNexus Play build only when `mobile/vnexus-play/`
+changed. Pushes to `main` always run everything.
 
 - `bun run knip` checks the desktop app on its own. Dependency and import issues fail the check.
   Unused files, exports, and types are reported as warnings outside the shadcn components.
@@ -55,8 +57,9 @@ runs these checks on pushes to `main` and `dev` and on pull requests targeting e
 
 ## Releases
 
-Pushing a `v*` tag on a commit in `main` builds and publishes a release. The release workflow
-requires CI to have passed on that commit first.
+Pushing a `v*` tag on a commit in `main` builds and publishes a release. You can push the tag
+right after merging: the release builds while CI runs, and is published only if CI passes on that
+commit. If CI fails, the release stays a draft.
 
 Releases are signed for in-app updates. Generate a Tauri signing key with
 `bun run tauri signer generate -w <private-key-path>`. Store the public key contents as the GitHub

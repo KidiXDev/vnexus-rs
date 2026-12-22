@@ -6,21 +6,20 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 jobs:
-  release:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Resolve version
+        id: version
         run: |
           git fetch origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -32,30 +31,42 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME is not a semantic version (vX.Y.Z)"
             exit 1
           fi
-          echo "VNEXUS_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: oven-sh/setup-bun@v2
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          save-if: false
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Require passing CI
+  ci:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          passed=$(gh run list --workflow CI --commit "$GITHUB_SHA" --status success \
-            --json databaseId --jq length)
-          if [[ "$passed" == 0 ]]; then
-            echo "::error::CI has not passed on $GITHUB_SHA. Wait for it to finish, then re-run this workflow"
-            exit 1
-          fi
+          while true; do
+            state=$(gh run list --workflow CI --branch main --commit "$GITHUB_SHA" --json status,conclusion --jq '
+              if any(.[]; .conclusion == "success") then "passed"
+              elif length > 0 and all(.[]; .status == "completed") then "failed"
+              else "waiting" end')
+            case "$state" in
+              passed) exit 0 ;;
+              failed)
+                echo "::error::CI did not pass on $GITHUB_SHA. Fix it, then re-run the failed jobs"
+                exit 1
+                ;;
+            esac
+            sleep 15
+          done
+
+  android:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VNEXUS_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
         with:
@@ -103,6 +114,33 @@ jobs:
             if (Test-Path -LiteralPath $keystore) { Remove-Item -LiteralPath $keystore }
           }
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vnexus-play
+          path: VNexus-Play-${{ env.VNEXUS_VERSION }}.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    needs: version
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      VNEXUS_VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
       - name: Configure signed updater
         env:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
@@ -140,6 +178,19 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
+
+  publish:
+    needs: [version, ci, android, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VNEXUS_VERSION: ${{ needs.version.outputs.version }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vnexus-play
 
       - name: Upload Android APK and publish release
         env:
