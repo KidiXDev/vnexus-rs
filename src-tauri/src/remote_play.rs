@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 const PAIRING_TTL_SECS: u64 = 120;
 const HOST_RETRY_INTERVAL: Duration = Duration::from_secs(15);
 const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
+const FAILED_ATTACH_DELAY: Duration = Duration::from_secs(5);
 const MIN_LISTEN_PORT: u16 = 1024;
 const MAX_LISTEN_PORT: u16 = 65_534;
 const MAX_SERVER_NAME_BYTES: usize = 64;
@@ -136,13 +137,20 @@ fn attach_request(hwnd: i64, config: &RemotePlayConfig) -> Value {
     })
 }
 
-fn reattach_target(
-    attached: Option<isize>,
-    streaming: bool,
-    window: Option<isize>,
+fn settled_window(
+    previous: &mut Option<isize>,
+    listening: bool,
+    newest: bool,
+    window: impl FnOnce() -> Option<isize>,
 ) -> Option<isize> {
-    let window = window?;
-    (!streaming || attached != Some(window)).then_some(window)
+    let current = if listening && newest { window() } else { None };
+    let settled = current.filter(|_| current == *previous);
+    *previous = current;
+    settled
+}
+
+fn needs_attach(attached: Option<&Value>, streaming: bool, wanted: &Value) -> bool {
+    !streaming || attached != Some(wanted)
 }
 
 fn forwarded(event: &str, phone_connected: bool) -> bool {
@@ -155,7 +163,7 @@ struct Inner {
     listening: bool,
     listen_config: Option<Value>,
     game: Option<String>,
-    attached: Option<isize>,
+    attached: Option<Value>,
 }
 
 pub struct RemotePlay {
@@ -314,42 +322,46 @@ impl RemotePlay {
         while sessions.is_running(game_id) {
             std::thread::sleep(FOLLOW_INTERVAL);
             let mut inner = self.lock();
-            if !inner.listening || !sessions.is_newest(game_id) {
-                previous = None;
+            let settled = settled_window(
+                &mut previous,
+                inner.listening,
+                sessions.is_newest(game_id),
+                || {
+                    let pids = sessions.process_ids(game_id);
+                    self.set_exclusive_fullscreen(crate::game_window::exclusive_fullscreen(&pids));
+                    crate::game_window::main_window_for(&pids)
+                },
+            );
+            let Some(window) = settled else {
                 continue;
-            }
-            let pids = sessions.process_ids(game_id);
-            self.set_exclusive_fullscreen(crate::game_window::exclusive_fullscreen(&pids));
-            let window = crate::game_window::main_window_for(&pids);
-            let stable = window.filter(|window| previous == Some(*window));
-            previous = window;
+            };
+            let request = attach_request(window as i64, &self.config());
             let streaming = inner.host.as_mut().is_some_and(Host::alive)
                 && inner.host.as_mut().is_some_and(|host| {
                     host.request(json!({ "cmd": "info" }), "Remote Play is unavailable")
                         .is_ok_and(|reply| !reply["info"]["target"].is_null())
                 });
-            let Some(window) = reattach_target(inner.attached, streaming, stable) else {
+            if !needs_attach(inner.attached.as_ref(), streaming, &request) {
                 continue;
-            };
+            }
             log::info!("Remote Play attaches to the game window");
-            if let Err(error) = self.host_game(&mut inner, game_id, window) {
+            if let Err(error) = self.host_game(&mut inner, game_id, request) {
                 log::warn!("Remote Play could not host the game: {}", error.message);
+                drop(inner);
+                std::thread::sleep(FAILED_ATTACH_DELAY);
             }
         }
     }
 
-    fn host_game(&self, inner: &mut Inner, game_id: &str, hwnd: isize) -> AppResult<()> {
-        let config = self.config();
-        if !config.enabled {
+    fn host_game(&self, inner: &mut Inner, game_id: &str, request: Value) -> AppResult<()> {
+        if !self.config().enabled {
             return Ok(());
         }
         self.listen(inner)?;
-        self.host(inner)?.request(
-            attach_request(hwnd as i64, &config),
-            "Remote Play could not stream the game",
-        )?;
+        self.host(inner)?
+            .request(request.clone(), "Remote Play could not stream the game")?;
         inner.game = Some(game_id.to_string());
-        inner.attached = Some(hwnd);
+        inner.attached = Some(request);
         self.shared.set_hosting(Some(HostingKind::Game));
         Ok(())
     }
@@ -543,29 +555,43 @@ mod tests {
     }
 
     #[test]
-    fn reattaches_only_to_a_new_window_or_after_lost_capture() {
-        assert_eq!(reattach_target(Some(7), true, Some(7)), None, "same window");
-        assert_eq!(
-            reattach_target(Some(7), true, None),
-            None,
-            "window not settled"
-        );
-        assert_eq!(
-            reattach_target(Some(7), true, Some(9)),
-            Some(9),
-            "new window"
-        );
-        assert_eq!(
-            reattach_target(Some(7), false, Some(7)),
-            Some(7),
-            "capture lost"
-        );
-        assert_eq!(
-            reattach_target(Some(7), false, None),
-            None,
-            "lost, no window yet"
-        );
-        assert_eq!(reattach_target(None, false, Some(3)), Some(3));
+    fn follows_a_game_that_started_before_remote_play() {
+        let mut previous = None;
+        let mut poll =
+            |listening, newest, window| settled_window(&mut previous, listening, newest, || window);
+        assert_eq!(poll(false, true, Some(7)), None, "remote play is off");
+        assert_eq!(poll(false, true, Some(7)), None, "still off");
+        assert_eq!(poll(true, true, Some(7)), None, "first look");
+        assert_eq!(poll(true, true, Some(7)), Some(7), "settled");
+        assert_eq!(poll(true, true, Some(9)), None, "window changed");
+        assert_eq!(poll(true, true, Some(9)), Some(9), "settled again");
+        assert_eq!(poll(true, false, Some(9)), None, "a newer game streams");
+        assert_eq!(poll(true, true, Some(9)), None, "newest again, first look");
+        assert_eq!(poll(true, true, Some(9)), Some(9));
+        assert_eq!(poll(true, true, None), None, "window closed");
+    }
+
+    #[test]
+    fn attaches_again_after_a_new_window_changed_settings_or_lost_capture() {
+        let config = RemotePlayConfig::default();
+        let muted = RemotePlayConfig {
+            audio: !config.audio,
+            ..config.clone()
+        };
+        let attached = attach_request(7, &config);
+        assert!(needs_attach(None, false, &attached));
+        assert!(!needs_attach(Some(&attached), true, &attached));
+        assert!(needs_attach(Some(&attached), false, &attached));
+        assert!(needs_attach(
+            Some(&attached),
+            true,
+            &attach_request(9, &config)
+        ));
+        assert!(needs_attach(
+            Some(&attached),
+            true,
+            &attach_request(7, &muted)
+        ));
     }
 
     #[test]
