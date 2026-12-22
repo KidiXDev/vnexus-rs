@@ -45,7 +45,7 @@ fn describe_modules(modules: &[String]) -> String {
     }
 }
 
-fn module_names(pid: u32) -> Result<Vec<String>> {
+pub fn module_names(pid: u32) -> Result<Vec<String>> {
     let snapshot = module_snapshot(pid)?;
     let mut entry = MODULEENTRY32W {
         dwSize: size_of::<MODULEENTRY32W>() as u32,

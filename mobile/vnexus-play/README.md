@@ -64,7 +64,7 @@ With a PC whose VNexus negotiates Xenon's app channel (feature bit 4), the phone
 - `session.current` also reports `exclusiveFullscreen`, and the `exclusive-fullscreen` event tells the phone to ask again. The stream shows a warning (`ui/stream/FullscreenWarning.kt`) when it is set and no frame has been decoded for about 3 seconds, because Xenon can't capture a game in exclusive fullscreen.
 - Covers are fetched once per content key into `cacheDir/covers/` (`data/CoverCache.kt`).
 - The stream's panel button opens a drawer beside the video with Walkthrough, Translation and Controls. The video keeps its aspect ratio in the remaining space, and touch maps to the picture as before.
-- The camera button in the stream controls asks the PC to take a screenshot. The picture is saved on the PC and the result is shown as a toast.
+- The camera button in the stream controls asks the PC to take a screenshot. The picture is saved on the PC and the result is shown as a toast. For a game launched through Steam, Steam takes the screenshot and keeps it in its own library.
 - Walkthroughs render natively from VNexus's parsed page (`WalkthroughModel.kt`). Choice ticks are numbered across the page like the desktop reader and stored per page URL in SharedPreferences.
 - `LiveEngineTest.companionOverAppChannel` checks the app channel against a listening `xenon-host` that a script answers: a request round trip, `StreamActive` and a keyframe on attach, a 300 KB reply in chunks, `StreamActive(0)` on detach without disconnecting, and an unsupported request.
 

@@ -257,9 +257,18 @@ async fn handle(app: &AppHandle, request: Request) -> AppResult<Value> {
         }
         Request::ScreenshotTake => {
             let app = app.clone();
-            background(move || app.state::<AppState>().screenshots.take(&app)).await?;
+            background(move || take_screenshot(&app)).await?;
             Ok(Value::Null)
         }
+    }
+}
+
+fn take_screenshot(app: &AppHandle) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    match state.sessions.newest_steam_pids() {
+        Some(pids) => crate::steam::take_screenshot(&pids)
+            .inspect_err(|error| log::warn!("Steam screenshot failed: {}", error.message)),
+        None => state.screenshots.take(app),
     }
 }
 
@@ -268,6 +277,7 @@ fn toggle_magpie(state: &AppState) -> AppResult<bool> {
         .sessions
         .list()
         .into_iter()
+        .rev()
         .find_map(|game| game_window::main_window_for(&state.sessions.process_ids(&game.game_id)))
         .or_else(|| state.translator.game_hwnd())
         .ok_or_else(|| AppError::new("not_running", "No game window to scale"))?;
@@ -277,7 +287,6 @@ fn toggle_magpie(state: &AppState) -> AppResult<bool> {
         .expect("config lock poisoned")
         .translator
         .magpie
-        .rev()
         .clone();
     magpie::toggle(hwnd, &config, config.windowed)
 }

@@ -117,6 +117,13 @@ impl SessionManager {
             .collect()
     }
 
+    pub fn newest_steam_pids(&self) -> Option<Vec<u32>> {
+        self.running_sessions()
+            .last()
+            .filter(|session| session.through_steam)
+            .map(|session| session.process.pids())
+    }
+
     fn running_sessions(&self) -> Vec<Arc<Session>> {
         let mut sessions: Vec<_> = self
             .slots
@@ -247,6 +254,7 @@ impl SessionManager {
                     let folder = crate::steam::install_dir(app_id).unwrap_or(working_dir);
                     adopt_launched_process(
                         &folder,
+                        crate::steam::is_app_running(app_id),
                         || crate::steam::launch(app_id, &arguments),
                         STEAM_LAUNCH_TIMEOUT,
                     )
@@ -254,7 +262,6 @@ impl SessionManager {
             }
             None => {
                 let environment = game
-                        crate::steam::is_app_running(app_id),
                     .steam_app_id
                     .map(crate::steam::launch_environment)
                     .unwrap_or_default();
@@ -305,6 +312,7 @@ impl SessionManager {
         tokio::spawn(async move {
             let mut last_checkpoint = Instant::now();
             let mut idle_counted_until = checkpoint_session.started;
+            let mut last_poll = checkpoint_session.started;
             loop {
                 tokio::select! {
                     _ = tokio::time::sleep(IDLE_POLL_INTERVAL) => {}
@@ -313,7 +321,7 @@ impl SessionManager {
                 if checkpoint_session.finalized.load(Ordering::Acquire) {
                     return;
                 }
-            let mut last_poll = checkpoint_session.started;
+                let now = Instant::now();
                 if checkpoint_manager.idle_detection_enabled() {
                     checkpoint_session.idle.sample(
                         system_idle_time(),
@@ -322,8 +330,11 @@ impl SessionManager {
                     );
                 } else {
                     checkpoint_session.idle.clear_pending();
-                let now = Instant::now();
                 }
+                checkpoint_session
+                    .idle
+                    .exclude_sleep(last_poll, now, &mut idle_counted_until);
+                last_poll = now;
                 if last_checkpoint.elapsed() < CHECKPOINT_INTERVAL {
                     continue;
                 }
@@ -332,10 +343,6 @@ impl SessionManager {
                     checkpoint_manager.emit(GameSessionEvent::Error {
                         game_id: Some(checkpoint_session.running.game_id.clone()),
                         code: error.code,
-                checkpoint_session
-                    .idle
-                    .exclude_sleep(last_poll, now, &mut idle_counted_until);
-                last_poll = now;
                         message: error.message,
                     });
                 }
