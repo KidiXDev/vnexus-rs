@@ -198,7 +198,11 @@ impl Worker {
                 manual,
                 process_name,
             } => self.start(game_id, title, manual, process_name),
-            Control::Stop => self.stop(),
+            Control::Stop(game_id) => {
+                if !self.translates_another_game(&game_id) {
+                    self.stop();
+                }
+            }
             Control::ConfigChanged => self.reload_config(),
             Control::ComponentsInstalled => {
                 self.components = ComponentStatus::current();
@@ -250,13 +254,17 @@ impl Worker {
         manual: bool,
         process_name: Option<String>,
     ) {
-        cancel_provider_tasks(&mut self.provider_tasks);
         let settings = self
             .with_state(|state| state.library.game_translator(&game_id))
             .unwrap_or_default();
-        if !settings.enabled && !manual {
-            self.active = None;
-            self.publish_default_status();
+        let enabled = settings.enabled || manual;
+        if !enabled && self.translates_another_game(&game_id) {
+            return;
+        }
+        if self.active.is_some() {
+            self.stop();
+        }
+        if !enabled {
             return;
         }
         let global = self.with_state(|state| {
@@ -287,6 +295,12 @@ impl Worker {
         let message = (!self.components.installed())
             .then(|| "Install the translation components from the Translator page.".to_string());
         self.set_status(|status| status.message = message.clone());
+    }
+
+    fn translates_another_game(&self, game_id: &str) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|active| active.game_id != game_id)
     }
 
     fn stop(&mut self) {

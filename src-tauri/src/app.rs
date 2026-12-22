@@ -243,7 +243,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
             models::GameSessionEvent::Stopped { game_id, .. } => {
                 let state = handle.state::<AppState>();
-                state.translator.on_session_stopped();
+                state.translator.on_session_stopped(game_id.clone());
                 state.remote_play.on_session_stopped(game_id.clone());
                 window::reveal_after_games(&handle);
             }

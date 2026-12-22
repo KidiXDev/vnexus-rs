@@ -126,7 +126,7 @@ pub async fn update_game_translator(
             .unwrap_or_default();
         match (previous.enabled, enabled) {
             (false, true) => state.translator.on_session_started(game_id, title),
-            (true, false) => state.translator.on_session_stopped(),
+            (true, false) => state.translator.on_session_stopped(game_id),
             _ => state.translator.config_changed(),
         }
     }
@@ -297,11 +297,11 @@ pub fn run_action(app: &AppHandle, state: &AppState, action: TranslatorAction) -
 }
 
 fn toggle_translator(state: &AppState) -> AppResult<()> {
-    if state.translator.status().game_id.is_some() {
-        state.translator.on_session_stopped();
+    if let Some(game_id) = state.translator.status().game_id {
+        state.translator.on_session_stopped(game_id);
         return Ok(());
     }
-    if let Some(game) = state.sessions.list().into_iter().next() {
+    if let Some(game) = state.sessions.list().pop() {
         state
             .translator
             .start_manual(game.game_id, game.title, None);
