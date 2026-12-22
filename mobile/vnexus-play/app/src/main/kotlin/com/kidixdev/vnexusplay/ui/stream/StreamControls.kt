@@ -66,6 +66,7 @@ fun StreamControls(
     onPanel: (() -> Unit)? = null,
     onStats: (() -> Unit)? = null,
     onMagpie: (() -> Unit)? = null,
+    onScreenshot: (() -> Unit)? = null,
 ) {
     var visible by rememberSaveable { mutableStateOf(true) }
     var holdingCtrl by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +112,7 @@ fun StreamControls(
                 onPanel = onPanel?.let { open -> { touch(); open() } },
                 onStats = onStats?.let { toggle -> { touch(); toggle() } },
                 onMagpie = onMagpie?.let { toggle -> { touch(); toggle() } },
+                onScreenshot = onScreenshot?.let { take -> { touch(); take() } },
             )
         }
         AnimatedVisibility(
@@ -145,6 +147,7 @@ private fun ControlsBar(
     onPanel: (() -> Unit)?,
     onStats: (() -> Unit)?,
     onMagpie: (() -> Unit)?,
+    onScreenshot: (() -> Unit)?,
 ) {
     Surface(
         shape = CircleShape,
@@ -201,6 +204,11 @@ private fun ControlsBar(
                             onMenuOpen(false)
                         },
                     )
+                }
+            }
+            if (onScreenshot != null) {
+                IconButton(onClick = onScreenshot) {
+                    Icon(painterResource(R.drawable.ic_camera), contentDescription = "Screenshot")
                 }
             }
             if (onStats != null) {

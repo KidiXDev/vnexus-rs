@@ -280,16 +280,25 @@ private fun VideoScreen(
     val context = LocalContext.current
     val streaming = state as? StreamState.Streaming
 
-    fun toggleMagpie() {
+    fun toastResult(failed: String, action: suspend () -> String) {
         scope.launch {
             val message = try {
-                if (viewModel.call("magpie.toggle")?.optBoolean("scaling") == true) "Magpie On" else "Magpie Off"
+                action()
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
-                failure.message ?: "Magpie couldn't be toggled"
+                failure.message ?: failed
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    fun toggleMagpie() = toastResult("Magpie couldn't be toggled") {
+        if (viewModel.call("magpie.toggle")?.optBoolean("scaling") == true) "Magpie On" else "Magpie Off"
+    }
+
+    fun takeScreenshot() = toastResult("The screenshot couldn't be taken") {
+        viewModel.call("screenshot.take")
+        "Screenshot Saved on PC"
     }
     val ratio = streaming?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
     val gamepad = rememberGamepadInput(viewModel::send, ratio)
@@ -362,6 +371,7 @@ private fun VideoScreen(
                     onPanel = { panelOpen = !panelOpen }.takeIf { companion },
                     onStats = viewModel::toggleStats,
                     onMagpie = ::toggleMagpie.takeIf { companion },
+                    onScreenshot = ::takeScreenshot.takeIf { companion },
                 )
             }
         }
