@@ -129,4 +129,4 @@ jobs:
           fi
 
       - name: Test and build VNexus Play
-        run: sh gradlew --no-daemon testDebugUnitTest assembleRelease
+        run: bash gradlew --no-daemon testDebugUnitTest assembleRelease
