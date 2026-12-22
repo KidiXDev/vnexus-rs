@@ -141,6 +141,12 @@ impl SessionManager {
         )
     }
 
+    pub fn is_newest(&self, game_id: &str) -> bool {
+        self.running_sessions()
+            .last()
+            .is_some_and(|session| session.running.game_id == game_id)
+    }
+
     pub fn is_busy(&self, game_id: &str) -> bool {
         self.slots
             .lock()

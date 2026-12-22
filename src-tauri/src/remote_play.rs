@@ -279,18 +279,9 @@ impl RemotePlay {
     }
 
     pub fn on_session_started(&self, game_id: String) {
-        if !self.config().enabled {
-            return;
-        }
         let app = self.app.clone();
         std::thread::spawn(move || {
-            let Some(hwnd) = crate::magpie::wait_for_window(&app, &game_id) else {
-                return;
-            };
             let remote_play = &app.state::<AppState>().remote_play;
-            if let Err(error) = remote_play.host_game(game_id.clone(), hwnd) {
-                log::warn!("Remote Play could not host the game: {}", error.message);
-            }
             remote_play.follow_game(&game_id);
             remote_play.set_exclusive_fullscreen(false);
         });
@@ -315,20 +306,23 @@ impl RemotePlay {
         let _ = self.app.emit(EXCLUSIVE_FULLSCREEN_EVENT, active);
     }
 
+    /// Hosts the game's current window whenever the host is listening, even when Remote Play
+    /// is enabled after the game started. The most recently started game owns the stream.
     fn follow_game(&self, game_id: &str) {
         let sessions = &self.app.state::<AppState>().sessions;
         let mut previous = None;
         while sessions.is_running(game_id) {
             std::thread::sleep(FOLLOW_INTERVAL);
+            let mut inner = self.lock();
+            if !inner.listening || !sessions.is_newest(game_id) {
+                previous = None;
+                continue;
+            }
             let pids = sessions.process_ids(game_id);
             self.set_exclusive_fullscreen(crate::game_window::exclusive_fullscreen(&pids));
             let window = crate::game_window::main_window_for(&pids);
             let stable = window.filter(|window| previous == Some(*window));
             previous = window;
-            let mut inner = self.lock();
-            if inner.game.as_deref() != Some(game_id) {
-                return;
-            }
             let streaming = inner.host.as_mut().is_some_and(Host::alive)
                 && inner.host.as_mut().is_some_and(|host| {
                     host.request(json!({ "cmd": "info" }), "Remote Play is unavailable")
@@ -337,26 +331,24 @@ impl RemotePlay {
             let Some(window) = reattach_target(inner.attached, streaming, stable) else {
                 continue;
             };
-            drop(inner);
-            log::info!("Remote Play follows the game to a new window");
-            if let Err(error) = self.host_game(game_id.to_string(), window) {
-                log::warn!("Remote Play could not follow the game: {}", error.message);
+            log::info!("Remote Play attaches to the game window");
+            if let Err(error) = self.host_game(&mut inner, game_id, window) {
+                log::warn!("Remote Play could not host the game: {}", error.message);
             }
         }
     }
 
-    fn host_game(&self, game_id: String, hwnd: isize) -> AppResult<()> {
-        let mut inner = self.lock();
+    fn host_game(&self, inner: &mut Inner, game_id: &str, hwnd: isize) -> AppResult<()> {
         let config = self.config();
         if !config.enabled {
             return Ok(());
         }
-        self.listen(&mut inner)?;
-        self.host(&mut inner)?.request(
+        self.listen(inner)?;
+        self.host(inner)?.request(
             attach_request(hwnd as i64, &config),
             "Remote Play could not stream the game",
         )?;
-        inner.game = Some(game_id);
+        inner.game = Some(game_id.to_string());
         inner.attached = Some(hwnd);
         self.shared.set_hosting(Some(HostingKind::Game));
         Ok(())
