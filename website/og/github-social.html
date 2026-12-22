@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VNexus GitHub social preview</title>
+    <style>
+      @font-face {
+        font-family: 'Inter Variable';
+        src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+
+      :root {
+        --background: oklch(11.5% 0.022 252);
+        --foreground: oklch(92% 0.008 240);
+        --primary: oklch(62.8% 0.22 255);
+        --border-strong: oklch(70% 0.02 245 / 24%);
+        --device-edge: oklch(70% 0.02 245 / 38%);
+        --tone: oklch(72% 0.02 245 / 15%);
+        --lift: 0 28px 56px -12px oklch(0% 0 0 / 90%);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      body {
+        position: relative;
+        width: 1280px;
+        height: 640px;
+        overflow: hidden;
+        background: var(--background);
+        font-family: 'Inter Variable', Inter, 'Segoe UI', sans-serif;
+        font-feature-settings: 'cv11', 'ss01';
+        color: var(--foreground);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .light {
+        position: absolute;
+        inset: 120px -80px -200px;
+        background:
+          radial-gradient(closest-side at 50% 40%, oklch(55% 0.2 258 / 50%), transparent),
+          radial-gradient(closest-side at 18% 62%, oklch(50% 0.17 300 / 38%), transparent),
+          radial-gradient(closest-side at 86% 60%, oklch(62% 0.13 40 / 18%), transparent);
+      }
+
+      .tone {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(circle, var(--tone) 1px, transparent 1.6px);
+        background-size: 7px 7px;
+        mask-image: radial-gradient(ellipse 62% 60% at 50% 55%, #000, transparent 72%);
+      }
+
+      .copy {
+        position: absolute;
+        inset: 40px 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      h1 {
+        font-size: 70px;
+        font-weight: 780;
+        line-height: 1.05;
+        letter-spacing: -0.035em;
+        white-space: nowrap;
+      }
+
+      .apps {
+        display: flex;
+        gap: 14px;
+        margin-top: 24px;
+      }
+
+      .app {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 22px 8px 9px;
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
+        background: oklch(15.5% 0.024 250 / 85%);
+        font-size: 25px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+
+      .app img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+
+      .app span {
+        font-weight: 450;
+        color: oklch(74% 0.015 245);
+      }
+
+      .device {
+        position: absolute;
+        overflow: hidden;
+        border: 1px solid var(--device-edge);
+        box-shadow: var(--lift);
+      }
+
+      .device img {
+        display: block;
+        width: 100%;
+      }
+
+      .window {
+        top: 238px;
+        left: 200px;
+        width: 860px;
+        border-radius: 14px;
+      }
+
+      .phone {
+        padding: 7px;
+        background: #000;
+      }
+
+      .tall {
+        top: 262px;
+        right: 60px;
+        width: 232px;
+        border-radius: 34px;
+      }
+
+      .tall img {
+        border-radius: 27px;
+      }
+
+      .wide {
+        bottom: 32px;
+        left: 56px;
+        width: 442px;
+        border-radius: 30px;
+      }
+
+      .wide img {
+        border-radius: 23px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="light"></div>
+    <div class="tone"></div>
+
+    <div class="device window"><img src="../public/images/library.png" alt="" /></div>
+    <div class="device phone tall"><img src="play-library.webp" alt="" /></div>
+    <div class="device phone wide"><img src="play-stream.webp" alt="" /></div>
+
+    <div class="copy">
+      <h1>Every visual novel. One library.</h1>
+      <div class="apps">
+        <div class="app"><img src="../public/images/icon.png" alt="" /><p>VNexus <span>for Windows</span></p></div>
+        <div class="app"><img src="../public/images/icon.png" alt="" /><p>VNexus Play <span>for Android</span></p></div>
+      </div>
+    </div>
+  </body>
+</html>
