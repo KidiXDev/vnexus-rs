@@ -56,9 +56,9 @@ export function DiscordTile() {
           <div key={String(showCover)} className="swap-in mt-3 flex items-center gap-3.5">
             <div className="relative shrink-0">
               {showCover ? (
-                <img src="/images/dc5-cover.png" alt="" width={60} height={88} className="h-[88px] w-[60px] rounded-md object-cover" />
+                <img src="/images/dc5-cover.webp" alt="" width={60} height={88} className="h-[88px] w-[60px] rounded-md object-cover" />
               ) : (
-                <img src="/images/icon.png" alt="" width={72} height={72} className="size-[72px] rounded-xl" />
+                <img src="/images/icon.webp" alt="" width={72} height={72} className="size-[72px] rounded-xl" />
               )}
               {showCover ? (
                 <img

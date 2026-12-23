@@ -1,5 +1,3 @@
-import { Smartphone } from 'lucide-react';
-
 import { SITE_LINKS } from '../data/site-data';
 import { PhoneDemo } from './PhoneDemo';
 
@@ -21,12 +19,10 @@ export function PhoneSection() {
               novels from the PC over your local network, picture and sound.
             </p>
             <a
-              href={SITE_LINKS.releases}
-              target="_blank"
-              rel="noreferrer"
+              href={SITE_LINKS.playApk}
               className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl border border-border-strong bg-background/60 px-6 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-panel-raised"
             >
-              <Smartphone className="size-4.5" aria-hidden="true" />
+              <img src="/images/play-icon.webp" alt="" width={24} height={24} className="size-6 rounded-md" />
               Get VNexus Play
             </a>
             <p className="mt-4 text-sm text-muted-foreground">Android 10 or newer · Free and open source</p>

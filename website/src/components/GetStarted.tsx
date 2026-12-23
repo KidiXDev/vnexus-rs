@@ -60,7 +60,7 @@ export function GetStarted() {
                   <div>
                     <p className="font-semibold text-foreground">
                       {index === 0 ? (
-                        <a href={SITE_LINKS.releases} target="_blank" rel="noreferrer" className="underline decoration-primary/50 hover:decoration-primary">
+                        <a href={SITE_LINKS.setup} className="underline decoration-primary/50 hover:decoration-primary">
                           {step.title}
                         </a>
                       ) : (

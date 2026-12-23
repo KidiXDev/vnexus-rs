@@ -41,7 +41,7 @@ function PhoneLibrary({ onPlay }: { onPlay: () => void }) {
   return (
     <div className="swap-in flex-1 overflow-y-auto rounded-xl bg-background p-3 sm:p-4">
       <div className="flex items-center gap-3 rounded-lg bg-panel-raised p-2.5">
-        <img src="/images/dc5-cover.png" alt="" width={44} height={66} className="h-16 w-11 shrink-0 rounded-md object-cover" />
+        <img src="/images/dc5-cover.webp" alt="" width={44} height={66} className="h-16 w-11 shrink-0 rounded-md object-cover" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{NOW_PLAYING.title}</p>
           <p className="truncate text-xs text-muted-foreground">

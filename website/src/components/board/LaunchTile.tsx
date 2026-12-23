@@ -53,7 +53,7 @@ export function LaunchTile() {
       note="Locale Emulator downloads on first use and is checksum-verified."
     >
       <div className="flex items-center gap-3">
-        <img src="/images/dc5-cover.png" alt="" width={38} height={58} className="h-[58px] w-[38px] shrink-0 rounded-md object-cover shadow-sm" />
+        <img src="/images/dc5-cover.webp" alt="" width={38} height={58} className="h-[58px] w-[38px] shrink-0 rounded-md object-cover shadow-sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">D.C.5 ~Da Capo 5~</p>
           <p className="text-xs text-muted-foreground">CIRCUS · 2023</p>

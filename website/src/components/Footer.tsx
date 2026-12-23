@@ -9,8 +9,8 @@ import { GitHubIcon } from './GitHubIcon';
 const CLOSING = ['Bring your visual novels home.'] as const;
 
 const CHOICES = [
-  { label: 'Download for Windows', href: SITE_LINKS.releases, icon: Download, primary: true },
-  { label: 'Get VNexus Play for Android', href: SITE_LINKS.releases, icon: Smartphone, primary: false },
+  { label: 'Download for Windows', href: SITE_LINKS.setup, icon: Download, primary: true },
+  { label: 'Get VNexus Play for Android', href: SITE_LINKS.playApk, icon: Smartphone, primary: false },
   { label: 'Star on GitHub', href: SITE_LINKS.github, icon: GitHubIcon, primary: false },
 ] as const;
 
@@ -42,7 +42,7 @@ export function Footer() {
         <div className="mx-auto max-w-4xl px-4 pt-28 pb-24 sm:px-6 sm:pt-36 sm:pb-32">
           <div className="dialogue relative rounded-2xl border border-border-strong bg-background/85 px-6 pt-10 pb-8 sm:px-10 sm:pt-12 sm:pb-10">
             <p className="nameplate absolute -top-4 left-5 inline-flex items-center gap-2 rounded-lg border border-border-strong bg-panel-raised py-1.5 pr-3.5 pl-1.5 text-sm font-semibold text-foreground sm:left-8">
-              <img src="/images/icon.png" alt="" width={24} height={24} className="size-6 rounded-md" />
+              <img src="/images/icon.webp" alt="" width={24} height={24} className="size-6 rounded-md" />
               VNexus
             </p>
             <h2 className="display text-4xl text-foreground sm:text-6xl">
@@ -56,7 +56,7 @@ export function Footer() {
               <li key={choice.label} className="choice" style={{ '--c': index } as CSSProperties}>
                 <a
                   href={choice.href}
-                  target="_blank"
+                  target={choice.href === SITE_LINKS.github ? '_blank' : undefined}
                   rel="noreferrer"
                   className={`group flex items-center gap-3 rounded-xl border px-5 py-3.5 text-base font-semibold transition-[transform,background-color,filter] duration-200 hover:translate-x-1 ${
                     choice.primary
@@ -78,7 +78,7 @@ export function Footer() {
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-4">
             <a href="#top" className="inline-flex items-center gap-2.5 rounded-lg">
-              <img src="/images/icon.png" alt="" width={36} height={36} className="size-9 rounded-lg" />
+              <img src="/images/icon.webp" alt="" width={36} height={36} className="size-9 rounded-lg" />
               <span className="text-base font-bold tracking-tight text-foreground">VNexus</span>
             </a>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">

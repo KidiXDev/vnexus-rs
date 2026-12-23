@@ -33,15 +33,14 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
               <CrawlText lines={HEADLINE} />
             </h1>
             <p className="hero-follow mt-6 max-w-[30rem] text-lg leading-relaxed text-muted-foreground">
-              Stop digging through game folders in File Explorer. VNexus gathers
-              your whole collection into one library with covers, playtime, and
-              one-click launch, then streams it to your phone.
+              Stop digging through game folders in File Explorer. VNexus is a visual
+              novel launcher and library for Windows. It gathers your whole
+              collection in one place with covers, playtime, and one-click
+              launch, then streams it to your phone.
             </p>
             <div className="hero-follow mt-8 flex flex-col gap-3 sm:flex-row">
               <a
-                href={SITE_LINKS.releases}
-                target="_blank"
-                rel="noreferrer"
+                href={SITE_LINKS.setup}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-primary-foreground shadow-[0_8px_24px_-8px_var(--primary)] transition-[filter,transform] hover:brightness-110 active:translate-y-px"
               >
                 <Download className="size-4.5" aria-hidden="true" />
@@ -81,6 +80,8 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
                 <img
                   key={current.id}
                   src={current.src}
+                  srcSet={`${current.src.replace('.webp', '-960.webp')} 960w, ${current.src} 1687w`}
+                  sizes="(min-width: 1280px) 720px, (min-width: 1024px) 57vw, 100vw"
                   alt={current.alt}
                   width={1687}
                   height={949}

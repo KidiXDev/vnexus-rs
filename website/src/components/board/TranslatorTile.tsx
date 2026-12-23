@@ -6,7 +6,7 @@ import { Tile, Toggle } from './Tile';
 
 function useStreamedText(text: string) {
   const [progress, setProgress] = useState({ text, shown: text.length });
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shown = reduced ? text.length : progress.text === text ? progress.shown : 0;
 
   useEffect(() => {
