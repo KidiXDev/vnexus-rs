@@ -27,10 +27,7 @@ import com.kidixdev.vnexusplay.ui.components.VNexusMotion
 
 private const val PRESS_MS = 160
 private const val PRESS_ALPHA = 0.6f
-private const val RIPPLE_MS = 750
-private const val WAVES = 3
-private const val WAVE_DELAY = 0.18f
-private const val WAVE_FALLOFF = 0.3f
+private const val RIPPLE_MS = 480
 
 private val PressRadius = 12.dp
 private val RippleRadius = 30.dp
@@ -84,13 +81,8 @@ private fun Ripple(ripple: TapRipple, onEnd: () -> Unit) {
         onEnd()
     }
     Canvas(Modifier.fillMaxSize()) {
-        repeat(WAVES) { wave ->
-            val age = (progress.value - wave * WAVE_DELAY) / (1f - (WAVES - 1) * WAVE_DELAY)
-            if (age > 0f && age < 1f) {
-                val radius = RippleRadius.toPx() * LinearOutSlowInEasing.transform(age)
-                drawWave(ripple.at, radius, (1f - age) * (1f - wave * WAVE_FALLOFF))
-            }
-        }
+        val age = progress.value
+        drawWave(ripple.at, RippleRadius.toPx() * LinearOutSlowInEasing.transform(age), 1f - age)
     }
 }
 
