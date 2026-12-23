@@ -81,6 +81,8 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
                 <img
                   key={current.id}
                   src={current.src}
+                  srcSet={`${current.src.replace('.webp', '-960.webp')} 960w, ${current.src} 1687w`}
+                  sizes="(min-width: 1280px) 720px, (min-width: 1024px) 57vw, 100vw"
                   alt={current.alt}
                   width={1687}
                   height={949}

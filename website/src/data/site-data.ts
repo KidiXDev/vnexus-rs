@@ -27,7 +27,7 @@ export const SCREENSHOTS: readonly ScreenshotItem[] = [
     label: 'Library',
     title: 'Your visual novel library',
     caption: 'Grid or list, instant search, tags, and favorites. Smooth at thousands of titles.',
-    src: '/images/library.png',
+    src: '/images/library.webp',
     alt: 'VNexus library view showing a grid of visual novel covers with search, filter, sort, and size controls',
   },
   {
@@ -35,7 +35,7 @@ export const SCREENSHOTS: readonly ScreenshotItem[] = [
     label: 'Details',
     title: 'VNDB metadata and launch controls',
     caption: 'Covers, tags, and release info from VNDB. Play and walkthroughs are one click away.',
-    src: '/images/detail.png',
+    src: '/images/detail.webp',
     alt: 'VNexus game detail view for D.C.5 Da Capo 5 with a blurred cover backdrop, tags, play button, and overview',
   },
   {
@@ -43,7 +43,7 @@ export const SCREENSHOTS: readonly ScreenshotItem[] = [
     label: 'Characters',
     title: 'Spoiler-safe character browser',
     caption: 'The full cast from VNDB, grouped by role, with spoiler filters.',
-    src: '/images/character.png',
+    src: '/images/character.webp',
     alt: 'VNexus character browser for D.C.5 showing protagonist Kujou Souma and five main characters, with a No Spoilers toggle',
   },
   {
@@ -51,7 +51,7 @@ export const SCREENSHOTS: readonly ScreenshotItem[] = [
     label: 'Statistics',
     title: 'Playtime analytics',
     caption: 'Total hours, streaks, daily activity, and when you read most.',
-    src: '/images/statistic.png',
+    src: '/images/statistic.webp',
     alt: 'VNexus statistics dashboard with total playtime, an activity area chart, and a playtime share donut chart',
   },
 ];

@@ -42,7 +42,7 @@ export function Footer() {
         <div className="mx-auto max-w-4xl px-4 pt-28 pb-24 sm:px-6 sm:pt-36 sm:pb-32">
           <div className="dialogue relative rounded-2xl border border-border-strong bg-background/85 px-6 pt-10 pb-8 sm:px-10 sm:pt-12 sm:pb-10">
             <p className="nameplate absolute -top-4 left-5 inline-flex items-center gap-2 rounded-lg border border-border-strong bg-panel-raised py-1.5 pr-3.5 pl-1.5 text-sm font-semibold text-foreground sm:left-8">
-              <img src="/images/icon.png" alt="" width={24} height={24} className="size-6 rounded-md" />
+              <img src="/images/icon.webp" alt="" width={24} height={24} className="size-6 rounded-md" />
               VNexus
             </p>
             <h2 className="display text-4xl text-foreground sm:text-6xl">
@@ -78,7 +78,7 @@ export function Footer() {
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-4">
             <a href="#top" className="inline-flex items-center gap-2.5 rounded-lg">
-              <img src="/images/icon.png" alt="" width={36} height={36} className="size-9 rounded-lg" />
+              <img src="/images/icon.webp" alt="" width={36} height={36} className="size-9 rounded-lg" />
               <span className="text-base font-bold tracking-tight text-foreground">VNexus</span>
             </a>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">

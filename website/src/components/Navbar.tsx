@@ -37,7 +37,7 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <a href="#top" className="flex items-center gap-2.5 rounded-lg">
           <img
-            src="/images/icon.png"
+            src="/images/icon.webp"
             alt=""
             width={32}
             height={32}
