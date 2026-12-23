@@ -9,8 +9,8 @@ import { GitHubIcon } from './GitHubIcon';
 const CLOSING = ['Bring your visual novels home.'] as const;
 
 const CHOICES = [
-  { label: 'Download for Windows', href: SITE_LINKS.releases, icon: Download, primary: true },
-  { label: 'Get VNexus Play for Android', href: SITE_LINKS.releases, icon: Smartphone, primary: false },
+  { label: 'Download for Windows', href: SITE_LINKS.setup, icon: Download, primary: true },
+  { label: 'Get VNexus Play for Android', href: SITE_LINKS.playApk, icon: Smartphone, primary: false },
   { label: 'Star on GitHub', href: SITE_LINKS.github, icon: GitHubIcon, primary: false },
 ] as const;
 
@@ -56,7 +56,7 @@ export function Footer() {
               <li key={choice.label} className="choice" style={{ '--c': index } as CSSProperties}>
                 <a
                   href={choice.href}
-                  target="_blank"
+                  target={choice.href === SITE_LINKS.github ? '_blank' : undefined}
                   rel="noreferrer"
                   className={`group flex items-center gap-3 rounded-xl border px-5 py-3.5 text-base font-semibold transition-[transform,background-color,filter] duration-200 hover:translate-x-1 ${
                     choice.primary

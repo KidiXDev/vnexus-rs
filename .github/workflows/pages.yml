@@ -7,6 +7,9 @@ on:
     paths:
       - 'website/**'
       - '.github/workflows/pages.yml'
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +23,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,6 +40,21 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+      - name: Resolve latest downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=$(gh release view --json assets --jq '.assets[] |
+            if .name | endswith("_x64-setup.exe") then "VITE_SETUP_URL=\(.url)"
+            elif .name | endswith(".apk") then "VITE_PLAY_APK_URL=\(.url)"
+            else empty end')
+          if [[ $(wc -l <<< "$assets") -ne 2 ]]; then
+            echo "::error::The latest release must have one Windows installer and one APK"
+            exit 1
+          fi
+          echo "$assets" >> "$GITHUB_ENV"
 
       - name: Build
         run: bun run build

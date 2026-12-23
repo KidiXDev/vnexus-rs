@@ -71,9 +71,7 @@ export function Navbar() {
             <GitHubIcon className="size-4" />
           </a>
           <a
-            href={SITE_LINKS.releases}
-            target="_blank"
-            rel="noreferrer"
+            href={SITE_LINKS.setup}
             className="ml-2 hidden items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground transition-[filter] hover:brightness-110 sm:inline-flex"
           >
             <Download className="size-4" aria-hidden="true" />
@@ -111,9 +109,7 @@ export function Navbar() {
             </a>
           ))}
           <a
-            href={SITE_LINKS.releases}
-            target="_blank"
-            rel="noreferrer"
+            href={SITE_LINKS.setup}
             className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
           >
             <Download className="size-4" aria-hidden="true" />

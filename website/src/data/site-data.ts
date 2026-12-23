@@ -1,6 +1,9 @@
+const LATEST_RELEASE = 'https://github.com/KidiXDev/vnexus-rs/releases/latest';
+
 export const SITE_LINKS = {
   github: 'https://github.com/KidiXDev/vnexus-rs',
-  releases: 'https://github.com/KidiXDev/vnexus-rs/releases',
+  setup: import.meta.env.VITE_SETUP_URL ?? LATEST_RELEASE,
+  playApk: import.meta.env.VITE_PLAY_APK_URL ?? LATEST_RELEASE,
   license: 'https://github.com/KidiXDev/vnexus-rs/blob/main/LICENSE',
   vndb: 'https://vndb.org',
   lunaTranslator: 'https://github.com/HIllya51/LunaTranslator',

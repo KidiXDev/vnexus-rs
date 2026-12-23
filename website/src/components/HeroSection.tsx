@@ -40,9 +40,7 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
             </p>
             <div className="hero-follow mt-8 flex flex-col gap-3 sm:flex-row">
               <a
-                href={SITE_LINKS.releases}
-                target="_blank"
-                rel="noreferrer"
+                href={SITE_LINKS.setup}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-primary-foreground shadow-[0_8px_24px_-8px_var(--primary)] transition-[filter,transform] hover:brightness-110 active:translate-y-px"
               >
                 <Download className="size-4.5" aria-hidden="true" />
