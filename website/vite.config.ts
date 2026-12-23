@@ -9,7 +9,8 @@ const ROOT_TAG = '<div id="root">';
 const prerender: Plugin = {
   name: 'prerender',
   apply: 'build',
-  async transformIndexHtml(html) {
+  async transformIndexHtml(html, { path }) {
+    if (path !== '/index.html') return;
     if (!html.includes(ROOT_TAG)) throw new Error(`index.html is missing ${ROOT_TAG}`);
     const { module } = await runnerImport<{ App: ComponentType }>('/src/App.tsx');
     return html.replace(ROOT_TAG, () => ROOT_TAG + renderToString(createElement(module.App)));
@@ -18,4 +19,5 @@ const prerender: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), prerender],
+  build: { rolldownOptions: { input: ['index.html', '404.html'] } },
 });
