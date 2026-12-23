@@ -33,9 +33,10 @@ export function HeroSection({ onOpenLightbox }: HeroSectionProps) {
               <CrawlText lines={HEADLINE} />
             </h1>
             <p className="hero-follow mt-6 max-w-[30rem] text-lg leading-relaxed text-muted-foreground">
-              Stop digging through game folders in File Explorer. VNexus gathers
-              your whole collection into one library with covers, playtime, and
-              one-click launch, then streams it to your phone.
+              Stop digging through game folders in File Explorer. VNexus is a visual
+              novel launcher and library for Windows. It gathers your whole
+              collection in one place with covers, playtime, and one-click
+              launch, then streams it to your phone.
             </p>
             <div className="hero-follow mt-8 flex flex-col gap-3 sm:flex-row">
               <a

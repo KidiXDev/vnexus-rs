@@ -6,7 +6,7 @@
     <title>VNexus: visual novel library and launcher for Windows</title>
     <meta
       name="description"
-      content="Free, open-source visual novel library for Windows. Organize your collection with VNDB metadata, track playtime, translate Japanese games live, and play from your phone."
+      content="Free, open-source visual novel library for Windows. VNDB metadata, playtime tracking, live Japanese translation, and streaming to your phone."
     />
     <meta name="keywords" content="visual novel, visual novel launcher, visual novel library, VNDB, playtime tracker, LunaTranslator, Japanese translation, Locale Emulator, Steam, remote play, Android, Windows" />
     <meta name="author" content="KidiXDev" />
@@ -47,20 +47,29 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "VNexus",
-        "url": "https://vnexus.logiclab.id/",
-        "description": "Free, open-source visual novel library and launcher for Windows with VNDB metadata, playtime tracking, live Japanese translation, and streaming to Android phones.",
-        "applicationCategory": "GameApplication",
-        "operatingSystem": "Windows 10, Windows 11",
-        "image": "https://vnexus.logiclab.id/og-image.jpg",
-        "screenshot": "https://vnexus.logiclab.id/images/library.webp",
-        "downloadUrl": "https://github.com/KidiXDev/vnexus-rs/releases",
-        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
-        "isAccessibleForFree": true,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "author": { "@type": "Person", "name": "KidiXDev", "url": "https://github.com/KidiXDev" },
-        "codeRepository": "https://github.com/KidiXDev/vnexus-rs"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "VNexus",
+            "url": "https://vnexus.logiclab.id/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "VNexus",
+            "url": "https://vnexus.logiclab.id/",
+            "sameAs": "https://github.com/KidiXDev/vnexus-rs",
+            "description": "Free, open-source visual novel library and launcher for Windows with VNDB metadata, playtime tracking, live Japanese translation, and streaming to Android phones.",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Windows 10, Windows 11",
+            "image": "https://vnexus.logiclab.id/og-image.jpg",
+            "screenshot": "https://vnexus.logiclab.id/images/library.webp",
+            "downloadUrl": "https://github.com/KidiXDev/vnexus-rs/releases",
+            "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "author": { "@type": "Person", "name": "KidiXDev", "url": "https://github.com/KidiXDev" }
+          }
+        ]
       }
     </script>
   </head>
